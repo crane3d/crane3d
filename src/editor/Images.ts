@@ -8,7 +8,7 @@ export class Images {
         const delay = new Delay<THREE.Texture>();
         const manager = new THREE.LoadingManager();
         const objectURLs: string[] = [];
-        const blob = new Blob([data]);
+        const blob = new Blob([new Uint8Array(data)]);
         manager.setURLModifier(url => {
             url = URL.createObjectURL(blob);
             objectURLs.push(url);

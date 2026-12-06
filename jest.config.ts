@@ -87,7 +87,10 @@ export default {
     },
 
     // An array of regexp pattern strings, matched against all module paths before considered 'visible' to the module loader
-    // modulePathIgnorePatterns: [],
+    modulePathIgnorePatterns: [
+        "<rootDir>/out/",
+        "<rootDir>/.webpack/",
+    ],
 
     // Activates notifications for test results
     // notify: false,
@@ -175,7 +178,9 @@ export default {
     // timers: "real",
 
     // A map from regular expressions to paths to transformers
-    //   transform: {},
+    transform: {
+        '^.+\\.[tj]sx?$': 'ts-jest',
+    },
 
     // An array of regexp pattern strings that are matched against all source file paths, matched files will skip transformation
     transformIgnorePatterns: [
@@ -183,12 +188,6 @@ export default {
         // "\\.pnp\\.[^\\/]+$"
     ],
 
-    // This is a performance optimization
-    globals: {
-        'ts-jest': {
-            isolatedModules: true
-        }
-    },
     // An array of regexp pattern strings that are matched against all modules before the module loader will automatically return a mock for them
     // unmockedModulePathPatterns: undefined,
 

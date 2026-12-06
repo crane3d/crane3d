@@ -67,7 +67,7 @@ export class TopologyItemSelection<T extends visual.Face | visual.CurveEdge> ext
 }
 export class ControlPointSelection extends TypedSelection<visual.ControlPoint, string> {
     lookupById(id: string) {
-        return this.db.lookupControlPointById(id).views.values().next().value;
+        return this.db.lookupControlPointById(id).views.values().next().value!;
     }
 }
 

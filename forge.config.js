@@ -1,3 +1,25 @@
+const fs = require('fs');
+const path = require('path');
+
+// When vendor/c3d is absent but a prebuilt N-API c3d.node is present, mark it as built
+// so @electron/rebuild does not run `node-gyp rebuild` and wipe build/Release/.
+const vendorC3dDir = path.join(__dirname, 'vendor', 'c3d');
+const prebuiltC3dNode = path.join(__dirname, 'build', 'Release', 'c3d.node');
+const forgeMetaPath = path.join(__dirname, 'build', 'Release', '.forge-meta');
+if (!fs.existsSync(vendorC3dDir) && fs.existsSync(prebuiltC3dNode)) {
+    try {
+        const electronPkg = JSON.parse(
+            fs.readFileSync(path.join(__dirname, 'node_modules', 'electron', 'package.json'), 'utf8')
+        );
+        const nodeAbi = require('node-abi');
+        const arch = process.env.npm_config_arch || process.arch;
+        const abi = nodeAbi.getAbi(electronPkg.version, 'electron');
+        fs.writeFileSync(forgeMetaPath, `${arch}--${abi}`);
+    } catch {
+        // Ignore if electron or node-abi is not yet installed.
+    }
+}
+
 module.exports = {
     "packagerConfig": {},
     "hooks": {
@@ -44,9 +66,9 @@ module.exports = {
         }
     ],
     "plugins": [
-        [
-            "@electron-forge/plugin-webpack",
-            {
+        {
+            "name": "@electron-forge/plugin-webpack",
+            "config": {
                 "devContentSecurityPolicy": "img-src blob: 'self' ; default-src 'self' 'unsafe-inline' data:; script-src 'self' 'unsafe-eval' 'unsafe-inline' data:",
                 "mainConfig": "./webpack.main.config.js",
                 "devServer": {
@@ -67,6 +89,6 @@ module.exports = {
                     ]
                 }
             }
-        ]
+        }
     ]
 }

@@ -1,0 +1,3 @@
+[submodule "vendor/usd-brep"]
+	path = vendor/usd-brep
+	url = git@crane3d.github:NVIDIA-Omniverse/usd-brep.git

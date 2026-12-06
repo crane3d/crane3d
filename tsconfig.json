@@ -3,6 +3,7 @@
         "allowJs": true,
         "module": "esnext",
         "skipLibCheck": true,
+        "isolatedModules": true,
         "esModuleInterop": true,
         "noImplicitAny": true,
         "strictFunctionTypes": true,

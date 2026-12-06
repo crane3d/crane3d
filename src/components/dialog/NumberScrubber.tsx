@@ -250,7 +250,7 @@ export default (editor: Editor) => {
             switch (this.state.tag) {
                 case 'none':
                 case 'dragging':
-                    input = <div class={classes} onPointerDown={this.onPointerDown} disabled={this.isDisabled} tabIndex={0} onFocus={this.onFocus}>
+                    input = <div class={classes} onPointerDown={this.onPointerDown} aria-disabled={this.isDisabled} tabIndex={0} onFocus={this.onFocus}>
                         <span class="prefix"></span>
                         <span class="value">{full}</span>
                         <span class="suffix"></span>

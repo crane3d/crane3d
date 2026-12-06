@@ -43,14 +43,14 @@ export default (editor: Editor) => {
                     type="text"
                     class={`w-full text-xs ${isSelected ? 'text-accent-100 hover:text-accent-50' : 'text-neutral-300 group-hover:text-neutral-100'} h-6 p-0.5 bg-transparent rounded pointer-events-none overflow-hidden overflow-ellipsis whitespace-nowrap`}
                     ref={this.ref}
-                    autoComplete='no' autocorrect='off' spellCheck={false}
+                    autoComplete='no' autocorrect='off' spellcheck={false}
                     placeholder={klass} value={name}
                 ></input>
                 : <input
                     type="text"
                     class={`select-text w-full text-xs h-6 p-0.5 rounded overflow-hidden overflow-ellipsis whitespace-nowrap`}
                     ref={this.ref}
-                    autoComplete='no' autocorrect='off' spellCheck={false}
+                    autoComplete='no' autocorrect='off' spellcheck={false}
                     placeholder={klass} value={name}
                     onBlur={e => this.handleBlur(e)}
                     onKeyDown={e => this.handleEnter(e)}

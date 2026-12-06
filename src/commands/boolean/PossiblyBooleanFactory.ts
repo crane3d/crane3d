@@ -14,7 +14,7 @@ export abstract class PossiblyBooleanFactory<GF extends GeometryFactory> extends
     protected _operationType?: c3d.OperationType;
     get operationType() { return this._operationType ?? this.defaultOperationType; }
     set operationType(operationType: c3d.OperationType) { this._operationType = operationType; }
-    get defaultOperationType() { return this.isSurface ? c3d.OperationType.Union : c3d.OperationType.Difference; }
+    get defaultOperationType(): c3d.OperationType { return this.isSurface ? c3d.OperationType.Union : c3d.OperationType.Difference; }
 
     private _targets: { views: visual.Solid[], models: c3d.Solid[] } = { views: [], models: [] };
     get targets() { return this._targets.views }

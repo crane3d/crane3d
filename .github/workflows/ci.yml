@@ -40,7 +40,6 @@ jobs:
       - name: Codegen C++ and build
         # if: steps.cache-cpp-build.outputs.cache-hit != 'true'
         run: |
-          choco install astyle --no-progress 
           yarn generate
           yarn run node-gyp configure
           yarn electron-rebuild
@@ -96,7 +95,7 @@ jobs:
           key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('Linux_Ubuntu_1804_GCC_7.4.0_Unicode.zip', 'generate/api.mjs') }}
       - name: Codegen C++ and build
         run: |
-          sudo apt-get -qq install astyle
+          sudo apt-get -qq install clang-format
           yarn generate
           yarn run node-gyp configure
           yarn electron-rebuild
@@ -150,7 +149,7 @@ jobs:
           key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('MacOS_SDK_11_3_AMD64_APPLE_CLANG_12.0.5.zip', 'generate/api.mjs') }}
       - name: Codegen C++ and build
         run: |
-          brew install astyle
+          brew install clang-format
           yarn generate
           yarn run node-gyp configure
           yarn electron-rebuild
@@ -201,7 +200,7 @@ jobs:
           key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('MacOS_SDK_11_3_ARM64_APPLE_CLANG_12.0.5.zip', 'generate/api.mjs') }}
       - name: Codegen C++ and build
         run: |
-          brew install astyle
+          brew install clang-format
           yarn generate
           yarn run node-gyp configure --arch=arm64
           yarn electron-rebuild --arch=arm64

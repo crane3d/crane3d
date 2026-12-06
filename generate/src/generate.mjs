@@ -79,15 +79,42 @@ for (const klass of declarations) {
 
 // Pretty-print the c++ just so we can debug more easily (optional)
 
-const astyle = (process.platform == 'darwin' || process.platform == 'linux') ? cp.execSync('command -v astyle') : cp.execSync('where astyle');
-if (astyle) {
-    cp.execSync(
-        'astyle --options=".astylerc" ' + tempSrcDirPath + '/*.cc ' +
-        tempIncludeDirPath + '/*.h');
+function findClangFormat() {
+    const cmd = (process.platform === 'darwin' || process.platform === 'linux') ? 'command -v clang-format' : 'where clang-format';
+    try {
+        const result = cp.execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim().split(/\r?\n/)[0];
+        if (result) return result;
+    } catch { }
 
-    cp.execSync(
-        'rm ' + tempSrcDirPath + '/*.cc.orig ' + tempIncludeDirPath +
-        '/*.h.orig');
+    if (process.platform === 'win32') {
+        const candidates = [
+            'C:\\Program Files\\LLVM\\bin\\clang-format.exe',
+            'C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Tools\\Llvm\\x64\\bin\\clang-format.exe',
+            'C:\\Program Files\\Microsoft Visual Studio\\2022\\Professional\\VC\\Tools\\Llvm\\x64\\bin\\clang-format.exe',
+            'C:\\Program Files\\Microsoft Visual Studio\\2022\\Enterprise\\VC\\Tools\\Llvm\\x64\\bin\\clang-format.exe',
+            'C:\\Program Files\\Microsoft Visual Studio\\2022\\BuildTools\\VC\\Tools\\Llvm\\x64\\bin\\clang-format.exe',
+        ];
+        for (const candidate of candidates) {
+            if (fse.existsSync(candidate)) return candidate;
+        }
+    }
+    return null;
+}
+
+const clangFormat = findClangFormat();
+if (clangFormat) {
+    const clangFormatConfig = path.resolve(__dirname, '../../.clang-format');
+    if (fse.existsSync(clangFormatConfig)) {
+        await fse.copy(clangFormatConfig, path.join(tempDirPath, '.clang-format'));
+    }
+    const cppFiles = [
+        ...fse.readdirSync(tempSrcDirPath).filter(f => f.endsWith('.cc')).map(f => path.join(tempSrcDirPath, f)),
+        ...fse.readdirSync(tempIncludeDirPath).filter(f => f.endsWith('.h')).map(f => path.join(tempIncludeDirPath, f)),
+    ];
+    const chunkSize = 50;
+    for (let i = 0; i < cppFiles.length; i += chunkSize) {
+        cp.execFileSync(clangFormat, ['-i', '--style=file', ...cppFiles.slice(i, i + chunkSize)]);
+    }
 }
 
 // Sync from /tmp into lib/c3d

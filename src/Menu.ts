@@ -126,8 +126,8 @@ export function buildMenu(mainWindow: BrowserWindow) {
     Menu.setApplicationMenu(menu);
 }
 
-export function updateOrbitControls(mode: OrbitMode): ((menuItem: Electron.MenuItem, browserWindow: Electron.BrowserWindow | undefined, event: Electron.KeyboardEvent) => void) | undefined {
-    return e => {
+export function updateOrbitControls(mode: OrbitMode): Electron.MenuItemConstructorOptions['click'] {
+    return () => {
         ConfigFiles.updateOrbitControls(mode);
         BrowserWindow.getFocusedWindow()?.webContents.reload();
     };

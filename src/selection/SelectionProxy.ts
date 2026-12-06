@@ -1,13 +1,15 @@
+import { Empty } from "../editor/Empties";
+import { Group } from "../editor/Groups";
 import { SelectionMemento } from "../editor/History";
-import { ControlPoint, Curve3D, CurveEdge, Face, Item, PlaneInstance, Region, Solid, SpaceInstance, TopologyItem } from "../visual_model/VisualModel";
+import { ControlPoint, Curve3D, CurveEdge, Face, Item, PlaneInstance, Region, Solid, SpaceInstance } from "../visual_model/VisualModel";
 import { ModifiesSelection, Selectable } from "./SelectionDatabase";
 
 export class SelectionProxy implements ModifiesSelection {
     constructor(protected readonly selection: ModifiesSelection) { }
 
     has(item: Item) { return this.selection.has(item); }
-    add(items: Item | Item[] | TopologyItem[]) { this.selection.add(items); }
-    remove(selectables: Selectable[]) { this.selection.remove(selectables); }
+    add(items: Selectable | Selectable[]) { this.selection.add(items); }
+    remove(selectables: Selectable | Selectable[]) { this.selection.remove(selectables); }
     removeFace(object: Face) { this.selection.removeFace(object); }
     addFace(object: Face) { this.selection.addFace(object); }
     removeRegion(object: PlaneInstance<Region>) { this.selection.removeRegion(object); }
@@ -20,6 +22,10 @@ export class SelectionProxy implements ModifiesSelection {
     addCurve(curve: SpaceInstance<Curve3D>) { this.selection.addCurve(curve); }
     removeControlPoint(index: ControlPoint) { this.selection.removeControlPoint(index); }
     addControlPoint(index: ControlPoint) { this.selection.addControlPoint(index); }
+    removeGroup(group: Group) { this.selection.removeGroup(group); }
+    addGroup(group: Group) { this.selection.addGroup(group); }
+    removeEmpty(empty: Empty) { this.selection.removeEmpty(empty); }
+    addEmpty(empty: Empty) { this.selection.addEmpty(empty); }
     removeAll() { this.selection.removeAll(); }
     saveToMemento(): SelectionMemento { return this.selection.saveToMemento(); }
 
@@ -29,6 +35,8 @@ export class SelectionProxy implements ModifiesSelection {
     get regions() { return this.selection.regions }
     get curves() { return this.selection.curves }
     get controlPoints() { return this.selection.controlPoints }
+    get groups() { return this.selection.groups }
+    get empties() { return this.selection.empties }
     hasSelectedChildren(solid: Solid | SpaceInstance<Curve3D>): boolean {
         return this.selection.hasSelectedChildren(solid);
     }

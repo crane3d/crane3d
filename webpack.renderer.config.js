@@ -42,6 +42,7 @@ plugins.push(
 )
 
 module.exports = {
+    devtool: 'source-map',
     'node': {
         __dirname: false,
     },

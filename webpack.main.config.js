@@ -3,6 +3,7 @@ const CopyPlugin = require("copy-webpack-plugin");
 
 module.exports = {
     target: 'electron-main',
+    devtool: 'source-map',
     'node': {
         __dirname: false,
         __filename: false,

@@ -1,16 +1,16 @@
 # Crane3D
 
-![ci workflow](https://github.com/crane3d/crane3d/actions/workflows/ci.yml/badge.svg)
+[English](./README.md)
 
-![Crane3D logo](./assets/icon_256x256.png)
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
+![Crane3D 界面预览](./img/Screen%20Shot%202022-02-04.png)
 
 **Crane3D** 是一款基于 [Plasticity](https://github.com/nkallen/plasticity) 进行深度开发与持续维护的 3D 建模软件。
 
-如需了解更多信息，请访问 [crane3d.com](https://crane3d.com/) *（请替换为你的项目官网地址）*。
+如需了解更多信息，请访问 [crane3d.com](https://crane3d.com/)。
 
-<ins>**功能建议**</ins>与<ins>**问题反馈（Bug Reports）**</ins>请通过 [GitHub Issues](https://github.com/crane3d/crane3d/issues) 或 [GitHub Discussions](https://github.com/crane3d/crane3d/discussions) 提交。
-
-版本更新、技术交流与社区互助，欢迎加入我们的 [Discord 社区](https://discord.gg/your-invite-link)。
+<ins>**功能建议**</ins>与<ins>**问题反馈（Bug Reports）**</ins>请通过 [GitHub Issues](../../issues) 或 [GitHub Discussions](../../discussions) 提交。
 
 以下是一些推荐的学习资源（同样适用于核心建模工作流）：
 - [Pixel Fondue](https://www.youtube.com/playlist?list=PLv8HciXoFYX-VGc-zqYQNLaWl8PuwIelI)

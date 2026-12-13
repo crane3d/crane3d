@@ -1,18 +1,16 @@
 # Crane3D
 
-![中文版](./README.cn.md)
+[中文版](./README.cn.md)
 
-![ci workflow](https://github.com/cran3d/crane3d/actions/workflows/ci.yml/badge.svg)
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-![Crane3D logo](./assets/icon_256x256.png)
+![Crane3D preview](./img/Screen%20Shot%202022-02-04.png)
 
 **Crane3D** is an actively maintained and enhanced 3D modeling application forked from [Plasticity](https://github.com/nkallen/plasticity).
 
-For more information, visit [crane3d.com](https://crane3d.com/) *(or your project website)*.
+For more information, visit [crane3d.com](https://crane3d.com/).
 
-<ins>**Feature requests**</ins> and <ins>**Bug reports**</ins> should be submitted via [GitHub Issues](https://github.com/crane3d/crane3d/issues) or [GitHub Discussions](https://github.com/crane3d/crane3d/discussions).
-
-Discussion, updates, and community help can also be found on our [Discord server](https://discord.gg/your-invite-link).
+<ins>**Feature requests**</ins> and <ins>**Bug reports**</ins> should be submitted via [GitHub Issues](../../issues) or [GitHub Discussions](../../discussions).
 
 Here are some recommended learning resources (applicable to core workflows):
 - [Pixel Fondue](https://www.youtube.com/playlist?list=PLv8HciXoFYX-VGc-zqYQNLaWl8PuwIelI)

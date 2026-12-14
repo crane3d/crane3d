@@ -17,7 +17,8 @@ export class EvolutionFactory extends SweepFactory implements EvolutionParams {
     @derive(visual.Curve3D) get spine(): visual.SpaceInstance<visual.Curve3D> { throw '' }
     set spine(spine: visual.SpaceInstance<visual.Curve3D> | c3d.Curve3D) { }
 
-    protected readonly names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.CurveEvolutionSolid, this.db.version), c3d.ESides.SideNone, 0);
+    private _evoNames?: c3d.SNameMaker;
+    protected override get names(): c3d.SNameMaker { return this._evoNames ??= new c3d.SNameMaker(composeMainName(c3d.CreatorType.CurveEvolutionSolid, this.db.version), c3d.ESides.SideNone, 0); }
 
     protected surface!: c3d.Surface;
     protected contours2d: c3d.Contour[] = [];
@@ -47,5 +48,6 @@ export class EvolutionFactory extends SweepFactory implements EvolutionParams {
         return c3d.ActionSolid.EvolutionSolid_async(sweptData, spine, params, names, cs, ns);
     }
 }
+
 
 

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef, Vec3 } from '../../kernel/index';
 import { GeometryFactory, NoOpError, ValidationError } from '../../command/GeometryFactory';
 import { DatabaseLike } from "../../editor/DatabaseLike";
 import { EditorSignals } from "../../editor/EditorSignals";
@@ -88,18 +89,52 @@ export default class CurveFactory extends GeometryFactory {
     get otherPoints() { return this.points.slice(1) }
 
     async calculate() {
-        const { points, type, style, snap } = this;
+        const { points, type } = this;
 
         if (!this.hasEnoughPoints) throw new ValidationError(`${points.length} points is too few points for ${c3d.SpaceType[type]}`);
         if (points.length === 2 && this.points[1].manhattanDistanceTo(this.startPoint) < 10e-6) throw new NoOpError();
 
-        const cartPoints = points.map(p => point2point(p));
-        let curve = c3d.ActionCurve3D.SplineCurve(cartPoints, this.closed, type);
-        curve = await CurveFactory.projectOntoConstructionSurface(curve, snap, this.constructionPlane);
+        const kernel = getKernel();
+        return getKernelQueue().enqueue(() => {
+            if (points.length === 2) {
+                const res = kernel.curves.createLine({
+                    start: [points[0].x, points[0].y, points[0].z],
+                    end: [points[1].x, points[1].y, points[1].z],
+                });
+                if (!res.ok) throw new ValidationError(res.error.message);
+                return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+            }
 
-        const instance = new c3d.SpaceInstance(curve);
-        instance.SetStyle(style);
-        return instance;
+            if (type === c3d.SpaceType.Polyline3D) {
+                const segHandles = [];
+                const total = this.closed ? points.length : points.length - 1;
+                for (let i = 0; i < total; i++) {
+                    const a = points[i];
+                    const b = points[(i + 1) % points.length];
+                    const segRes = kernel.curves.createLine({
+                        start: [a.x, a.y, a.z],
+                        end: [b.x, b.y, b.z],
+                    });
+                    if (!segRes.ok) {
+                        for (const h of segHandles) kernel.lifecycle.disposeHandle(h);
+                        throw new ValidationError(segRes.error.message);
+                    }
+                    segHandles.push(segRes.value);
+                }
+                const joinRes = kernel.curves.joinCurves({ handles: segHandles, tolerance: 1e-4 });
+                for (const h of segHandles) kernel.lifecycle.disposeHandle(h);
+                if (!joinRes.ok) throw new ValidationError(joinRes.error.message);
+                return new HandleRef(joinRes.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+            }
+
+            const pts: Vec3[] = points.map(p => [p.x, p.y, p.z] as Vec3);
+            const res = kernel.curves.createInterpolatedSpline({
+                points: pts,
+                closed: this.closed,
+            });
+            if (!res.ok) throw new ValidationError(res.error.message);
+            return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+        });
     }
 
     get hasEnoughPoints() {

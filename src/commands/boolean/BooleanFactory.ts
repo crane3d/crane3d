@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate, derive } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
 import { MultiGeometryFactory } from "../../command/MultiFactory";
@@ -62,13 +63,33 @@ export class BooleanFactory extends GeometryFactory implements BooleanParams {
     protected _isOverlapping = false;
 
     async calculate() {
-        const { _target: { model: solid }, _tools: { models: tools }, names, mergingFaces, mergingEdges } = this;
+        const { _target: { model: solid }, _tools: { models: tools }, mergingFaces, mergingEdges } = this;
+
+        if ((solid as unknown) instanceof HandleRef) {
+            const targetRef = solid as unknown as HandleRef;
+            const toolRefs = (tools as unknown[]).filter((t): t is HandleRef => t instanceof HandleRef);
+            if (toolRefs.length === 0) throw new NoOpError();
+            const kernel = getKernel();
+            const opType = this.operationType;
+            const resRef = await getKernelQueue().enqueue(() => {
+                const rawTools = toolRefs.map(t => t.raw);
+                const res = opType === c3d.OperationType.Union
+                    ? kernel.solids.booleanUnion({ target: targetRef.raw, tools: rawTools })
+                    : opType === c3d.OperationType.Intersect
+                        ? kernel.solids.booleanIntersect({ target: targetRef.raw, tools: rawTools })
+                        : kernel.solids.booleanSubtract({ target: targetRef.raw, tools: rawTools });
+                if (!res.ok) throw new Error(res.error.message);
+                return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            this._isOverlapping = true;
+            return resRef as unknown as c3d.Solid;
+        }
 
         const flags = new c3d.MergingFlags();
         flags.SetMergingFaces(mergingFaces);
         flags.SetMergingEdges(mergingEdges);
 
-        const { result } = await c3d.ActionSolid.UnionResult_async(solid, c3d.CopyMode.Copy, tools, c3d.CopyMode.Copy, this.operationType, true, flags, names, false);
+        const { result } = await c3d.ActionSolid.UnionResult_async(solid, c3d.CopyMode.Copy, tools, c3d.CopyMode.Copy, this.operationType, true, flags, this.names, false);
         this._isOverlapping = true;
         return result;
     }

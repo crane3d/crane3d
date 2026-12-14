@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate, derive } from "../../command/FactoryBuilder";
 import { NoOpError } from '../../command/GeometryFactory';
 import { MultiGeometryFactory, MultiplyableFactory } from "../../command/MultiFactory";
@@ -25,7 +26,6 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
     isOverlapping = false;
     isSurface = false;
 
-    protected names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.CurveExtrusionSolid, this.db.version), c3d.ESides.SideNone, 0);
 
     protected _operationType?: c3d.OperationType;
     get operationType() { return this._operationType ?? this.defaultOperationType }
@@ -38,11 +38,44 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
 
     set tool(tool: visual.Solid | c3d.Solid) { }
 
+    protected kernelProfileHandle?: HandleRef;
+
     async calculate() {
         const { contours2d, curves3d, surface, direction, distance1, thickness1, thickness2 } = this;
         let { race1, race2, distance2, } = this;
 
         if (distance1 === 0 && distance2 === 0) throw new NoOpError();
+
+        if (this.kernelProfileHandle !== undefined) {
+            const profileRef = this.kernelProfileHandle;
+            const kernel = getKernel();
+            const targetModel = this._target?.model as unknown;
+            const opType = this.operationType;
+            const solidRef = await getKernelQueue().enqueue(() => {
+                const extRes = kernel.solids.extrude({
+                    profileHandle: profileRef.raw,
+                    direction: [direction.x, direction.y, direction.z],
+                    distance: distance1,
+                    distanceBack: distance2,
+                    draftAngleRad: race1,
+                    capEnds: true,
+                });
+                if (!extRes.ok) throw new Error(extRes.error.message);
+                const extHandle = extRes.value.handle;
+                if (targetModel instanceof HandleRef) {
+                    const boolRes = opType === c3d.OperationType.Union
+                        ? kernel.solids.booleanUnion({ target: targetModel.raw, tools: [extHandle] })
+                        : opType === c3d.OperationType.Intersect
+                            ? kernel.solids.booleanIntersect({ target: targetModel.raw, tools: [extHandle] })
+                            : kernel.solids.booleanSubtract({ target: targetModel.raw, tools: [extHandle] });
+                    kernel.lifecycle.disposeHandle(extHandle);
+                    if (!boolRes.ok) throw new Error(boolRes.error.message);
+                    return new HandleRef(boolRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+                }
+                return new HandleRef(extHandle, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            return solidRef as unknown as c3d.Solid;
+        }
 
         const sweptData = contours2d.length > 0 ? new c3d.SweptData(surface, contours2d) : new c3d.SweptData(curves3d[0]);
         const ns = [new c3d.SNameMaker(0, c3d.ESides.SidePlus, 0)];
@@ -87,6 +120,12 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
 export class CurveExtrudeFactory extends AbstractExtrudeFactory {
     get curves(): visual.SpaceInstance<visual.Curve3D>[] { return super.curves }
     set curves(curves: visual.SpaceInstance<visual.Curve3D>[]) {
+        const firstHandle = curves.length > 0 ? this.db.lookupHandle?.(curves[0]) : undefined;
+        if (firstHandle !== undefined) {
+            this.kernelProfileHandle = firstHandle;
+            this._direction = new THREE.Vector3(0, 0, 1);
+            return;
+        }
         super.curves = curves;
         const z = this._placement.GetAxisZ();
         this._direction = vec2vec(z, 1);
@@ -239,4 +278,5 @@ export class MultiExtrudeFactory extends MultiGeometryFactory<AbstractExtrudeFac
 
     get defaultOperationType() { return this.factories[0].defaultOperationType }
 }
+
 

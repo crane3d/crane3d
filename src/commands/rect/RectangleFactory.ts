@@ -1,8 +1,7 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { GeometryFactory, NoOpError, ValidationError } from '../../command/GeometryFactory';
 import { ConstructionPlane } from "../../editor/snaps/ConstructionPlaneSnap";
-import { point2point } from "../../util/Conversion";
 import * as visual from "../../visual_model/VisualModel";
 
 type FourCorners = { p1: THREE.Vector3, p2: THREE.Vector3, p3: THREE.Vector3, p4: THREE.Vector3 };
@@ -14,11 +13,28 @@ abstract class RectangleFactory extends GeometryFactory {
 
     async calculate() {
         const { p1, p2, p3, p4 } = this.orthogonal();
+        const u = new THREE.Vector3().subVectors(p2, p1);
+        const v = new THREE.Vector3().subVectors(p4, p1);
+        const width = u.length();
+        const height = v.length();
+        if (width < 1e-6 || height < 1e-6) throw new ValidationError("Width and height must be > 0");
 
-        const points = [point2point(p1), point2point(p2), point2point(p3), point2point(p4)];
+        const xAxis = u.clone().divideScalar(width);
+        const normal = new THREE.Vector3().crossVectors(xAxis, v).normalize();
+        const center = new THREE.Vector3().copy(p1).add(p3).multiplyScalar(0.5);
 
-        const line: c3d.Curve3D = new c3d.Polyline3D(points, true);
-        return new c3d.SpaceInstance(line);
+        const kernel = getKernel();
+        return getKernelQueue().enqueue(() => {
+            const res = kernel.curves.createRectangle({
+                center: [center.x, center.y, center.z],
+                normal: [normal.x, normal.y, normal.z],
+                xAxis: [xAxis.x, xAxis.y, xAxis.z],
+                width,
+                height,
+            });
+            if (!res.ok) throw new ValidationError(res.error.message);
+            return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+        });
     }
 
     protected abstract orthogonal(): FourCorners;

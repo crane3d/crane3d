@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
 import { TemporaryObject } from "../../editor/DatabaseLike";
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef, Mat4 } from '../../kernel/index';
 import { identityMatrix, X } from "../../util/Constants";
 import { composeMainName, deunit, mat2mat, point2point, unit, vec2vec } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
@@ -20,7 +21,8 @@ abstract class TranslateFactory extends GeometryFactory {
         this.models = models;
     }
 
-    private readonly names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.TransformedSolid, this.db.version), c3d.ESides.SideNone, 0);
+    private _names?: c3d.SNameMaker;
+    private get names() { return this._names ??= new c3d.SNameMaker(composeMainName(c3d.CreatorType.TransformedSolid, this.db.version), c3d.ESides.SideNone, 0); }
 
     protected readonly _matrix = new THREE.Matrix4();
     get matrix(): THREE.Matrix4 {
@@ -61,20 +63,30 @@ abstract class TranslateFactory extends GeometryFactory {
     }
 
     async calculate(only?: visual.Item) {
-        const { matrix, names } = this;
+        const { matrix } = this;
         let { models } = this;
 
         if (matrix.equals(identityMatrix)) throw new NoOpError();
         if (only !== undefined) models = [this.db.lookup(only)];
 
-        const mat = mat2mat(matrix);
-
         const result = [];
         for (const model of models) {
+            if ((model as unknown) instanceof HandleRef) {
+                const ref = model as unknown as HandleRef;
+                const kernel = getKernel();
+                const transformedRef = await getKernelQueue().enqueue(() => {
+                    const res = kernel.lifecycle.transformHandle(ref.raw, matrix.elements as unknown as Mat4);
+                    if (!res.ok) throw new Error(res.error.message);
+                    return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+                });
+                result.push(transformedRef as unknown as c3d.Item);
+                continue;
+            }
+            const mat = mat2mat(matrix);
             let transformed;
             if (model instanceof c3d.Solid) {
                 const transform = new c3d.TransformValues(mat);
-                transformed = c3d.ActionDirect.TransformedSolid(model, c3d.CopyMode.Copy, transform, names);
+                transformed = c3d.ActionDirect.TransformedSolid(model, c3d.CopyMode.Copy, transform, this.names);
             } else if (model instanceof c3d.SpaceInstance) {
                 transformed = model.Duplicate().Cast<c3d.SpaceInstance>(c3d.SpaceType.SpaceInstance);
                 transformed.Transform(mat);
@@ -133,6 +145,11 @@ export class MoveItemFactory extends TranslateFactory implements MoveFactoryLike
     move = new THREE.Vector3();
     pivot!: THREE.Vector3;
 
+    override get matrix(): THREE.Matrix4 {
+        if (this.move.manhattanLength() < 10e-6) throw new NoOpError();
+        return new THREE.Matrix4().makeTranslation(this.move.x, this.move.y, this.move.z);
+    }
+
     protected get transform(): c3d.TransformValues {
         const { move } = this;
 
@@ -159,6 +176,15 @@ export class RotateItemFactory extends TranslateFactory implements RotateFactory
     pivot!: THREE.Vector3
     axis = new THREE.Vector3(1, 0, 0);
     angle = 0;
+
+    override get matrix(): THREE.Matrix4 {
+        if (this.angle === 0) throw new NoOpError();
+        const pv = this.pivot ?? new THREE.Vector3();
+        const t1 = new THREE.Matrix4().makeTranslation(-pv.x, -pv.y, -pv.z);
+        const rot = new THREE.Matrix4().makeRotationAxis(this.axis.clone().normalize(), this.angle);
+        const t2 = new THREE.Matrix4().makeTranslation(pv.x, pv.y, pv.z);
+        return t2.multiply(rot).multiply(t1);
+    }
 
     get degrees() { return THREE.MathUtils.radToDeg(this.angle) }
     set degrees(degrees: number) {
@@ -204,6 +230,14 @@ export interface ScaleParams {
 export class BasicScaleFactory extends TranslateFactory implements ScaleParams {
     pivot = new THREE.Vector3();
     scale = new THREE.Vector3(1, 1, 1);
+
+    override get matrix(): THREE.Matrix4 {
+        const pv = this.pivot ?? new THREE.Vector3();
+        const t1 = new THREE.Matrix4().makeTranslation(-pv.x, -pv.y, -pv.z);
+        const sc = new THREE.Matrix4().makeScale(this.scale.x, this.scale.y, this.scale.z);
+        const t2 = new THREE.Matrix4().makeTranslation(pv.x, pv.y, pv.z);
+        return t2.multiply(sc).multiply(t1);
+    }
     protected get transform(): c3d.TransformValues {
         const { scale, pivot } = this;
         return new c3d.TransformValues(scale.x, scale.y, scale.z, point2point(pivot));

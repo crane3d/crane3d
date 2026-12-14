@@ -1,13 +1,31 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
-import { GeometryFactory } from '../../command/GeometryFactory';
-import { deunit, point2point, unit, vec2vec } from "../../util/Conversion";
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import * as visual from "../../visual_model/VisualModel";
 
 export enum Mode { Horizontal, Vertical }
 
 export interface EditCircleParams {
     radius: number;
+}
+
+const Z = new THREE.Vector3(0, 0, 1);
+Object.freeze(Z);
+
+function computeCircumcircle(p1: THREE.Vector3, p2: THREE.Vector3, p3: THREE.Vector3): { center: THREE.Vector3; normal: THREE.Vector3; radius: number } {
+    const a = new THREE.Vector3().subVectors(p2, p1);
+    const b = new THREE.Vector3().subVectors(p3, p1);
+    const axb = new THREE.Vector3().crossVectors(a, b);
+    const axbLenSq = axb.lengthSq();
+    if (axbLenSq < 1e-12) throw new ValidationError("Three points are collinear");
+
+    const term1 = new THREE.Vector3().crossVectors(axb, a).multiplyScalar(b.lengthSq());
+    const term2 = new THREE.Vector3().crossVectors(b, axb).multiplyScalar(a.lengthSq());
+    const offset = term1.add(term2).divideScalar(2 * axbLenSq);
+    const center = new THREE.Vector3().copy(p1).add(offset);
+    const normal = axb.normalize();
+    const radius = center.distanceTo(p1);
+    return { center, normal, radius };
 }
 
 export class CenterCircleFactory extends GeometryFactory {
@@ -25,18 +43,19 @@ export class CenterCircleFactory extends GeometryFactory {
 
     async calculate() {
         const { mode, center, radius, point, normal } = this;
+        if (radius < 1e-6) throw new ValidationError("Circle radius must be > 0");
 
-        const [x, y, z] = CenterCircleFactory.orientHorizontalOrVertical(point, center, normal, mode);
-        const placement = new c3d.Placement3D();
-        placement.SetAxisX(vec2vec(x, 1));
-        placement.SetAxisY(vec2vec(y, 1));
-        placement.SetAxisZ(vec2vec(z, 1));
-        placement.Reset();
-        placement.SetOrigin(point2point(center));
-
-        const circle = new c3d.Arc3D(placement, unit(radius), unit(radius), 0);
-
-        return new c3d.SpaceInstance(circle);
+        const [, , z] = CenterCircleFactory.orientHorizontalOrVertical(point, center, normal, mode);
+        const kernel = getKernel();
+        return getKernelQueue().enqueue(() => {
+            const res = kernel.curves.createCircle({
+                center: [center.x, center.y, center.z],
+                normal: [z.x, z.y, z.z],
+                radius,
+            });
+            if (!res.ok) throw new ValidationError(res.error.message);
+            return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+        });
     }
 
     private readonly _normal = new THREE.Vector3();
@@ -60,11 +79,8 @@ export class CenterCircleFactory extends GeometryFactory {
     }
 }
 
-const Z = new THREE.Vector3(0, 0, 1);
-Object.freeze(Z);
-
 export class TwoPointCircleFactory extends CenterCircleFactory {
-    p1!: THREE.Vector3
+    p1!: THREE.Vector3;
     private radial = new THREE.Vector3();
 
     set p2(point: THREE.Vector3) {
@@ -82,56 +98,66 @@ export class ThreePointCircleFactory extends GeometryFactory {
 
     async calculate() {
         const { p1, p2, p3 } = this;
-
-        const circle = new c3d.Arc3D(point2point(p1), point2point(p2), point2point(p3), 1, true);
-
-        return new c3d.SpaceInstance(circle);
+        const { center, normal, radius } = computeCircumcircle(p1, p2, p3);
+        const kernel = getKernel();
+        return getKernelQueue().enqueue(() => {
+            const res = kernel.curves.createCircle({
+                center: [center.x, center.y, center.z],
+                normal: [normal.x, normal.y, normal.z],
+                radius,
+            });
+            if (!res.ok) throw new ValidationError(res.error.message);
+            return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+        });
     }
 
     get center() {
-        const { p1, p2, p3 } = this;
-        const circle = new c3d.Arc3D(point2point(p1), point2point(p2), point2point(p3), 1, true);
-        return point2point(circle.GetCentre());
+        return computeCircumcircle(this.p1, this.p2, this.p3).center;
     }
 }
 
 export class EditCircleFactory extends GeometryFactory implements EditCircleParams {
-    private arc!: c3d.Arc3D;
-
-    private _radius?: number;
+    private _radius = 1;
     get radius() {
-        return this._radius ?? deunit(this.arc.GetRadius());
+        return this._radius;
     }
 
     set radius(radius: number) {
         this._radius = radius;
     }
 
-    private _axis!: THREE.Vector3;
+    private _axis = new THREE.Vector3(0, 0, 1);
     get axis() { return this._axis }
 
-    private _center!: THREE.Vector3;
+    private _center = new THREE.Vector3();
     get center() { return this._center }
 
-    private _circle!: visual.SpaceInstance<visual.Curve3D>
+    private _circle!: visual.SpaceInstance<visual.Curve3D>;
     set circle(circle: visual.SpaceInstance<visual.Curve3D>) {
         this._circle = circle;
-        let model = this.db.lookup(circle);
-        model = model.Duplicate().Cast<c3d.SpaceInstance>(c3d.SpaceType.SpaceInstance);
-        const item = model.GetSpaceItem()!;
-        const arc = item.Cast<c3d.Arc3D>(item.IsA());
-        this.arc = arc;
-
-        const { axis, success } = arc.GetCircleAxis();
-        if (!success) throw new Error("invalid precondition");
-        this._center = point2point(axis.GetOrigin());
-        this._axis = vec2vec(axis.GetAxisZ(), 1);
+        const bbox = new THREE.Box3().setFromObject(circle);
+        bbox.getCenter(this._center);
+        const size = new THREE.Vector3();
+        bbox.getSize(size);
+        this._radius = Math.max(size.x, size.y, size.z) * 0.5;
+        if (size.z <= size.x && size.z <= size.y) this._axis.set(0, 0, 1);
+        else if (size.y <= size.x && size.y <= size.z) this._axis.set(0, 1, 0);
+        else this._axis.set(1, 0, 0);
     }
 
     async calculate() {
-        const { arc, radius } = this;
-        arc.SetRadius(unit(radius));
-        return new c3d.SpaceInstance(arc);
+        const { center, axis, radius } = this;
+        if (radius <= 0) throw new ValidationError("Circle radius must be > 0");
+        const kernel = getKernel();
+        return getKernelQueue().enqueue(() => {
+            const res = kernel.curves.createCircle({
+                center: [center.x, center.y, center.z],
+                normal: [axis.x, axis.y, axis.z],
+                radius,
+            });
+            if (!res.ok) throw new ValidationError(res.error.message);
+            return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+        });
     }
 
     get originalItem() {

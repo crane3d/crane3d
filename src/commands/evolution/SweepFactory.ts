@@ -16,7 +16,8 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
     set thickness(thickness: number) {
         this.thickness1 = this.thickness2 = Math.max(0, thickness);
     }
-    protected readonly names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.CurveRevolutionSolid, this.db.version), c3d.ESides.SideNone, 0);
+    private _names?: c3d.SNameMaker;
+    protected get names(): c3d.SNameMaker { return this._names ??= new c3d.SNameMaker(composeMainName(c3d.CreatorType.CurveRevolutionSolid, this.db.version), c3d.ESides.SideNone, 0); }
 
     protected surface!: c3d.Surface;
     protected contours2d: c3d.Contour[] = [];

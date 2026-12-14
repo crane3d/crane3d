@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
 import { MultiGeometryFactory } from "../../command/MultiFactory";
@@ -56,14 +57,30 @@ export class MirrorFactory extends GeometryFactory implements MirrorParams {
         const { origin, normal, move, _models: models } = this;
         if (origin === undefined || normal === undefined) throw new NoOpError();
 
-        const result = models.map(model => {
+        const offset = origin.clone().add(normal.clone().multiplyScalar(move));
+        const result: c3d.Item[] = [];
+        for (const model of models) {
+            if ((model as unknown) instanceof HandleRef) {
+                const ref = model as unknown as HandleRef;
+                const kernel = getKernel();
+                const mirroredRef = await getKernelQueue().enqueue(() => {
+                    const res = kernel.solids.mirrorHandle({
+                        handle: ref.raw,
+                        planeOrigin: [offset.x, offset.y, offset.z],
+                        planeNormal: [normal.x, normal.y, normal.z],
+                    });
+                    if (!res.ok) throw new Error(res.error.message);
+                    return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+                });
+                result.push(mirroredRef as unknown as c3d.Item);
+                continue;
+            }
             const transformed = model.Duplicate().Cast<c3d.Item>(model.IsA());
             const mat = new c3d.Matrix3D();
-            const offset = origin.clone().add(normal.clone().multiplyScalar(move))
             mat.Symmetry(point2point(offset), vec2vec(normal, 1));
             transformed.Transform(mat)!;
-            return transformed;
-        });
+            result.push(transformed);
+        }
 
         return result;
     }
@@ -112,7 +129,8 @@ export class SymmetryFactory extends GeometryFactory {
     private readonly Y = new THREE.Vector3(0, 1, 0);
     private readonly Z = new THREE.Vector3(0, 0, 1);
 
-    private readonly names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.SymmetrySolid, this.db.version), c3d.ESides.SideNone, 0);
+    private _names?: c3d.SNameMaker;
+    private get names() { return this._names ??= new c3d.SNameMaker(composeMainName(c3d.CreatorType.SymmetrySolid, this.db.version), c3d.ESides.SideNone, 0); }
 
     async beforeCalculate() {
         const { shouldCut, model, names } = this;

@@ -75,6 +75,49 @@ export class SpaceInstanceBuilder<T extends SpaceItem> implements Builder<SpaceI
         }
         return instance;
     }
+
+    static fromKernelCurve(
+        positions: Float32Array,
+        simpleName: c3d.SimpleName,
+        materials: { line: LineMaterial; occludedLine: LineMaterial; controlPoint: BetterRaycastingPointsMaterial },
+        controlPointModel?: GeometryDatabase['controlPointModel'],
+    ): SpaceInstance<Curve3D> {
+        let segGroup: CurveGroup<CurveSegment>;
+        if (positions.length >= 6) {
+            const { geometry, groups } = CurveBuilder.mergePositions([positions]);
+            const line = new LineSegments2(geometry, materials.line);
+            line.layers.set(Layers.CurveEdge);
+            const occluded = new LineSegments2(geometry, materials.occludedLine);
+            occluded.renderOrder = line.renderOrder = RenderOrder.CurveEdge;
+            occluded.layers.set(Layers.CurveEdge_XRay);
+            occluded.computeLineDistances();
+
+            const mesh = new THREE.Group();
+            mesh.add(line, occluded);
+            const seg = new CurveSegment(groups[0], {
+                simpleName: CurveEdge.simpleName(simpleName, 0),
+                index: 0,
+            });
+            segGroup = new CurveGroup<CurveSegment>(mesh, [seg]);
+        } else {
+            const group = new THREE.Group();
+            group.add(
+                new LineSegments2(new LineSegmentsGeometry(), materials.line),
+                new LineSegments2(new LineSegmentsGeometry(), materials.occludedLine),
+            );
+            segGroup = new CurveGroup<CurveSegment>(group, []);
+        }
+
+        const cpGeometry = new THREE.BufferGeometry();
+        cpGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+        const cpPoints = new BetterRaycastingPoints(cpGeometry, materials.controlPoint);
+        const cpGroup = new ControlPointGroup(0, cpPoints, []);
+
+        const curve3d = new Curve3D(segGroup, cpGroup);
+        const builder = new SpaceInstanceBuilder<Curve3D>();
+        builder.add(curve3d);
+        return builder.build(simpleName, undefined, controlPointModel);
+    }
 }
 
 export class PlaneInstanceBuilder<T extends PlaneItem> implements Builder<PlaneInstance<T>> {

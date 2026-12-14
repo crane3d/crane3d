@@ -254,9 +254,16 @@ export class MockKernel implements IKernel {
 
     readonly curves: IKernelCurves = {
         createLine: () => notImplemented('createLine'),
-        createCircle: () => notImplemented('createCircle'),
         createArc: () => notImplemented('createArc'),
+        createArc3Pt: () => notImplemented('createArc3Pt'),
+        createCircle: () => notImplemented('createCircle'),
+        createEllipse: () => notImplemented('createEllipse'),
+        createRectangle: () => notImplemented('createRectangle'),
+        createPolygon: () => notImplemented('createPolygon'),
         createInterpolatedSpline: () => notImplemented('createInterpolatedSpline'),
+        offsetCurve: () => notImplemented('offsetCurve'),
+        projectCurveOntoBrep: () => notImplemented('projectCurveOntoBrep'),
+        joinCurves: () => notImplemented('joinCurves'),
         sampleCurve: () => notImplemented('sampleCurve'),
         evaluateCurve: () => notImplemented('evaluateCurve'),
     };
@@ -344,6 +351,11 @@ export class MockKernel implements IKernel {
                 },
             };
         },
+        closestPointOnCurve: () => notImplemented('closestPointOnCurve'),
+        closestPointOnFace: () => notImplemented('closestPointOnFace'),
+        intersectCurves: () => notImplemented('intersectCurves'),
+        intersectCurveBrep: () => notImplemented('intersectCurveBrep'),
+        classifyPointInSolid: () => notImplemented('classifyPointInSolid'),
     };
 
     readonly tessellation: IKernelTessellation = {

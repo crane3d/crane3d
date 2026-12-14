@@ -10,8 +10,11 @@ import type {
 } from '../interfaces';
 import type { HandleStats, KernelResult, Mat4, RawHandle } from '../types';
 import { loadSmlibBinding, type SmlibNativeBinding } from './binding';
+import { SmlibCurves } from './curves';
+import { SmlibIO } from './io';
 import { SmlibPrimitives } from './primitives';
 import { SmlibQueries } from './queries';
+import { SmlibSolids } from './solids';
 import { SmlibTessellation } from './tessellation';
 
 function notYetMigrated<T>(operation: string): KernelResult<T> {
@@ -53,47 +56,9 @@ class SmlibLifecycle implements IKernelLifecycle {
     }
 }
 
-class SmlibCurvesStub implements IKernelCurves {
-    createLine(): KernelResult<RawHandle> {
-        return notYetMigrated('createLine');
-    }
-    createCircle(): KernelResult<RawHandle> {
-        return notYetMigrated('createCircle');
-    }
-    createArc(): KernelResult<RawHandle> {
-        return notYetMigrated('createArc');
-    }
-    createInterpolatedSpline(): KernelResult<RawHandle> {
-        return notYetMigrated('createInterpolatedSpline');
-    }
-    sampleCurve(): KernelResult<{ readonly positions: Float32Array; readonly length: number; readonly isClosed: boolean }> {
-        return notYetMigrated('sampleCurve');
-    }
-    evaluateCurve(): KernelResult<{ readonly point: readonly [number, number, number]; readonly tangent: readonly [number, number, number] }> {
-        return notYetMigrated('evaluateCurve');
-    }
-}
 
-class SmlibSolidsStub implements IKernelSolids {
-    extrude() {
-        return notYetMigrated<never>('extrude');
-    }
-    revolve() {
-        return notYetMigrated<never>('revolve');
-    }
-    booleanUnion() {
-        return notYetMigrated<never>('booleanUnion');
-    }
-    booleanSubtract() {
-        return notYetMigrated<never>('booleanSubtract');
-    }
-    booleanIntersect() {
-        return notYetMigrated<never>('booleanIntersect');
-    }
-    mirrorHandle() {
-        return notYetMigrated<never>('mirrorHandle');
-    }
-}
+
+
 
 class SmlibIOStub implements IKernelIO {
     serializeToSmb(): KernelResult<Uint8Array> {
@@ -117,11 +82,11 @@ export class SmlibKernel implements IKernel {
     constructor(binding: SmlibNativeBinding = loadSmlibBinding()) {
         this.lifecycle = new SmlibLifecycle(binding);
         this.primitives = new SmlibPrimitives(binding);
-        this.curves = new SmlibCurvesStub();
-        this.solids = new SmlibSolidsStub();
+        this.curves = new SmlibCurves(binding);
+        this.solids = new SmlibSolids(binding);
         this.queries = new SmlibQueries(binding);
         this.tessellation = new SmlibTessellation(binding);
-        this.io = new SmlibIOStub();
+        this.io = new SmlibIO(binding);
     }
 }
 

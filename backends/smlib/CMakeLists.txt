@@ -326,6 +326,12 @@ if (found) {
     endif()
 
     if(MSVC)
+        # Prevent MSBuild from injecting ProjectReference circular target dependencies
+        # across static/shared CMake targets in the same .sln/.vcxproj set.
+        set_property(TARGET SMLib SM_API smlib PROPERTY VS_GLOBAL_ResolveProjectReferences "false")
+        if(BUILD_CPP_TESTS)
+            set_property(TARGET smlib_smoke smlib_unit_tests PROPERTY VS_GLOBAL_ResolveProjectReferences "false")
+        endif()
         target_compile_options(smlib PRIVATE /utf-8 /W3 /wd4996)
     else()
         target_compile_options(smlib PRIVATE -Wall -Wextra)

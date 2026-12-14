@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
 import { ControlPointInfo } from '../../util/Conversion';
 import { GeometryFactory, NoOpError, ValidationError } from '../../command/GeometryFactory';
@@ -33,6 +33,7 @@ abstract class ContourPointFactory extends GeometryFactory {
     protected _handle?: HandleRef;
     protected _vertices: THREE.Vector3[] = [];
     protected _isClosed = false;
+    protected _rawControlPointCount = 0;
 
     private _contour!: gk.Contour3D;
     get contour(): gk.Contour3D { return this._contour; }
@@ -47,6 +48,8 @@ abstract class ContourPointFactory extends GeometryFactory {
         }
 
         if (this._handle) {
+            const cpRes = getKernel().curves.getCurveControlPoints({ handle: this._handle.raw });
+            this._rawControlPointCount = cpRes.ok ? cpRes.value.points.length : 0;
             const { vertices, isClosed } = extractContourVertices(this._handle);
             this._vertices = vertices;
             this._isClosed = isClosed;
@@ -57,6 +60,7 @@ abstract class ContourPointFactory extends GeometryFactory {
                 limit: idx === 0 ? 'first' : (!isClosed && idx === vertices.length - 1 ? 'last' : 'other'),
             }));
         } else {
+            this._rawControlPointCount = 0;
             this._controlPointInfo = [];
         }
     }
@@ -71,7 +75,7 @@ abstract class ContourPointFactory extends GeometryFactory {
 
 abstract class ModifyContourPointFactory extends ContourPointFactory implements ModifyContourPointParams {
     async calculate() {
-        const { controlPoints, controlPointInfo, _vertices, _isClosed } = this;
+        const { controlPoints, controlPointInfo, _vertices, _isClosed, _handle, _rawControlPointCount } = this;
         this.validate();
         if (_vertices.length < 2) throw new ValidationError("Contour has fewer than 2 vertices");
 
@@ -82,9 +86,23 @@ abstract class ModifyContourPointFactory extends ContourPointFactory implements 
             updated[cpIdx] = this.computeDestination(info).clone();
         }
 
-        return getKernelQueue().enqueue(() =>
-            buildCurveFromVertices(updated, _isClosed) as unknown as gk.SpaceInstance,
-        );
+        const kernel = getKernel();
+        return getKernelQueue().enqueue(() => {
+            if (_handle && (_rawControlPointCount === updated.length || (_isClosed && _rawControlPointCount === updated.length + 1))) {
+                const pts: Vec3[] = updated.map(v => [v.x, v.y, v.z]);
+                if (_isClosed && _rawControlPointCount === updated.length + 1) {
+                    pts.push([updated[0].x, updated[0].y, updated[0].z]);
+                }
+                const editRes = kernel.curves.editCurveControlPoints({
+                    handle: _handle.raw,
+                    points: pts,
+                });
+                if (editRes.ok) {
+                    return new HandleRef(editRes.value, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.SpaceInstance;
+                }
+            }
+            return buildCurveFromVertices(updated, _isClosed) as unknown as gk.SpaceInstance;
+        });
     }
 
     protected abstract computeDestination(info: ControlPointInfo): THREE.Vector3;

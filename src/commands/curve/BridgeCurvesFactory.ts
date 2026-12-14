@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
@@ -16,46 +15,42 @@ export interface BridgeCurvesParams {
     mating2: gk.MatingType;
 }
 
-function buildHermiteBridge(
+function buildNativeBlendCurve(
     handle1: HandleRef,
     t1: number,
     flip1: boolean,
-    scale1: number,
+    tension1: number,
     handle2: HandleRef,
     t2: number,
     flip2: boolean,
-    scale2: number,
+    tension2: number,
 ): HandleRef {
     const kernel = getKernel();
-    const ev1 = kernel.curves.evaluateCurve({ handle: handle1.raw, t: Math.max(0, Math.min(1, t1)) });
-    const ev2 = kernel.curves.evaluateCurve({ handle: handle2.raw, t: Math.max(0, Math.min(1, t2)) });
-    if (!ev1.ok || !ev2.ok) throw new ValidationError('Failed to evaluate curves for bridge');
+    const u1 = Math.max(0, Math.min(1, t1));
+    const u2 = Math.max(0, Math.min(1, t2));
 
-    const p0 = new THREE.Vector3(...ev1.value.point);
-    const p1 = new THREE.Vector3(...ev2.value.point);
-    const dist = p0.distanceTo(p1);
+    const d1 = kernel.queries.evaluateCurveDerivatives({ handle: handle1.raw, t: u1, normalized: true });
+    const d2 = kernel.queries.evaluateCurveDerivatives({ handle: handle2.raw, t: u2, normalized: true });
+    if (!d1.ok || !d2.ok) throw new ValidationError('Failed to evaluate curves for bridge');
+
+    const p1 = d1.value.point;
+    const p2 = d2.value.point;
+    const dist = Math.hypot(p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]);
     if (dist < 1e-6) throw new NoOpError();
 
-    const m0 = new THREE.Vector3(...ev1.value.tangent).normalize().multiplyScalar((flip1 ? -1 : 1) * dist * scale1);
-    const m1 = new THREE.Vector3(...ev2.value.tangent).normalize().multiplyScalar((flip2 ? -1 : 1) * dist * scale2);
+    const s1 = flip1 ? -1 : 1;
+    const s2 = flip2 ? -1 : 1;
+    const tan1: Vec3 = [d1.value.tangent[0] * s1, d1.value.tangent[1] * s1, d1.value.tangent[2] * s1];
+    const tan2: Vec3 = [d2.value.tangent[0] * s2, d2.value.tangent[1] * s2, d2.value.tangent[2] * s2];
 
-    const steps = 24;
-    const pts: Vec3[] = [];
-    for (let i = 0; i <= steps; i++) {
-        const u = i / steps;
-        const u2 = u * u;
-        const u3 = u2 * u;
-        const h00 = 2 * u3 - 3 * u2 + 1;
-        const h10 = u3 - 2 * u2 + u;
-        const h01 = -2 * u3 + 3 * u2;
-        const h11 = u3 - u2;
-        const x = h00 * p0.x + h10 * m0.x + h01 * p1.x + h11 * m1.x;
-        const y = h00 * p0.y + h10 * m0.y + h01 * p1.y + h11 * m1.y;
-        const z = h00 * p0.z + h10 * m0.z + h01 * p1.z + h11 * m1.z;
-        pts.push([x, y, z]);
-    }
-
-    const res = kernel.curves.createInterpolatedSpline({ points: pts, closed: false });
+    const res = kernel.curves.blendCurves({
+        p1,
+        t1: tan1,
+        p2,
+        t2: tan2,
+        tension1,
+        tension2,
+    });
     if (!res.ok) throw new ValidationError(res.error.message);
     return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
 }
@@ -93,7 +88,7 @@ export class BridgeCurvesFactory extends AbstractBridgeCurvesFactory {
         if (handle1 === handle2 && Math.abs(t1 - t2) < 1e-6) throw new NoOpError();
 
         return getKernelQueue().enqueue(() =>
-            buildHermiteBridge(handle1, t1, sense1, 1.0, handle2, t2, sense2, 1.0) as unknown as gk.SpaceInstance,
+            buildNativeBlendCurve(handle1, t1, sense1, 1.0, handle2, t2, sense2, 1.0) as unknown as gk.SpaceInstance,
         );
     }
 }
@@ -112,7 +107,7 @@ export class ConnectingSplineFactory extends AbstractBridgeCurvesFactory {
         const s1 = Math.max(0.1, 1 + tension1);
         const s2 = Math.max(0.1, 1 + tension2);
         return getKernelQueue().enqueue(() =>
-            buildHermiteBridge(handle1, t1, false, s1, handle2, t2, false, s2) as unknown as gk.SpaceInstance,
+            buildNativeBlendCurve(handle1, t1, false, s1, handle2, t2, false, s2) as unknown as gk.SpaceInstance,
         );
     }
 }

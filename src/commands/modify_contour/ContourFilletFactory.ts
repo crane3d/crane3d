@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type RawHandle } from '../../kernel/index';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import { CornerAngle } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
@@ -16,45 +16,26 @@ export interface SegmentAngle {
 }
 
 export function extractContourVertices(handle: HandleRef): { vertices: THREE.Vector3[]; isClosed: boolean } {
-    const sampleRes = getKernel().curves.sampleCurve({ handle: handle.raw, chordTolerance: 0.01 });
-    if (!sampleRes.ok) return { vertices: [], isClosed: false };
-    const pos = sampleRes.value.positions;
+    const cpRes = getKernel().curves.getCurveControlPoints({ handle: handle.raw });
+    if (!cpRes.ok) return { vertices: [], isClosed: false };
+
     const raw: THREE.Vector3[] = [];
-    for (let i = 0; i + 2 < pos.length; i += 3) {
-        const p = new THREE.Vector3(pos[i], pos[i + 1], pos[i + 2]);
-        if (raw.length === 0 || p.distanceTo(raw[raw.length - 1]) > 1e-5) {
-            raw.push(p);
+    for (const pt of cpRes.value.points) {
+        const v = new THREE.Vector3(pt[0], pt[1], pt[2]);
+        if (raw.length === 0 || v.distanceTo(raw[raw.length - 1]) > 1e-5) {
+            raw.push(v);
         }
     }
-    const isClosed = sampleRes.value.isClosed;
+    const isClosed = cpRes.value.isClosed;
     if (isClosed && raw.length > 1 && raw[0].distanceTo(raw[raw.length - 1]) < 1e-4) {
         raw.pop();
     }
-    if (raw.length <= 2) return { vertices: raw, isClosed };
-
-    // Simplify collinear intermediate points to recover polyline corners
-    const vertices: THREE.Vector3[] = [];
-    const n = raw.length;
-    for (let i = 0; i < n; i++) {
-        if (!isClosed && (i === 0 || i === n - 1)) {
-            vertices.push(raw[i]);
-            continue;
-        }
-        const prev = raw[(i - 1 + n) % n];
-        const curr = raw[i];
-        const next = raw[(i + 1) % n];
-        const d1 = curr.clone().sub(prev).normalize();
-        const d2 = next.clone().sub(curr).normalize();
-        if (d1.dot(d2) < 1 - 1e-4) {
-            vertices.push(curr);
-        }
-    }
-    return { vertices: vertices.length >= 2 ? vertices : raw, isClosed };
+    return { vertices: raw, isClosed };
 }
 
 export function buildCurveFromVertices(vertices: THREE.Vector3[], isClosed: boolean): HandleRef {
     const kernel = getKernel();
-    const segHandles = [];
+    const segHandles: RawHandle[] = [];
     const segCount = isClosed ? vertices.length : vertices.length - 1;
     for (let i = 0; i < segCount; i++) {
         const a = vertices[i];
@@ -93,84 +74,90 @@ export class ContourFilletFactory extends GeometryFactory {
 
         const kernel = getKernel();
         return getKernelQueue().enqueue(() => {
-            const outPts: Vec3[] = [];
             const n = verts.length;
+            const segCount = isClosed ? n : n - 1;
+            const segHandles: RawHandle[] = [];
+            const ownedHandles: RawHandle[] = [];
 
-            const cornerIndices: number[] = [];
-            if (isClosed) {
-                for (let i = 0; i < n; i++) cornerIndices.push(i);
-            } else {
-                for (let i = 1; i < n - 1; i++) cornerIndices.push(i);
-            }
-
-            const pushPt = (p: THREE.Vector3) => {
-                if (outPts.length === 0 || Math.hypot(p.x - outPts[outPts.length - 1][0], p.y - outPts[outPts.length - 1][1], p.z - outPts[outPts.length - 1][2]) > 1e-6) {
-                    outPts.push([p.x, p.y, p.z]);
-                }
+            const cleanup = () => {
+                for (const h of ownedHandles) kernel.lifecycle.disposeHandle(h);
             };
 
-            if (!isClosed) pushPt(verts[0]);
-
-            for (let ci = 0; ci < cornerIndices.length; ci++) {
-                const idx = cornerIndices[ci];
-                const prev = verts[(idx - 1 + n) % n];
-                const curr = verts[idx];
-                const next = verts[(idx + 1) % n];
-                const r = radiuses[ci] ?? 0;
-
-                if (r <= 1e-6) {
-                    pushPt(curr);
-                    continue;
+            try {
+                for (let i = 0; i < segCount; i++) {
+                    const a = verts[i];
+                    const b = verts[(i + 1) % n];
+                    if (a.distanceTo(b) < 1e-6) {
+                        throw new ValidationError('Degenerate zero-length contour segment');
+                    }
+                    const lineRes = kernel.curves.createLine({
+                        start: [a.x, a.y, a.z],
+                        end: [b.x, b.y, b.z],
+                    });
+                    if (!lineRes.ok) throw new ValidationError(lineRes.error.message);
+                    segHandles.push(lineRes.value);
+                    ownedHandles.push(lineRes.value);
                 }
 
-                const v1 = prev.clone().sub(curr);
-                const v2 = next.clone().sub(curr);
-                const l1 = v1.length();
-                const l2 = v2.length();
-                if (l1 < 1e-6 || l2 < 1e-6) {
-                    pushPt(curr);
-                    continue;
-                }
-                v1.divideScalar(l1);
-                v2.divideScalar(l2);
-                const cosTheta = Math.max(-1, Math.min(1, v1.dot(v2)));
-                const halfAngle = Math.acos(cosTheta) / 2;
-                const tanHalf = Math.tan(halfAngle);
-                if (tanHalf < 1e-5) {
-                    pushPt(curr);
-                    continue;
-                }
-                const maxTrim = Math.min(l1, l2) * 0.45;
-                const trimDist = Math.min(r / tanHalf, maxTrim);
-                const actualR = trimDist * tanHalf;
+                // Corner ci corresponds to vertex idx:
+                // - open contour: idx = 1 .. n - 2, between segment (idx - 1) and segment idx
+                // - closed contour: idx = 0 .. n - 1, between segment (idx - 1 + n) % n and segment idx
+                const cornerCount = isClosed ? n : n - 2;
+                const filletArcs: (RawHandle | undefined)[] = new Array(cornerCount).fill(undefined);
 
-                const t1 = curr.clone().addScaledVector(v1, trimDist);
-                const t2 = curr.clone().addScaledVector(v2, trimDist);
-                const bisector = v1.clone().add(v2).normalize();
-                const centerDist = actualR / Math.sin(halfAngle);
-                const center = curr.clone().addScaledVector(bisector, centerDist);
+                for (let ci = 0; ci < cornerCount; ci++) {
+                    const r = radiuses[ci] ?? 0;
+                    if (r <= 1e-6) continue;
 
-                const u = t1.clone().sub(center).normalize();
-                const normal = new THREE.Vector3().crossVectors(v1, v2).normalize();
-                const w = new THREE.Vector3().crossVectors(normal, u).normalize();
-                const vEnd = t2.clone().sub(center).normalize();
-                const totalAngle = Math.atan2(vEnd.dot(w), vEnd.dot(u));
+                    const prevSegIdx = isClosed ? (ci - 1 + segCount) % segCount : ci;
+                    const nextSegIdx = isClosed ? ci : ci + 1;
 
-                const arcSteps = 8;
-                for (let s = 0; s <= arcSteps; s++) {
-                    const a = (totalAngle * s) / arcSteps;
-                    const pt = center.clone()
-                        .addScaledVector(u, Math.cos(a) * actualR)
-                        .addScaledVector(w, Math.sin(a) * actualR);
-                    pushPt(pt);
+                    const filletRes = kernel.curves.filletCurves({
+                        curve1: segHandles[prevSegIdx],
+                        curve2: segHandles[nextSegIdx],
+                        radius: r,
+                        trim: true,
+                        join: false,
+                    });
+                    if (!filletRes.ok) continue;
+
+                    const { filletHandle, trimmedHandle1, trimmedHandle2 } = filletRes.value;
+                    ownedHandles.push(filletHandle);
+                    filletArcs[ci] = filletHandle;
+
+                    if (trimmedHandle1) {
+                        ownedHandles.push(trimmedHandle1);
+                        segHandles[prevSegIdx] = trimmedHandle1;
+                    }
+                    if (trimmedHandle2) {
+                        ownedHandles.push(trimmedHandle2);
+                        segHandles[nextSegIdx] = trimmedHandle2;
+                    }
                 }
+
+                const orderedPieces: RawHandle[] = [];
+                if (isClosed) {
+                    for (let i = 0; i < segCount; i++) {
+                        if (filletArcs[i]) orderedPieces.push(filletArcs[i]!);
+                        orderedPieces.push(segHandles[i]);
+                    }
+                } else {
+                    orderedPieces.push(segHandles[0]);
+                    for (let ci = 0; ci < cornerCount; ci++) {
+                        if (filletArcs[ci]) orderedPieces.push(filletArcs[ci]!);
+                        orderedPieces.push(segHandles[ci + 1]);
+                    }
+                }
+
+                const joined = kernel.curves.joinCurves({ handles: orderedPieces, tolerance: 1e-3 });
+                if (!joined.ok) throw new ValidationError(joined.error.message);
+                const resultHandle = joined.value;
+                cleanup();
+                return new HandleRef(resultHandle, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.SpaceInstance;
+            } catch (e) {
+                cleanup();
+                throw e;
             }
-
-            if (!isClosed) pushPt(verts[n - 1]);
-
-            const res = kernel.curves.createInterpolatedSpline({ points: outPts, closed: isClosed });
-            if (!res.ok) throw new ValidationError(res.error.message);
-            return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.SpaceInstance;
         });
     }
 

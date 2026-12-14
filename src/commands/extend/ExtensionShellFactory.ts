@@ -40,8 +40,13 @@ export default class ExtensionShellFactory extends GeometryFactory implements Ex
         const kernel = getKernel();
         const solidRaw = this.solidRef.raw;
         const dist = this.distance;
+        const continuity = this.type === gk.ExtensionType.same ? 0 : 1;
         const resRef = await getKernelQueue().enqueue(() => {
-            const res = kernel.solids.offsetBrep({ handle: solidRaw, distance: dist });
+            const res = kernel.solids.extendShell({
+                handle: solidRaw,
+                distance: dist,
+                continuity,
+            });
             if (!res.ok) throw new Error(res.error.message);
             return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
         });

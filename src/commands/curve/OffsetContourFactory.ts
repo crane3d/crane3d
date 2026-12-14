@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, Vec3 } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type RawHandle, type Vec3 } from '../../kernel/index';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import { ConstructionPlane, ConstructionPlaneSnap } from "../../editor/snaps/ConstructionPlaneSnap";
 import * as visual from '../../visual_model/VisualModel';
@@ -100,23 +100,18 @@ export class OffsetFaceFactory extends GeometryFactory {
         const edgeIds = this.boundaryEdges.map(e => e.edgeId ?? e.index);
 
         const ref = await getKernelQueue().enqueue(() => {
-            const curveHandles: number[] = [];
+            const curveHandles: RawHandle[] = [];
             try {
                 for (const eid of edgeIds) {
-                    const einfo = kernel.queries.getEdgeInfo(solidRaw, eid);
-                    if (!einfo.ok) continue;
-                    const lineRes = kernel.curves.createLine({
-                        start: einfo.value.startPoint,
-                        end: einfo.value.endPoint,
-                    });
-                    if (lineRes.ok) curveHandles.push(lineRes.value as unknown as number);
+                    const edgeCurve = kernel.curves.extractEdgeCurve({ handle: solidRaw, edgeId: eid });
+                    if (edgeCurve.ok) curveHandles.push(edgeCurve.value);
                 }
                 if (curveHandles.length === 0) {
                     throw new ValidationError("Face has no extractable boundary edges");
                 }
-                let joinedHandle: any = curveHandles[0];
+                let joinedHandle: RawHandle = curveHandles[0];
                 if (curveHandles.length > 1) {
-                    const joinRes = kernel.curves.joinCurves({ handles: curveHandles as any, tolerance: 1e-3 });
+                    const joinRes = kernel.curves.joinCurves({ handles: curveHandles, tolerance: 1e-3 });
                     if (joinRes.ok) {
                         joinedHandle = joinRes.value;
                     }
@@ -127,11 +122,11 @@ export class OffsetFaceFactory extends GeometryFactory {
                     planeNormal: [normal.x, normal.y, normal.z] as Vec3,
                 });
                 if (joinedHandle !== curveHandles[0]) kernel.lifecycle.disposeHandle(joinedHandle);
-                for (const h of curveHandles) kernel.lifecycle.disposeHandle(h as any);
+                for (const h of curveHandles) kernel.lifecycle.disposeHandle(h);
                 if (!offsetRes.ok) throw new Error(offsetRes.error.message);
                 return new HandleRef(offsetRes.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             } catch (err) {
-                for (const h of curveHandles) kernel.lifecycle.disposeHandle(h as any);
+                for (const h of curveHandles) kernel.lifecycle.disposeHandle(h);
                 throw err;
             }
         });
@@ -193,13 +188,13 @@ export class OffsetSpaceCurveFactory extends GeometryFactory {
             throw new ValidationError("SMLib solid handle required for edge offset");
         }
         const kernel = getKernel();
-        const curveHandles: any[] = [];
+        const curveHandles: RawHandle[] = [];
         for (const edge of edges) {
-            const einfo = kernel.queries.getEdgeInfo(solidRef.raw, edge.edgeId ?? edge.index);
-            if (einfo.ok) {
-                const lr = kernel.curves.createLine({ start: einfo.value.startPoint, end: einfo.value.endPoint });
-                if (lr.ok) curveHandles.push(lr.value);
-            }
+            const edgeCurve = kernel.curves.extractEdgeCurve({
+                handle: solidRef.raw,
+                edgeId: edge.edgeId ?? edge.index,
+            });
+            if (edgeCurve.ok) curveHandles.push(edgeCurve.value);
         }
         if (curveHandles.length === 0) throw new ValidationError("No valid edges");
         let finalHandle = curveHandles[0];

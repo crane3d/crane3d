@@ -1,5 +1,5 @@
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { GeometryFactory } from '../../command/GeometryFactory';
 import * as visual from '../../visual_model/VisualModel';
 import { Interval } from './Interval';
@@ -55,8 +55,8 @@ export default class TrimFactory extends GeometryFactory {
                     if (start === -1 && stop === -1) continue;
                 }
 
-                const sampleRes = kernel.curves.sampleCurve({ handle: handle.raw, chordTolerance: 0.01 });
-                const isClosed = sampleRes.ok ? sampleRes.value.isClosed : false;
+                const infoRes = kernel.queries.getCurveCanonicalInfo({ handle: handle.raw });
+                const isClosed = infoRes.ok ? infoRes.value.isClosed : false;
 
                 const interval = new Interval(0, 1, isClosed);
                 const keep = interval.multitrim(cuts.map(({ start, stop }) => [start, stop]));
@@ -64,52 +64,45 @@ export default class TrimFactory extends GeometryFactory {
                 for (const k of keep) {
                     const span = Math.abs(k.end - k.start);
                     if (span < 1e-6) continue;
-                    const steps = Math.max(2, Math.min(64, Math.ceil(span * 48)));
-                    const pts: Vec3[] = [];
-                    for (let i = 0; i <= steps; i++) {
-                        let t = k.start + ((k.end - k.start) * i) / steps;
-                        if (isClosed) {
-                            t = ((t % 1) + 1) % 1;
-                        } else {
-                            t = Math.max(0, Math.min(1, t));
-                        }
-                        const ev = kernel.curves.evaluateCurve({ handle: handle.raw, t });
-                        if (ev.ok) {
-                            const p = ev.value.point;
-                            if (pts.length === 0 || Math.hypot(p[0] - pts[pts.length - 1][0], p[1] - pts[pts.length - 1][1], p[2] - pts[pts.length - 1][2]) > 1e-6) {
-                                pts.push(p);
-                            }
-                        }
-                    }
-                    if (pts.length < 2) continue;
 
-                    // Check if collinear -> createLine, otherwise createInterpolatedSpline
-                    const first = pts[0];
-                    const last = pts[pts.length - 1];
-                    const dx = last[0] - first[0];
-                    const dy = last[1] - first[1];
-                    const dz = last[2] - first[2];
-                    const len = Math.hypot(dx, dy, dz);
-                    let isStraight = len > 1e-6;
-                    if (isStraight && pts.length > 2) {
-                        const ux = dx / len, uy = dy / len, uz = dz / len;
-                        for (let i = 1; i < pts.length - 1; i++) {
-                            const vx = pts[i][0] - first[0];
-                            const vy = pts[i][1] - first[1];
-                            const vz = pts[i][2] - first[2];
-                            const cx = vy * uz - vz * uy;
-                            const cy = vz * ux - vx * uz;
-                            const cz = vx * uy - vy * ux;
-                            if (Math.hypot(cx, cy, cz) > 1e-4) {
-                                isStraight = false;
-                                break;
-                            }
+                    const tStart = k.start;
+                    const tEnd = k.end;
+
+                    if (isClosed && (tEnd > 1 + 1e-6 || tStart > tEnd)) {
+                        // Wrap-around interval on a closed curve: trim into two native pieces and join
+                        const normStart = ((tStart % 1) + 1) % 1;
+                        const normEnd = ((tEnd % 1) + 1) % 1;
+                        const pieces = [];
+                        if (1 - normStart > 1e-6) {
+                            const r1 = kernel.curves.trimCurve({ handle: handle.raw, tStart: normStart, tEnd: 1, normalized: true });
+                            if (r1.ok) pieces.push(r1.value);
                         }
+                        if (normEnd > 1e-6) {
+                            const r2 = kernel.curves.trimCurve({ handle: handle.raw, tStart: 0, tEnd: normEnd, normalized: true });
+                            if (r2.ok) pieces.push(r2.value);
+                        }
+                        if (pieces.length === 2) {
+                            const joined = kernel.curves.joinCurves({ handles: pieces, tolerance: 1e-3 });
+                            for (const p of pieces) kernel.lifecycle.disposeHandle(p);
+                            if (joined.ok) {
+                                outputs.push(new HandleRef(joined.value, (h) => { kernel.lifecycle.disposeHandle(h); }));
+                            }
+                        } else if (pieces.length === 1) {
+                            outputs.push(new HandleRef(pieces[0], (h) => { kernel.lifecycle.disposeHandle(h); }));
+                        }
+                        continue;
                     }
 
-                    const res = isStraight
-                        ? kernel.curves.createLine({ start: first, end: last })
-                        : kernel.curves.createInterpolatedSpline({ points: pts, closed: false });
+                    const clampedStart = Math.max(0, Math.min(1, tStart));
+                    const clampedEnd = Math.max(0, Math.min(1, tEnd));
+                    if (Math.abs(clampedEnd - clampedStart) < 1e-6) continue;
+
+                    const res = kernel.curves.trimCurve({
+                        handle: handle.raw,
+                        tStart: Math.min(clampedStart, clampedEnd),
+                        tEnd: Math.max(clampedStart, clampedEnd),
+                        normalized: true,
+                    });
                     if (res.ok) {
                         outputs.push(new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); }));
                     }

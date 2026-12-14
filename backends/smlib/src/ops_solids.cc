@@ -11,6 +11,7 @@
 #include <SmEdgeuse.h>
 #include <SmLoop.h>
 #include <SmPlane.h>
+#include <SmPrimitiveCreation.h>
 #include <SmSurface.h>
 #include <algorithm>
 #include <unordered_map>
@@ -735,9 +736,11 @@ bool CurveSweepOp(
     }
     ScopedCurve pathGuard(bsPath);
 
+    SmSweepOptions options;
+    options.bCapEndsArg = capEnds ? TRUE : FALSE;
     SmBrep* rawResult = nullptr;
     SmApiStatus status = SmApiCreateCurveSweep(
-        smProfiles, bsPath, nullptr, nullptr, nullptr, rawResult, nullptr, nullptr, nullptr
+        smProfiles, bsPath, nullptr, nullptr, &options, rawResult, nullptr, nullptr, nullptr
     );
     if (status != SM_SUCCESS || rawResult == nullptr) {
         SmTArray<SmCurve*> pathArr;

@@ -6,6 +6,7 @@ import MaterialDatabase from '../../src/editor/MaterialDatabase';
 import { ParallelMeshCreator } from "../../src/editor/MeshCreator";
 import { SolidCopier } from "../../src/editor/SolidCopier";
 import { getKernel } from '../../src/kernel/index';
+import * as gk from '../../src/kernel/kernel';
 import * as visual from '../../src/visual_model/VisualModel';
 import { FakeMaterials } from "../../__mocks__/FakeMaterials";
 import '../matchers';
@@ -136,42 +137,36 @@ describe(PossiblyBooleanCylinderFactory, () => {
             }
         });
 
-        test('boolean union with existing solid via SMLib', async () => {
+        test('boolean union with existing solid via PossiblyBooleanCylinderFactory', async () => {
             const kernel = getKernel();
             const baseline = kernel.lifecycle.getHandleStats();
             const baselineActive = baseline.ok ? baseline.value.activeBrepCount : 0;
 
-            // Cylinder r=1, h=4, volume = 4*pi
-            const cylFactory = new CylinderFactory(db, materials, signals);
-            cylFactory.p0 = new THREE.Vector3(0, 0, 0);
-            cylFactory.p1 = new THREE.Vector3(1, 0, 0);
-            cylFactory.p2 = new THREE.Vector3(0, 0, 4);
-            const cylSolid = await cylFactory.commit() as visual.Solid;
-            const cylHandle = db.lookupHandle(cylSolid)!;
+            // Base cylinder r=1, h=4, volume = 4*pi
+            const baseCyl = new CylinderFactory(db, materials, signals);
+            baseCyl.p0 = new THREE.Vector3(0, 0, 0);
+            baseCyl.p1 = new THREE.Vector3(1, 0, 0);
+            baseCyl.p2 = new THREE.Vector3(0, 0, 4);
+            const baseSolid = await baseCyl.commit() as visual.Solid;
 
-            // Coaxial taller cylinder r=1, h=6 shifted +2 in Z (covers [2,6], overlap [2,4] = 2*pi => union = 6*pi)
-            const cyl2Res = kernel.primitives.createCylinder({
-                origin: [0, 0, 2],
-                axis: [0, 0, 1],
-                radius: 1,
-                height: 4,
-            });
-            expect(cyl2Res.ok).toBe(true);
-            if (!cyl2Res.ok) return;
+            // Overlapping coaxial cylinder r=1, z in [2, 6], union = 6*pi
+            makeCylinder.targets = [baseSolid];
+            makeCylinder.operationType = gk.OperationType.Union;
+            makeCylinder.p0 = new THREE.Vector3(0, 0, 2);
+            makeCylinder.p1 = new THREE.Vector3(1, 0, 2);
+            makeCylinder.p2 = new THREE.Vector3(0, 0, 6);
+            const items = await makeCylinder.commit() as visual.Solid[];
+            expect(items.length).toBe(1);
+            expect(makeCylinder.isOverlapping).toBe(true);
 
-            const unionRes = kernel.solids.booleanUnion({ target: cylHandle.raw, tools: [cyl2Res.value] });
-            expect(unionRes.ok).toBe(true);
-            if (unionRes.ok) {
-                const props = kernel.queries.computeMassProperties(unionRes.value.handle);
-                expect(props.ok).toBe(true);
-                if (props.ok) {
-                    expect(props.value.volume).toBeCloseTo(Math.PI * 6, 1);
-                }
-                kernel.lifecycle.disposeHandle(unionRes.value.handle);
+            const h = db.lookupHandle(items[0])!;
+            const props = kernel.queries.computeMassProperties(h.raw);
+            expect(props.ok).toBe(true);
+            if (props.ok) {
+                expect(props.value.volume).toBeCloseTo(Math.PI * 6, 1);
             }
 
-            kernel.lifecycle.disposeHandle(cyl2Res.value);
-            await db.removeItem(cylSolid);
+            db.clear();
             const after = kernel.lifecycle.getHandleStats();
             expect(after.ok).toBe(true);
             if (after.ok) {

@@ -149,7 +149,11 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
 
     override get target(): visual.Solid { return super.target }
     override set target(target: visual.Solid | gk.Solid) {
-        super.target = target;
+        if (target instanceof visual.Solid) {
+            this._target = { view: target, model: this.db.lookup(target) };
+        } else {
+            this._target = { view: undefined as unknown as visual.Solid, model: target };
+        }
         this.phantoms.dirty();
     }
 
@@ -160,10 +164,46 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
     }
 
     async calculate() {
-        const { _target: { model: solid }, names, mergingFaces, mergingEdges, _tools: { models: toolModels, views } } = this;
+        const { _target: { model: solid }, _tools: { models: toolModels } } = this;
         if (solid === undefined) throw new NoOpError();
         if (toolModels.length === 0) return solid;
 
+        if ((solid as unknown) instanceof HandleRef && toolModels.every(t => (t as unknown) instanceof HandleRef)) {
+            const targetRef = solid as unknown as HandleRef;
+            const toolRefs = toolModels as unknown as HandleRef[];
+            const { move, operationType } = this;
+            const hasMove = move.manhattanLength() > 10e-6;
+            const kernel = getKernel();
+
+            const resRef = await getKernelQueue().enqueue(() => {
+                const tempHandles: number[] = [];
+                try {
+                    const rawTools = toolRefs.map(t => {
+                        if (!hasMove) return t.raw;
+                        const m = new THREE.Matrix4().makeTranslation(move.x, move.y, move.z).toArray();
+                        const tr = kernel.lifecycle.transformHandle(t.raw, m as unknown as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number]);
+                        if (!tr.ok) throw new Error(tr.error.message);
+                        tempHandles.push(tr.value);
+                        return tr.value;
+                    });
+                    const res = operationType === gk.OperationType.Union
+                        ? kernel.solids.booleanUnion({ target: targetRef.raw, tools: rawTools })
+                        : operationType === gk.OperationType.Intersect
+                            ? kernel.solids.booleanIntersect({ target: targetRef.raw, tools: rawTools })
+                            : kernel.solids.booleanSubtract({ target: targetRef.raw, tools: rawTools });
+                    if (!res.ok) throw new Error(res.error.message);
+                    return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+                } finally {
+                    for (const h of tempHandles) {
+                        kernel.lifecycle.disposeHandle(h);
+                    }
+                }
+            });
+            this._isOverlapping = true;
+            return resRef as unknown as gk.Solid;
+        }
+
+        const { names, mergingFaces, mergingEdges } = this;
         const tools = this.moveTools();
 
         const flags = new gk.MergingFlags();

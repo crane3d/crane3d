@@ -99,9 +99,16 @@ describe('Untested SMLib KernelResult methods', () => {
                 const props = kernel.queries.computeMassProperties(swept.value.handle);
                 expect(props.ok).toBe(true);
                 if (props.ok) {
-                    expect(props.value.surfaceArea).toBeGreaterThan(0);
-                    // Lateral area of swept cylinder = 2 * pi * r * length
-                    expect(props.value.surfaceArea).toBeGreaterThanOrEqual(2 * Math.PI * radius * length - 0.5);
+                    if (capEnds) {
+                        expect(props.value.isClosed).toBe(true);
+                        expect(props.value.faceCount).toBe(3);
+                        expect(props.value.volume).toBeCloseTo(Math.PI * radius * radius * length, 1);
+                    } else {
+                        expect(props.value.isClosed).toBe(false);
+                        expect(props.value.faceCount).toBe(1);
+                        expect(props.value.volume).toBeCloseTo(0, 4);
+                        expect(props.value.surfaceArea).toBeCloseTo(2 * Math.PI * radius * length, 1);
+                    }
                 }
             } finally {
                 disposeAll(created);

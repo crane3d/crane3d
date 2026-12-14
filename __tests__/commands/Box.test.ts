@@ -7,6 +7,7 @@ import MaterialDatabase from '../../src/editor/MaterialDatabase';
 import { ParallelMeshCreator } from "../../src/editor/MeshCreator";
 import { SolidCopier } from "../../src/editor/SolidCopier";
 import { getKernel, HandleRef } from '../../src/kernel/index';
+import * as gk from '../../src/kernel/kernel';
 import * as visual from '../../src/visual_model/VisualModel';
 import { FakeMaterials } from "../../__mocks__/FakeMaterials";
 import '../matchers';
@@ -218,42 +219,36 @@ describe(PossiblyBooleanCenterBoxFactory, () => {
         }
     });
 
-    test('boolean union with existing solid via SMLib', async () => {
+    test('boolean union with existing solid via PossiblyBooleanCenterBoxFactory', async () => {
         const kernel = getKernel();
         const baseline = kernel.lifecycle.getHandleStats();
         const baselineActive = baseline.ok ? baseline.value.activeBrepCount : 0;
 
-        // First box: [0,2] x [0,2] x [0,2], volume = 8
-        const box1Factory = new ThreePointBoxFactory(db, materials, signals);
-        box1Factory.p1 = new THREE.Vector3(0, 0, 0);
-        box1Factory.p2 = new THREE.Vector3(2, 0, 0);
-        box1Factory.p3 = new THREE.Vector3(2, 2, 0);
-        box1Factory.p4 = new THREE.Vector3(2, 2, 2);
-        const solid1 = await box1Factory.commit() as visual.Solid;
-        const h1 = db.lookupHandle(solid1)!;
+        // Base box: [-1,1] x [-1,1] x [0,2], volume = 8
+        const baseFactory = new CenterBoxFactory(db, materials, signals);
+        baseFactory.p1 = new THREE.Vector3(0, 0, 0);
+        baseFactory.p2 = new THREE.Vector3(1, 1, 0);
+        baseFactory.p3 = new THREE.Vector3(0, 0, 2);
+        const baseSolid = await baseFactory.commit() as visual.Solid;
 
-        // Second box: [1,3] x [0,2] x [0,2], volume = 8, overlap = [1,2]x[0,2]x[0,2] = 4 => union = 12
-        const box2Factory = new ThreePointBoxFactory(db, materials, signals);
-        box2Factory.p1 = new THREE.Vector3(1, 0, 0);
-        box2Factory.p2 = new THREE.Vector3(3, 0, 0);
-        box2Factory.p3 = new THREE.Vector3(3, 2, 0);
-        box2Factory.p4 = new THREE.Vector3(3, 2, 2);
-        const solid2 = await box2Factory.commit() as visual.Solid;
-        const h2 = db.lookupHandle(solid2)!;
+        // Overlapping box: [0,2] x [-1,1] x [0,2], volume = 8, overlap = [0,1]x[-1,1]x[0,2] = 4 => union = 12
+        makeBox.targets = [baseSolid];
+        makeBox.operationType = gk.OperationType.Union;
+        makeBox.p1 = new THREE.Vector3(1, 0, 0);
+        makeBox.p2 = new THREE.Vector3(2, 1, 0);
+        makeBox.p3 = new THREE.Vector3(1, 0, 2);
+        const items = await makeBox.commit() as visual.Solid[];
+        expect(items.length).toBe(1);
+        expect(makeBox.isOverlapping).toBe(true);
 
-        const unionRes = kernel.solids.booleanUnion({ target: h1.raw, tools: [h2.raw] });
-        expect(unionRes.ok).toBe(true);
-        if (unionRes.ok) {
-            const props = kernel.queries.computeMassProperties(unionRes.value.handle);
-            expect(props.ok).toBe(true);
-            if (props.ok) {
-                expect(props.value.volume).toBeCloseTo(12, 2);
-            }
-            kernel.lifecycle.disposeHandle(unionRes.value.handle);
+        const h = db.lookupHandle(items[0])!;
+        const props = kernel.queries.computeMassProperties(h.raw);
+        expect(props.ok).toBe(true);
+        if (props.ok) {
+            expect(props.value.volume).toBeCloseTo(12, 2);
         }
 
-        await db.removeItem(solid1);
-        await db.removeItem(solid2);
+        db.clear();
         const after = kernel.lifecycle.getHandleStats();
         expect(after.ok).toBe(true);
         if (after.ok) {

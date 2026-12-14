@@ -34,8 +34,9 @@ export class SelectionCommandManager {
             command.point = point;
             return command;
         } else if (selected.curves.size > 0) {
-            const command = new ModifyContourCommand(this.editor);
-            return command;
+            // The contour gizmo requires an editable contour with segment metadata.
+            if (this.editor.db.lookupHandle?.(selected.curves.last!)) return;
+            return new ModifyContourCommand(this.editor);
         }
     }
 }

@@ -365,6 +365,7 @@ export class MockKernel implements IKernel {
         },
         closestPointOnCurve: () => notImplemented('closestPointOnCurve'),
         closestPointOnFace: () => notImplemented('closestPointOnFace'),
+        intersectAxes: () => notImplemented('intersectAxes'),
         intersectCurves: () => notImplemented('intersectCurves'),
         intersectCurveBrep: () => notImplemented('intersectCurveBrep'),
         classifyPointInSolid: () => notImplemented('classifyPointInSolid'),

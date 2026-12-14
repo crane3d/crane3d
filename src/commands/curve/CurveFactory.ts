@@ -92,7 +92,9 @@ export default class CurveFactory extends GeometryFactory {
         const { points, type } = this;
 
         if (!this.hasEnoughPoints) throw new ValidationError(`${points.length} points is too few points for ${gk.SpaceType[type]}`);
-        if (points.length === 2 && this.points[1].manhattanDistanceTo(this.startPoint) < 10e-6) throw new NoOpError();
+        // The preview cursor starts exactly on the most recently picked point.
+        if ((points.length === 2 || type === gk.SpaceType.Polyline3D)
+            && this.last.manhattanDistanceTo(points[points.length - 2]) < 10e-6) throw new NoOpError();
 
         const kernel = getKernel();
         return getKernelQueue().enqueue(() => {

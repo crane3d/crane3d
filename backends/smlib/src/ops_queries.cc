@@ -16,6 +16,7 @@
 #include <SmEllipse.h>
 #include <SmFace.h>
 #include <SmFaceuse.h>
+#include <SmGeomUtility.h>
 #include <SmLine.h>
 #include <SmPlane.h>
 #include <SmPointClass.h>
@@ -500,6 +501,23 @@ bool ClosestPointOnFaceOp(
         }
     }
     return true;
+}
+
+bool IntersectAxes(const Vec3& originA, const Vec3& directionA, const Vec3& originB,
+                   const Vec3& directionB, CurveIntersectionData& hit) {
+    const SmPoint3d a(originA[0], originA[1], originA[2]);
+    const SmPoint3d b(originB[0], originB[1], originB[2]);
+    const SmVector3d u(directionA[0], directionA[1], directionA[2]);
+    const SmVector3d v(directionB[0], directionB[1], directionB[2]);
+    if (smgu_LineLineClosestPoint(a, u, b, v, hit.paramA, hit.paramB) != SM_SUCCESS) {
+        return false; // Parallel or coincident axes have no unique intersection.
+    }
+    Vec3 other;
+    for (size_t i = 0; i < 3; ++i) {
+        hit.point[i] = originA[i] + hit.paramA * directionA[i];
+        other[i] = originB[i] + hit.paramB * directionB[i];
+    }
+    return Dist3(hit.point, other) <= 1e-6;
 }
 
 bool IntersectCurvesOp(

@@ -1258,6 +1258,24 @@ Napi::Value ClosestPointOnFaceFn(const Napi::CallbackInfo& info) {
     }
 }
 
+Napi::Value IntersectAxesFn(const Napi::CallbackInfo& info) {
+    const auto env = info.Env();
+    Vec3 originA, directionA, originB, directionB;
+    if (!NapiToVec3(info[0], originA) || !NapiToVec3(info[1], directionA) ||
+        !NapiToVec3(info[2], originB) || !NapiToVec3(info[3], directionB)) {
+        return MakeErrorResult(env, "INVALID_INPUT", "intersectAxes", "Expected two origins and directions");
+    }
+    CurveIntersectionData hit;
+    if (!IntersectAxes(originA, directionA, originB, directionB, hit)) {
+        return MakeOkResult(env, env.Null());
+    }
+    auto result = Napi::Object::New(env);
+    result.Set("point", Vec3ToNapi(env, hit.point));
+    result.Set("paramA", hit.paramA);
+    result.Set("paramB", hit.paramB);
+    return MakeOkResult(env, result);
+}
+
 Napi::Value IntersectCurvesFn(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
     try {
@@ -1975,6 +1993,7 @@ Napi::Object InitAddon(Napi::Env env, Napi::Object exports) {
     exports.Set("mirrorHandle", Napi::Function::New(env, MirrorHandleFn));
     exports.Set("closestPointOnCurve", Napi::Function::New(env, ClosestPointOnCurveFn));
     exports.Set("closestPointOnFace", Napi::Function::New(env, ClosestPointOnFaceFn));
+    exports.Set("intersectAxes", Napi::Function::New(env, IntersectAxesFn));
     exports.Set("intersectCurves", Napi::Function::New(env, IntersectCurvesFn));
     exports.Set("intersectCurveBrep", Napi::Function::New(env, IntersectCurveBrepFn));
     exports.Set("classifyPointInSolid", Napi::Function::New(env, ClassifyPointInSolidFn));

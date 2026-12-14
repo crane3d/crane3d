@@ -327,6 +327,12 @@ if (found) {
     endif()
 
     if(MSVC)
+        # Resolve Node-API imports from the running host (Electron or Node).
+        set(delay_hook "${CMAKE_CURRENT_SOURCE_DIR}/../../node_modules/node-gyp/src/win_delay_load_hook.cc")
+        target_sources(smlib PRIVATE "${delay_hook}")
+        set_source_files_properties("${delay_hook}" PROPERTIES COMPILE_DEFINITIONS "HOST_BINARY=\"node.exe\"")
+        target_link_options(smlib PRIVATE /DELAYLOAD:node.exe)
+        target_link_libraries(smlib PRIVATE delayimp)
         target_compile_options(smlib PRIVATE /utf-8 /W3 /wd4996)
     else()
         target_compile_options(smlib PRIVATE -Wall -Wextra)

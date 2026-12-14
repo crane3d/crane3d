@@ -74,7 +74,7 @@ abstract class AbstractCutFactory extends GeometryFactory {
     }
 
     set axis(axis: AxisName) {
-        const { contour, placement } = axis2contour_placement[axis];
+        const { contour, placement } = axisCutter(axis);
         this.mode = { tag: 'contour', contour, placement }
     }
 
@@ -342,39 +342,28 @@ mesh_red.polygonOffsetUnits = 1;
 const surface_red = mesh_red.clone();
 surface_red.side = THREE.DoubleSide;
 
-const { x_placement, y_placement, z_placement } = (() => {
-    const org = new gk.CartPoint3D(0, 0, 0);
-    const X = new gk.Vector3D(1, 0, 0);
-    const Y = new gk.Vector3D(0, 1, 0);
-    const Z = new gk.Vector3D(0, 0, 1);
+function axisPlacement(axis: THREE.Vector3): gk.Placement3D {
+    return new gk.Placement3D(new gk.CartPoint3D(0, 0, 0), vec2vec(axis, 1), false);
+}
 
-    const x_placement = new gk.Placement3D(org, X, false);
-    const y_placement = new gk.Placement3D(org, Y, false);
-    const z_placement = new gk.Placement3D(org, Z, false);
-    return { x_placement, y_placement, z_placement, };
-})();
-
-const axis2contour_placement: Record<'X' | 'Y' | 'Z', { contour: gk.Contour, placement: gk.Placement3D }> = (() => {
-    const line_x = new gk.LineSegment(new gk.CartPoint(-1000, 0), new gk.CartPoint(1000, 0));
-    const contour_x = new gk.Contour([line_x], false);
-    const line_y = new gk.LineSegment(new gk.CartPoint(0, -1000), new gk.CartPoint(0, 1000));
-    const contour_y = new gk.Contour([line_y], false);
-
+function axisCutter(axis: AxisName) {
+    const line = axis === 'X'
+        ? new gk.LineSegment(new gk.CartPoint(0, -1000), new gk.CartPoint(0, 1000))
+        : new gk.LineSegment(new gk.CartPoint(-1000, 0), new gk.CartPoint(1000, 0));
     return {
-        'X': { contour: contour_y, placement: z_placement },
-        'Y': { contour: contour_x, placement: z_placement },
-        'Z': { contour: contour_x, placement: x_placement },
-    }
-})();
+        contour: new gk.Contour([line], false),
+        placement: axisPlacement(axis === 'Z' ? X : Z),
+    };
+}
 
 export function bestPlacementForCut(bbox: THREE.Box3, limit1: THREE.Vector3, limit2: THREE.Vector3): gk.Placement3D | undefined {
     const plane = new THREE.Plane();
     const x = plane.setFromCoplanarPoints(limit1, limit2, limit2.clone().add(X));
-    if (wouldCut(bbox, x)) return x_placement;
+    if (wouldCut(bbox, x)) return axisPlacement(X);
     const y = plane.setFromCoplanarPoints(limit1, limit2, limit2.clone().add(Y));
-    if (wouldCut(bbox, y)) return y_placement;
+    if (wouldCut(bbox, y)) return axisPlacement(Y);
     const z = plane.setFromCoplanarPoints(limit1, limit2, limit2.clone().add(Z));
-    if (wouldCut(bbox, z)) return z_placement;
+    if (wouldCut(bbox, z)) return axisPlacement(Z);
 }
 
 export function wouldCut(bbox: THREE.Box3, plane: THREE.Plane): boolean {

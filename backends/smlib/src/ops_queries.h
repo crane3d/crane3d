@@ -123,6 +123,9 @@ bool ClosestPointOnFaceOp(
     MappedError& outError
 );
 
+bool IntersectAxes(const Vec3& originA, const Vec3& directionA, const Vec3& originB,
+                   const Vec3& directionB, CurveIntersectionData& hit);
+
 bool IntersectCurvesOp(
     SmCurve* curveA,
     SmCurve* curveB,

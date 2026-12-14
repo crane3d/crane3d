@@ -1,4 +1,3 @@
-import path from 'path';
 import type {
     BoundingBox3,
     ClosestPointResult,
@@ -173,6 +172,7 @@ export interface SmlibNativeBinding {
         readonly faceId: number;
         readonly point: Vec3;
     }): KernelResult<ClosestPointResult>;
+    intersectAxes(originA: Vec3, directionA: Vec3, originB: Vec3, directionB: Vec3): KernelResult<CurveIntersectionPoint | null>;
     intersectCurves(params: {
         readonly curveA: RawHandle;
         readonly curveB: RawHandle;
@@ -198,7 +198,6 @@ export function loadSmlibBinding(): SmlibNativeBinding {
         return cachedBinding;
     }
 
-    const addonPath = path.resolve(__dirname, '../../../build/Release/smlib.node');
-    cachedBinding = require(addonPath) as SmlibNativeBinding;
+    cachedBinding = require('../../../build/Release/smlib.node') as SmlibNativeBinding;
     return cachedBinding;
 }

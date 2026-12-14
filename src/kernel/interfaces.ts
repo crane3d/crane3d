@@ -282,6 +282,7 @@ export interface IKernelQueries {
         readonly faceId: number;
         readonly point: Vec3;
     }): KernelResult<ClosestPointResult>;
+    intersectAxes(originA: Vec3, directionA: Vec3, originB: Vec3, directionB: Vec3): KernelResult<CurveIntersectionPoint | null>;
     intersectCurves(params: {
         readonly curveA: RawHandle;
         readonly curveB: RawHandle;

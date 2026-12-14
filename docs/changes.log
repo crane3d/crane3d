@@ -20,6 +20,19 @@
 
 ## Detailed Development Log
 
+### 2026-12-14 — SMLib Point Picking and Compatibility Audit
+
+- Replaced point picker construction of legacy lines with a native SMLib infinite-axis query. Skip zero-length trailing preview segments and automatic legacy contour editing for SMLib handles.
+- Added `node tools/audit-kernel.cjs --summary` to locate compatibility proxy uses and flag candidate instance methods for review.
+- Verified line, circle and rectangle creation in Electron. TypeScript, targeted ESLint and 33 tests across five suites passed. The separate PointPicker suite still has 17 failures involving legacy face and curve APIs.
+
+### 2026-12-14 — Restore Windows Electron Editor Startup
+
+- Deferred cut geometry construction until a cut needs it and used a static addon path so Webpack loads the bundled SMLib module.
+- Linked node-gyp's Windows delay-load hook to resolve Node-API calls from the running Electron or Node executable.
+- Allow startup without a backup file and report other restore failures.
+- Verified the scene panel, toolbar and viewport in Electron after rebuilding the addon. TypeScript, targeted ESLint and all 7 primitive and modeling loop tests passed.
+
 ### 2026-12-14 — Remove Obsolete Windows Build Artifacts
 
 - Removed the legacy `c3d.node`, `c3d.dll`, `vccorlib140.dll`, and `vcomp140.dll` binaries from `build/Release`. Git now ignores the generated Electron Forge `.forge-meta` file.

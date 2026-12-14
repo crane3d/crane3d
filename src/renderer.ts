@@ -79,7 +79,10 @@ Planes(editor);
 Clipboard(editor);
 Menu(editor);
 
-editor.backup.load();
+editor.backup.load().catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT' && error.path === editor.backup.tempFilePath) return;
+    console.error('Failed to restore editor backup', error);
+});
 
 const res = new RegExp(`\\.${supportedExtensions.join('|')}$`, 'i')
 

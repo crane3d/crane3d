@@ -47,6 +47,10 @@ export class SmlibQueries implements IKernelQueries {
         return this.binding.closestPointOnFace(params);
     }
 
+    intersectAxes(originA: Vec3, directionA: Vec3, originB: Vec3, directionB: Vec3): KernelResult<CurveIntersectionPoint | null> {
+        return this.binding.intersectAxes(originA, directionA, originB, directionB);
+    }
+
     intersectCurves(params: {
         readonly curveA: RawHandle;
         readonly curveB: RawHandle;

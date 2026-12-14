@@ -1,12 +1,12 @@
 import * as gk from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
 import { GeometryFactory } from '../../command/GeometryFactory';
-import { inst2curve } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
-import { Interval, IntervalWithPoints } from './Interval';
+import { Interval } from './Interval';
 
 interface Fragment {
     infos: visual.FragmentInfo[];
-    curve: gk.Curve3D;
+    handle: HandleRef;
 }
 
 export default class TrimFactory extends GeometryFactory {
@@ -22,10 +22,10 @@ export default class TrimFactory extends GeometryFactory {
             const fragmentInfo = fragment.underlying.fragmentInfo;
             if (fragmentInfo === undefined) throw new Error("invalid precondition");
             const untrimmed = fragmentInfo.untrimmedAncestor;
-            const model = this.db.lookup(untrimmed);
-            const curve = inst2curve(model)!;
+            const handle = this.db.lookupHandle?.(untrimmed);
+            if (!handle) throw new Error("invalid precondition: missing SMLib HandleRef");
             if (!result.has(untrimmed)) {
-                result.set(untrimmed, { infos: [], curve });
+                result.set(untrimmed, { infos: [], handle });
             }
             const info = result.get(untrimmed)!;
             info.infos.push(fragmentInfo);
@@ -35,78 +35,89 @@ export default class TrimFactory extends GeometryFactory {
     }
 
     cut(inst: visual.SpaceInstance<visual.Curve3D>, start: number, stop: number) {
-        const model = this.db.lookup(inst);
-        const curve = inst2curve(model)!;
+        const handle = this.db.lookupHandle?.(inst);
+        if (!handle) throw new Error("invalid precondition: missing SMLib HandleRef");
         this._originals.push(inst);
         this.infos = new Map();
-        this.infos.set(inst, { curve, infos: [{ start, stop, untrimmedAncestor: inst }] });
+        this.infos.set(inst, { handle, infos: [{ start, stop, untrimmedAncestor: inst }] });
     }
-    
+
     async calculate() {
         const { infos } = this;
+        const kernel = getKernel();
 
-        const results = [];
-        for (const [_, fragment] of infos) {
-            const { infos } = fragment;
-            if (infos.length === 1) { // FIXME: need more robust
-                const { start, stop } = infos[0];
-                if (start === -1 && stop === -1) continue;
+        return getKernelQueue().enqueue(() => {
+            const outputs: HandleRef[] = [];
+            for (const [, fragment] of infos) {
+                const { infos: cuts, handle } = fragment;
+                if (cuts.length === 1) {
+                    const { start, stop } = cuts[0];
+                    if (start === -1 && stop === -1) continue;
+                }
+
+                const sampleRes = kernel.curves.sampleCurve({ handle: handle.raw, chordTolerance: 0.01 });
+                const isClosed = sampleRes.ok ? sampleRes.value.isClosed : false;
+
+                const interval = new Interval(0, 1, isClosed);
+                const keep = interval.multitrim(cuts.map(({ start, stop }) => [start, stop]));
+
+                for (const k of keep) {
+                    const span = Math.abs(k.end - k.start);
+                    if (span < 1e-6) continue;
+                    const steps = Math.max(2, Math.min(64, Math.ceil(span * 48)));
+                    const pts: Vec3[] = [];
+                    for (let i = 0; i <= steps; i++) {
+                        let t = k.start + ((k.end - k.start) * i) / steps;
+                        if (isClosed) {
+                            t = ((t % 1) + 1) % 1;
+                        } else {
+                            t = Math.max(0, Math.min(1, t));
+                        }
+                        const ev = kernel.curves.evaluateCurve({ handle: handle.raw, t });
+                        if (ev.ok) {
+                            const p = ev.value.point;
+                            if (pts.length === 0 || Math.hypot(p[0] - pts[pts.length - 1][0], p[1] - pts[pts.length - 1][1], p[2] - pts[pts.length - 1][2]) > 1e-6) {
+                                pts.push(p);
+                            }
+                        }
+                    }
+                    if (pts.length < 2) continue;
+
+                    // Check if collinear -> createLine, otherwise createInterpolatedSpline
+                    const first = pts[0];
+                    const last = pts[pts.length - 1];
+                    const dx = last[0] - first[0];
+                    const dy = last[1] - first[1];
+                    const dz = last[2] - first[2];
+                    const len = Math.hypot(dx, dy, dz);
+                    let isStraight = len > 1e-6;
+                    if (isStraight && pts.length > 2) {
+                        const ux = dx / len, uy = dy / len, uz = dz / len;
+                        for (let i = 1; i < pts.length - 1; i++) {
+                            const vx = pts[i][0] - first[0];
+                            const vy = pts[i][1] - first[1];
+                            const vz = pts[i][2] - first[2];
+                            const cx = vy * uz - vz * uy;
+                            const cy = vz * ux - vx * uz;
+                            const cz = vx * uy - vy * ux;
+                            if (Math.hypot(cx, cy, cz) > 1e-4) {
+                                isStraight = false;
+                                break;
+                            }
+                        }
+                    }
+
+                    const res = isStraight
+                        ? kernel.curves.createLine({ start: first, end: last })
+                        : kernel.curves.createInterpolatedSpline({ points: pts, closed: false });
+                    if (res.ok) {
+                        outputs.push(new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); }));
+                    }
+                }
             }
-
-            if (fragment.curve.IsA() === gk.SpaceType.Polyline3D) {
-                results.push(this.trimPolyline(fragment));
-            } else {
-                results.push(this.trimGeneral(fragment));
-            }
-        }
-        return (await Promise.all(results)).flat();
+            return outputs as unknown as gk.SpaceInstance[];
+        });
     }
 
-    private async trimPolyline(fragment: Fragment) {
-        const { curve, infos } = fragment;
-        const polyline = curve.Cast<gk.Polyline3D>(gk.SpaceType.Polyline3D);
-
-        const interval = polyline2interval(polyline);
-        const keep = interval.multitrim(infos.map(({ start, stop }) => [start, stop]));
-        const result = [];
-        for (const i of keep) {
-            const points = [];
-            points.push(curve.PointOn(i.start));
-            for (const t of i.ts) {
-                points.push(curve.PointOn(t));
-            }
-            points.push(curve.PointOn(i.end));
-            result.push(new gk.Polyline3D(points, false));
-        }
-        return result.map(c => new gk.SpaceInstance(c));
-    }
-
-    private async trimGeneral(fragment: Fragment): Promise<gk.SpaceInstance[]> {
-        const { curve, infos } = fragment;
-
-        const interval = curve2interval(curve);
-        const keep = interval.multitrim(infos.map(({ start, stop }) => [start, stop]));
-        const curves = keep.map(k => curve.Trimmed(k.start, k.end, 1)!);
-        return curves.map(c => new gk.SpaceInstance(c));
-    }
-
-    get originalItem() { return this._originals }
-}
-
-function curve2interval(curve: gk.Curve3D) {
-    const start = curve.GetTMin();
-    const end = curve.GetTMax();
-    const cyclic = curve.IsPeriodic();
-    return new Interval(start, end, cyclic);
-}
-
-function polyline2interval(curve: gk.Polyline3D) {
-    const start = curve.GetTMin();
-    const end = curve.GetTMax();
-    const cyclic = curve.IsPeriodic();
-    const ts: number[] = [];
-    for (let i = Math.floor(start); i < end; i++) {
-        if (i > start && i < end) ts.push(i);
-    }
-    return new IntervalWithPoints(start, end, ts, cyclic);
+    get originalItem() { return this._originals; }
 }

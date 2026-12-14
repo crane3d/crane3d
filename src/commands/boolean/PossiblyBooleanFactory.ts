@@ -89,27 +89,7 @@ export abstract class PossiblyBooleanFactory<GF extends GeometryFactory> extends
             return { phantoms, isOverlapping, isSurface };
         }
 
-        const possible = [];
-        for (const phantom of phantoms) {
-            const cube1 = phantom.GetCube();
-            for (const model of this._targets.models) {
-                const cube2 = model.GetCube();
-                if (cube1.Intersect(cube2)) {
-                    possible.push({ phantom, model });
-                }
-            }
-        }
-        if (possible.length === 0) {
-            isOverlapping = false;
-            isSurface = false;
-        } else {
-            const names = new gk.SNameMaker(0, gk.ESides.SideNone, 0);
-            const promises = possible.map(({ phantom, model }) => gk.Action.IsSolidsIntersectionFast_async(phantom, model, names));
-            const intersections = await Promise.all(promises);
-            isOverlapping = intersections.some(x => x);
-            isSurface = false;
-        }
-        return { phantoms, isOverlapping, isSurface };
+        return { phantoms, isOverlapping: false, isSurface: false };
     }
 
     async calculate() {

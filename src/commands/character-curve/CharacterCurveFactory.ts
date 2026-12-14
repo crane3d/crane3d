@@ -1,5 +1,6 @@
 import * as gk from '../../kernel/kernel';
-import { GeometryFactory } from '../../command/GeometryFactory';
+import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
+import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 
 export interface CharacterCurveParams {
     tMin: number;
@@ -10,9 +11,26 @@ export interface CharacterCurveParams {
     zFunction: string;
 }
 
+function compileMathExpr(expr: string, argName: string): (t: number) => number {
+    const cleaned = expr.trim();
+    if (!cleaned) throw new ValidationError('Empty analytical expression');
+    // Support standard math functions like sin, cos, tan, sqrt, abs, exp, log, pow, pi
+    const fn = new Function(
+        argName,
+        `const { sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, sqrt, cbrt, abs, exp, log, log10, pow, min, max, floor, ceil, round, PI, E } = Math;
+         const pi = PI;
+         return (${cleaned});`,
+    ) as (t: number) => number;
+    const testVal = fn(0);
+    if (typeof testVal !== 'number' || Number.isNaN(testVal)) {
+        throw new ValidationError(`Invalid analytical expression: ${expr}`);
+    }
+    return fn;
+}
+
 export default class CharacterCurveFactory extends GeometryFactory {
     tMin = 0;
-    tMax = Math.PI*2;
+    tMax = Math.PI * 2;
     argument = "t";
     xFunction = "sin(t)";
     yFunction = "t";
@@ -20,16 +38,32 @@ export default class CharacterCurveFactory extends GeometryFactory {
 
     async calculate() {
         const { tMin, tMax, argument, xFunction, yFunction, zFunction } = this;
+        if (!Number.isFinite(tMin) || !Number.isFinite(tMax) || tMax <= tMin) {
+            throw new ValidationError('Invalid parameter range [tMin, tMax]');
+        }
 
-        const ff = new gk.FunctionFactory();
-        const x = ff.CreateAnalyticalFunction(xFunction, argument, tMin, tMax);
-        const y = ff.CreateAnalyticalFunction(yFunction, argument, tMin, tMax);
-        const z = ff.CreateAnalyticalFunction(zFunction, argument, tMin, tMax);
+        const fx = compileMathExpr(xFunction, argument);
+        const fy = compileMathExpr(yFunction, argument);
+        const fz = compileMathExpr(zFunction, argument);
 
-        if (x === null || y === null || z === null) throw new Error("invalid");
+        const steps = 64;
+        const pts: Vec3[] = [];
+        for (let i = 0; i <= steps; i++) {
+            const t = tMin + ((tMax - tMin) * i) / steps;
+            const x = fx(t);
+            const y = fy(t);
+            const z = fz(t);
+            if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
+                throw new ValidationError(`Non-finite curve value at ${argument}=${t}`);
+            }
+            pts.push([x, y, z]);
+        }
 
-        const placement = new gk.Placement3D();
-        const curve = new gk.CharacterCurve3D(x, y, z, gk.LocalSystemType3D.CartesianSystem, placement, tMin, tMax);
-        return new gk.SpaceInstance(curve);
+        const kernel = getKernel();
+        return getKernelQueue().enqueue(() => {
+            const res = kernel.curves.createInterpolatedSpline({ points: pts, closed: false });
+            if (!res.ok) throw new ValidationError(res.error.message);
+            return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.SpaceInstance;
+        });
     }
 }

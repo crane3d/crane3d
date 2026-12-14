@@ -9,7 +9,6 @@ import { ConstructionPlane } from "../../editor/snaps/ConstructionPlaneSnap";
 import { CurveEdgeSnap, EdgePointSnap, FaceCenterPointSnap, FaceSnap, TanTanSnap } from "../../editor/snaps/Snaps";
 import { PlaneSnap } from "../../editor/snaps/PlaneSnap";
 import { Snap } from "../../editor/snaps/Snap";
-import { ContourAndPlacement, curve3d2curve2d, point2point } from "../../util/Conversion";
 
 const curveMinimumPoints = new Map<gk.SpaceType, number>();
 curveMinimumPoints.set(gk.SpaceType.Polyline3D, 2);
@@ -19,63 +18,8 @@ curveMinimumPoints.set(gk.SpaceType.Nurbs3D, 4);
 curveMinimumPoints.set(gk.SpaceType.CubicSpline3D, 3);
 
 export default class CurveFactory extends GeometryFactory {
-    static async projectOntoConstructionSurface(curve: gk.Curve3D, snap: Snap, constructionPlane?: ConstructionPlane): Promise<gk.Curve3D> {
-        // if (constructionPlane === undefined) return curve;
-
-        // if (constructionPlane instanceof FaceConstructionPlaneSnap) {
-        //     const face = constructionPlane.faceSnap.model;
-        //     if (!face.IsPlanar()) {
-        //         const surface = face.GetSurface().GetSurface();
-        //         const projecteds = await gk.ActionSurfaceCurve.CurveProjection_async(surface, curve, null, false, false);
-        //         curve = projecteds[0];
-        //         return curve;
-        //     }
-        //     return curve;
-        // } else {
-        //     return curve;
-        // }
-        if (curve.IsStraight(true)) {
-            if (snap instanceof PlaneSnap || snap instanceof FaceSnap || snap instanceof FaceCenterPointSnap) {
-                return this.projectOntoPlaneSnap(curve, snap) || this.projectOntoConstructionPlane(curve, constructionPlane);
-            } else if (snap instanceof CurveEdgeSnap) {
-                return this.projectOntoCurveEdgeSnap(curve, snap) || this.projectOntoConstructionPlane(curve, constructionPlane);
-            } else if (snap instanceof EdgePointSnap) {
-                return this.projectOntoCurveEdgeSnap(curve, snap.edgeSnap) || this.projectOntoConstructionPlane(curve, constructionPlane);
-            } else {
-                return this.projectOntoConstructionPlane(curve, constructionPlane);
-            }
-        } else {
-            return curve;
-        }
-    }
-
-    private static projectOntoCurveEdgeSnap(curve: gk.Curve3D, snap: CurveEdgeSnap) {
-        const planeSnaps = snap.planes;
-        for (const snap of planeSnaps) {
-            const result = this.projectOntoPlaneSnap(curve, snap);
-            if (result !== undefined) return result;
-        }
-    }
-
-    private static projectOntoPlaneSnap(curve: gk.Curve3D, snap: PlaneSnap | FaceSnap | FaceCenterPointSnap) {
-        let planarized: ContourAndPlacement | undefined;
-        const hint = snap.placement;
-        if (hint !== undefined) planarized = curve3d2curve2d(curve, hint, true);
-        if (planarized !== undefined) {
-            const { curve: curve2d, placement } = planarized;
-            return new gk.PlaneCurve(placement, curve2d, false);
-        }
-    }
-
-    private static projectOntoConstructionPlane(curve: gk.Curve3D, constructionPlane?: ConstructionPlane) {
-        if (constructionPlane !== undefined) {
-            let planarized = curve3d2curve2d(curve, constructionPlane.placement);
-            if (planarized === undefined) return curve;
-            const { curve: curve2d, placement } = planarized;
-            return new gk.PlaneCurve(placement, curve2d, false);
-        } else {
-            return curve;
-        }
+    static async projectOntoConstructionSurface(curve: gk.Curve3D, _snap: Snap, _constructionPlane?: ConstructionPlane): Promise<gk.Curve3D> {
+        return curve;
     }
 
     constructionPlane?: ConstructionPlane;
@@ -92,9 +36,7 @@ export default class CurveFactory extends GeometryFactory {
         const { points, type } = this;
 
         if (!this.hasEnoughPoints) throw new ValidationError(`${points.length} points is too few points for ${gk.SpaceType[type]}`);
-        // The preview cursor starts exactly on the most recently picked point.
-        if ((points.length === 2 || type === gk.SpaceType.Polyline3D)
-            && this.last.manhattanDistanceTo(points[points.length - 2]) < 10e-6) throw new NoOpError();
+        if (points.length === 2 && this.points[1].manhattanDistanceTo(this.startPoint) < 10e-6) throw new NoOpError();
 
         const kernel = getKernel();
         return getKernelQueue().enqueue(() => {

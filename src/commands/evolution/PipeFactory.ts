@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate } from '../../command/FactoryBuilder';
 import { GeometryFactory, PhantomInfo } from '../../command/GeometryFactory';
@@ -41,13 +41,13 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
         this._vertexCount = count;
     }
 
-    private placement!: c3d.Placement3D;
-    protected _spine!: { view: visual.SpaceInstance<visual.Curve3D>; model: c3d.Curve3D; };
+    private placement!: gk.Placement3D;
+    protected _spine!: { view: visual.SpaceInstance<visual.Curve3D>; model: gk.Curve3D; };
     get spine(): visual.SpaceInstance<visual.Curve3D> { return this._spine.view; }
     private _spineHandle?: HandleRef;
     private _kernelOrigin = new THREE.Vector3();
     private _kernelDir = new THREE.Vector3(0, 0, 1);
-    set spine(spine: visual.SpaceInstance<visual.Curve3D> | c3d.Curve3D) {
+    set spine(spine: visual.SpaceInstance<visual.Curve3D> | gk.Curve3D) {
         const lookedUp = spine instanceof visual.SpaceInstance ? this.db.lookup(spine) : spine;
         if ((lookedUp as unknown) instanceof HandleRef) {
             const ref = lookedUp as unknown as HandleRef;
@@ -69,11 +69,11 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
             this._spine = { view: undefined as any, model: spine };
         }
 
-        function getPlacement(model: c3d.Curve3D) {
+        function getPlacement(model: gk.Curve3D) {
             const tmin = model.GetTMin();
             const tangent = model.Tangent(tmin);
             const point = model.PointOn(tmin);
-            const placement = new c3d.Placement3D(point, tangent, false);
+            const placement = new gk.Placement3D(point, tangent, false);
             return placement;
         }
     }
@@ -81,7 +81,7 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
     get origin() { return this._spineHandle ? this._kernelOrigin.clone() : point2point(this.placement.GetOrigin()) }
     get direction() { return this._spineHandle ? this._kernelDir.clone() : vec2vec(this.placement.GetAxisZ()) }
 
-    protected readonly names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.CurveRevolutionSolid, this.db.version), c3d.ESides.SideNone, 0);
+    protected readonly names = new gk.SNameMaker(composeMainName(gk.CreatorType.CurveRevolutionSolid, this.db.version), gk.ESides.SideNone, 0);
 
     async calculate() {
         if (this._spineHandle) {
@@ -93,25 +93,25 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
                 if (!res.ok) throw new Error(res.error.message);
                 return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
-            return resRef as unknown as c3d.Solid;
+            return resRef as unknown as gk.Solid;
         }
         const { _spine: { model: spine }, placement, names, sectionSize, thickness1, thickness2, vertexCount, angle } = this;
-        const cs = [new c3d.SNameMaker(0, c3d.ESides.SidePlus, 0)];
-        const ns = new c3d.SNameMaker(0, c3d.ESides.SidePlus, 0);
+        const cs = [new gk.SNameMaker(0, gk.ESides.SidePlus, 0)];
+        const ns = new gk.SNameMaker(0, gk.ESides.SidePlus, 0);
 
-        const polygon = c3d.ActionCurve.RegularPolygon(new c3d.CartPoint(0, 0), new c3d.CartPoint(unit(sectionSize), 0), vertexCount, true);
+        const polygon = gk.ActionCurve.RegularPolygon(new gk.CartPoint(0, 0), new gk.CartPoint(unit(sectionSize), 0), vertexCount, true);
 
-        const rotated = new c3d.Placement3D(placement);
-        rotated.Rotate(new c3d.Axis3D(placement.GetOrigin(), placement.GetAxisZ()), angle);
+        const rotated = new gk.Placement3D(placement);
+        rotated.Rotate(new gk.Axis3D(placement.GetOrigin(), placement.GetAxisZ()), angle);
 
-        const sweptData = new c3d.SweptData(rotated, new c3d.Contour([polygon], false));
+        const sweptData = new gk.SweptData(rotated, new gk.Contour([polygon], false));
 
-        const params = new c3d.EvolutionValues();
+        const params = new gk.EvolutionValues();
         params.shellClosed = true;
         params.thickness1 = unit(thickness1);
         params.thickness2 = unit(thickness2);
 
-        return c3d.ActionSolid.EvolutionSolid_async(sweptData, spine, params, names, cs, ns);
+        return gk.ActionSolid.EvolutionSolid_async(sweptData, spine, params, names, cs, ns);
     }
 }
 
@@ -141,26 +141,26 @@ export class PossiblyBooleanPipeFactory extends PossiblyBooleanFactory<PipeFacto
         if (this.targets.length === 0 || this.newBody) return [];
 
         let material: MaterialOverride;
-        if (this.operationType === c3d.OperationType.Difference)
+        if (this.operationType === gk.OperationType.Difference)
             material = phantom_red;
-        else if (this.operationType === c3d.OperationType.Intersect)
+        else if (this.operationType === gk.OperationType.Intersect)
             material = phantom_green;
         else
             material = phantom_blue;
 
-        const phantoms = toArray(await this.fantom.calculate()) as c3d.Solid[];
+        const phantoms = toArray(await this.fantom.calculate()) as gk.Solid[];
         return phantoms.map(phantom => ({ phantom, material }));
     }
 
     async calculate() {
-        const phantoms = toArray(await this.fantom.calculate()) as c3d.Solid[];
+        const phantoms = toArray(await this.fantom.calculate()) as gk.Solid[];
         if (this.targets.length === 0 || this.newBody) return phantoms;
         this._isOverlapping = true; this._isSurface = false;
 
         if (!this.newBody) {
             this.bool.operationType = this.operationType;
             this.bool.tools = phantoms;
-            const result = await this.bool.calculate() as c3d.Solid[];
+            const result = await this.bool.calculate() as gk.Solid[];
             return result;
         } else {
             return phantoms;

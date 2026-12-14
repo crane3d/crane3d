@@ -1,7 +1,7 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 
 export class FunctionWrapper {
-    constructor(readonly underlying: c3d.CubicFunction) {
+    constructor(readonly underlying: gk.CubicFunction) {
     }
 
     t!: number; value!: number;

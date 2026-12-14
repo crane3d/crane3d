@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate, derive } from '../../command/FactoryBuilder';
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
@@ -17,29 +17,29 @@ export interface FilletParams {
     begLength: number;
     endLength: number;
     equable: boolean;
-    form: c3d.SmoothForm;
+    form: gk.SmoothForm;
     conic: number;
     prolong: boolean;
-    smoothCorner: c3d.CornerForm;
-    keepCant: c3d.ThreeStates;
+    smoothCorner: gk.CornerForm;
+    keepCant: gk.ThreeStates;
     strict: boolean;
 }
 
-export type Mode = c3d.CreatorType.FilletSolid | c3d.CreatorType.ChamferSolid;
+export type Mode = gk.CreatorType.FilletSolid | gk.CreatorType.ChamferSolid;
 
 export default class FilletFactory extends GeometryFactory implements FilletParams {
     static LengthSentinel = deunit(-1e300);
 
-    edgeFunctions!: c3d.EdgeFunction[];
-    curveEdges!: c3d.CurveEdge[];
+    edgeFunctions!: gk.EdgeFunction[];
+    curveEdges!: gk.CurveEdge[];
     functions!: Map<string, FunctionWrapper>;
 
-    protected _solid!: { view: visual.Solid, model: c3d.Solid, pool: SolidCopierPool };
+    protected _solid!: { view: visual.Solid, model: gk.Solid, pool: SolidCopierPool };
     @derive(visual.Solid) get solid(): visual.Solid { throw '' }
-    set solid(solid: visual.Solid | c3d.Solid) { }
+    set solid(solid: visual.Solid | gk.Solid) { }
 
     private _edges!: visual.CurveEdge[];
-    private indices!: { functions: c3d.Function[], slideways: c3d.Curve3D[], indexes: c3d.EdgeFacesIndexes[] }
+    private indices!: { functions: gk.Function[], slideways: gk.Curve3D[], indexes: gk.EdgeFacesIndexes[] }
     get edges() { return this._edges }
     private _edgeTopologyIds: number[] = [];
     set edges(edges: visual.CurveEdge[]) {
@@ -56,15 +56,15 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
         const curveEdges = [];
         const names = [];
         for (const edge of edges) {
-            const model = this.db.lookupTopologyItem(edge) as c3d.CurveEdge;
+            const model = this.db.lookupTopologyItem(edge) as gk.CurveEdge;
             curveEdges.push(model);
             names.push(edge.simpleName);
         }
         for (const [i, edge] of curveEdges.entries()) {
-            const fn = new FunctionWrapper(new c3d.CubicFunction(1, 1));
+            const fn = new FunctionWrapper(new gk.CubicFunction(1, 1));
             const simpleName = names[i];
             this.functions.set(simpleName, fn);
-            edgeFunctions.push(new c3d.EdgeFunction(edge, fn.underlying));
+            edgeFunctions.push(new gk.EdgeFunction(edge, fn.underlying));
         }
         const shell = solid.GetShell()!;
         this.indices = shell.FindFacesIndexByEdges(edgeFunctions);
@@ -87,18 +87,18 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
     get distance2() { return this._distance2 }
     set distance2(distance2: number) { this._distance2 = trunc(distance2, 300) }
 
-    form = c3d.SmoothForm.Fillet;
+    form = gk.SmoothForm.Fillet;
     conic = 0;
     prolong = true;
-    smoothCorner = c3d.CornerForm.uniform;
+    smoothCorner = gk.CornerForm.uniform;
     begLength = FilletFactory.LengthSentinel;
     endLength = FilletFactory.LengthSentinel;
-    keepCant = c3d.ThreeStates.neutral;
+    keepCant = gk.ThreeStates.neutral;
     strict = false;
     equable = false;
 
     get params() {
-        const params = new c3d.SmoothValues();
+        const params = new gk.SmoothValues();
         params.distance1 = unit(this.distance1);
         params.distance2 = unit(this.distance2);
         params.form = this.form;
@@ -114,11 +114,11 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
     }
 
     private get names() {
-        return new c3d.SNameMaker(composeMainName(this.mode, this.db.version), c3d.ESides.SideNone, 0);
+        return new gk.SNameMaker(composeMainName(this.mode, this.db.version), gk.ESides.SideNone, 0);
     }
 
     get mode(): Mode {
-        return this.distance1 < 0 ? c3d.CreatorType.ChamferSolid : c3d.CreatorType.FilletSolid;
+        return this.distance1 < 0 ? gk.CreatorType.ChamferSolid : gk.CreatorType.FilletSolid;
     }
 
     async calculate() {
@@ -126,7 +126,7 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
         if ((this._solid?.model as unknown) instanceof HandleRef) {
             const solidRef = this._solid.model as unknown as HandleRef;
             const kernel = getKernel();
-            const isChamfer = this.mode === c3d.CreatorType.ChamferSolid;
+            const isChamfer = this.mode === gk.CreatorType.ChamferSolid;
             const radius = Math.abs(this.distance1);
             const edgeIds = this._edgeTopologyIds;
             const resRef = await getKernelQueue().enqueue(() => {
@@ -141,7 +141,7 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
                 }
                 return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
-            return resRef as unknown as c3d.Solid;
+            return resRef as unknown as gk.Solid;
         }
         const { _solid: { pool }, params, indices, names } = this;
 
@@ -150,25 +150,25 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
         const { initCurves: edges } = await copyShell.FindEdgesByFacesIndex_async(indices.indexes, indices.functions, indices.slideways);
 
         let result;
-        if (this.mode === c3d.CreatorType.ChamferSolid) {
-            result = await c3d.ActionSolid.ChamferSolid_async(copy, c3d.CopyMode.Same, edges, params, this.names);
+        if (this.mode === gk.CreatorType.ChamferSolid) {
+            result = await gk.ActionSolid.ChamferSolid_async(copy, gk.CopyMode.Same, edges, params, this.names);
         } else {
             const edgeFunctions = [];
             for (const [i, edge] of edges.entries()) {
-                edgeFunctions.push(new c3d.EdgeFunction(edge, indices.functions[i]));
+                edgeFunctions.push(new gk.EdgeFunction(edge, indices.functions[i]));
             }
-            result = await c3d.ActionSolid.FilletSolid_async(copy, c3d.CopyMode.Same, edgeFunctions, [], params, names);
+            result = await gk.ActionSolid.FilletSolid_async(copy, gk.CopyMode.Same, edgeFunctions, [], params, names);
         }
         return result;
     }
 
     async calculatePhantoms(): Promise<PhantomInfo[]> {
         return [];
-        // if (this.mode === c3d.CreatorType.ChamferSolid) return [];
+        // if (this.mode === gk.CreatorType.ChamferSolid) return [];
         // const { _solid: { model: solid }, params } = this;
-        // const surfaces = await c3d.ActionPhantom.SmoothPhantom_async(solid, this.edgeFunctions, params);
+        // const surfaces = await gk.ActionPhantom.SmoothPhantom_async(solid, this.edgeFunctions, params);
         // return surfaces.map(s => ({
-        //     phantom: new c3d.SpaceInstance(s),
+        //     phantom: new gk.SpaceInstance(s),
         //     material: {},
         // }));
     }
@@ -195,7 +195,7 @@ export class MaxFilletFactory extends GeometryFactory implements FilletParams {
     private updater = new FilletFactory(this.db, this.materials, this.signals, this.cache);
     readonly factories = [this.searcher, this.updater];
 
-    private max = new Max<c3d.Item | HandleRef | (c3d.Item | HandleRef)[]>(this.searcher);
+    private max = new Max<gk.Item | HandleRef | (gk.Item | HandleRef)[]>(this.searcher);
 
     calculate() {
         return this.max.exec(this.distance1, this.distance2, (d1, d2) => {
@@ -214,11 +214,11 @@ export class MaxFilletFactory extends GeometryFactory implements FilletParams {
     @dirty @delegate solid!: visual.Solid;
     @dirty @delegate edges!: visual.CurveEdge[];
 
-    @dirty @delegate.default(c3d.SmoothForm.Fillet) form!: c3d.SmoothForm;
+    @dirty @delegate.default(gk.SmoothForm.Fillet) form!: gk.SmoothForm;
     @dirty @delegate.default(0) conic!: number;
     @dirty @delegate.default(true) prolong!: boolean;
-    @dirty @delegate.default(c3d.CornerForm.uniform) smoothCorner!: c3d.CornerForm;
-    @dirty @delegate.default(c3d.ThreeStates.neutral) keepCant!: c3d.ThreeStates;
+    @dirty @delegate.default(gk.CornerForm.uniform) smoothCorner!: gk.CornerForm;
+    @dirty @delegate.default(gk.ThreeStates.neutral) keepCant!: gk.ThreeStates;
     @dirty @delegate.default(false) strict!: boolean;
     @dirty @delegate.default(unit(FilletFactory.LengthSentinel)) begLength!: number;
     @dirty @delegate.default(unit(FilletFactory.LengthSentinel)) endLength!: number;
@@ -260,11 +260,11 @@ function dirty(target: MaxFilletFactory, propertyKey: keyof MaxFilletFactory) {
 }
 
 export class MultiFilletFactory extends MultiGeometryFactory<FilletFactory> implements FilletParams {
-    @delegate.default(c3d.SmoothForm.Fillet) form!: c3d.SmoothForm;
+    @delegate.default(gk.SmoothForm.Fillet) form!: gk.SmoothForm;
     @delegate.default(0) conic!: number;
     @delegate.default(true) prolong!: boolean;
-    @delegate.default(c3d.CornerForm.uniform) smoothCorner!: c3d.CornerForm;
-    @delegate.default(c3d.ThreeStates.neutral) keepCant!: c3d.ThreeStates;
+    @delegate.default(gk.CornerForm.uniform) smoothCorner!: gk.CornerForm;
+    @delegate.default(gk.ThreeStates.neutral) keepCant!: gk.ThreeStates;
     @delegate.default(false) strict!: boolean;
     @delegate.default(FilletFactory.LengthSentinel) begLength!: number;
     @delegate.default(FilletFactory.LengthSentinel) endLength!: number;
@@ -319,7 +319,7 @@ export class MultiFilletFactory extends MultiGeometryFactory<FilletFactory> impl
     // }
 
     get mode(): Mode {
-        return this.distance1 < 0 ? c3d.CreatorType.ChamferSolid : c3d.CreatorType.FilletSolid;
+        return this.distance1 < 0 ? gk.CreatorType.ChamferSolid : gk.CreatorType.FilletSolid;
     }
 
     get functions(): MaxFilletFactory['functions'] {

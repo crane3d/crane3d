@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
@@ -33,7 +33,7 @@ export class MirrorFactory extends GeometryFactory implements MirrorParams {
     move = 0;
 
     private _items!: visual.Item[];
-    private _models!: c3d.Item[];
+    private _models!: gk.Item[];
     get items() { return this._items }
     set items(items: visual.Item[]) {
         this._items = items;
@@ -48,7 +48,7 @@ export class MirrorFactory extends GeometryFactory implements MirrorParams {
         const model = this.db.lookupTopologyItem(face);
         const placement = model.GetControlPlacement();
         model.OrientPlacement(placement);
-        placement.Normalize(); // FIXME: a bug in c3d? necessary with curved faces
+        placement.Normalize(); // FIXME: a kernel quirk? necessary with curved faces
         this.origin = point2point(placement.GetOrigin());
         this.normal = vec2vec(placement.GetAxisY(), 1);
     }
@@ -58,7 +58,7 @@ export class MirrorFactory extends GeometryFactory implements MirrorParams {
         if (origin === undefined || normal === undefined) throw new NoOpError();
 
         const offset = origin.clone().add(normal.clone().multiplyScalar(move));
-        const result: c3d.Item[] = [];
+        const result: gk.Item[] = [];
         for (const model of models) {
             if ((model as unknown) instanceof HandleRef) {
                 const ref = model as unknown as HandleRef;
@@ -72,11 +72,11 @@ export class MirrorFactory extends GeometryFactory implements MirrorParams {
                     if (!res.ok) throw new Error(res.error.message);
                     return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
                 });
-                result.push(mirroredRef as unknown as c3d.Item);
+                result.push(mirroredRef as unknown as gk.Item);
                 continue;
             }
-            const transformed = model.Duplicate().Cast<c3d.Item>(model.IsA());
-            const mat = new c3d.Matrix3D();
+            const transformed = model.Duplicate().Cast<gk.Item>(model.IsA());
+            const mat = new gk.Matrix3D();
             mat.Symmetry(point2point(offset), vec2vec(normal, 1));
             transformed.Transform(mat)!;
             result.push(transformed);
@@ -103,10 +103,10 @@ export class SymmetryFactory extends GeometryFactory {
         this.quaternion.setFromUnitVectors(Z, normal);
     }
 
-    private model!: c3d.Solid;
+    private model!: gk.Solid;
     private _solid!: visual.Solid;
     get solid(): visual.Solid { return this._solid }
-    set solid(solid: visual.Solid | c3d.Solid) {
+    set solid(solid: visual.Solid | gk.Solid) {
         if (solid instanceof visual.Solid) {
             this._solid = solid;
             this.model = this.db.lookup(solid);
@@ -119,7 +119,7 @@ export class SymmetryFactory extends GeometryFactory {
         const model = this.db.lookupTopologyItem(face);
         const placement = model.GetControlPlacement();
         model.OrientPlacement(placement);
-        placement.Normalize(); // FIXME: a bug in c3d? necessary with curved faces
+        placement.Normalize(); // FIXME: a kernel quirk? necessary with curved faces
         const normal = vec2vec(placement.GetAxisY(), -1);
         this.origin = point2point(model.Point(0.5, 0.5));
         this.quaternion.setFromUnitVectors(Z, normal);
@@ -129,8 +129,8 @@ export class SymmetryFactory extends GeometryFactory {
     private readonly Y = new THREE.Vector3(0, 1, 0);
     private readonly Z = new THREE.Vector3(0, 0, 1);
 
-    private _names?: c3d.SNameMaker;
-    private get names() { return this._names ??= new c3d.SNameMaker(composeMainName(c3d.CreatorType.SymmetrySolid, this.db.version), c3d.ESides.SideNone, 0); }
+    private _names?: gk.SNameMaker;
+    private get names() { return this._names ??= new gk.SNameMaker(composeMainName(gk.CreatorType.SymmetrySolid, this.db.version), gk.ESides.SideNone, 0); }
 
     async beforeCalculate() {
         const { shouldCut, model, names } = this;
@@ -140,14 +140,14 @@ export class SymmetryFactory extends GeometryFactory {
         let cutAndMirrored = model
         if (shouldCut) {
             try {
-                const results = await c3d.ActionSolid.SolidCutting_async(model, c3d.CopyMode.Copy, params);
+                const results = await gk.ActionSolid.SolidCutting_async(model, gk.CopyMode.Copy, params);
                 cutAndMirrored = results[1] ?? results[0];
                 original = cutAndMirrored;
             } catch (e) {
                 console.info(e);
             }
         }
-        cutAndMirrored = await c3d.ActionSolid.MirrorSolid_async(cutAndMirrored, mirrorPlacement, names);
+        cutAndMirrored = await gk.ActionSolid.MirrorSolid_async(cutAndMirrored, mirrorPlacement, names);
 
         return { cutAndMirrored, cut: original, mirrorPlacement };
     }
@@ -157,21 +157,21 @@ export class SymmetryFactory extends GeometryFactory {
 
         const { cutAndMirrored, cut, mirrorPlacement } = await this.beforeCalculate();
 
-        const mergeFlags = new c3d.MergingFlags(true, true);
+        const mergeFlags = new gk.MergingFlags(true, true);
 
         if (shouldCut && shouldUnion) {
             try {
-                return [await c3d.ActionSolid.SymmetrySolid_async(model, c3d.CopyMode.Copy, mirrorPlacement, names)];
+                return [await gk.ActionSolid.SymmetrySolid_async(model, gk.CopyMode.Copy, mirrorPlacement, names)];
             } catch (e) {
-                const mirrored = await c3d.ActionSolid.MirrorSolid_async(model, mirrorPlacement, names);
-                const { result } = await c3d.ActionSolid.UnionResult_async(mirrored, c3d.CopyMode.Copy, [model], c3d.CopyMode.Copy, c3d.OperationType.Union, false, mergeFlags, names, false);
+                const mirrored = await gk.ActionSolid.MirrorSolid_async(model, mirrorPlacement, names);
+                const { result } = await gk.ActionSolid.UnionResult_async(mirrored, gk.CopyMode.Copy, [model], gk.CopyMode.Copy, gk.OperationType.Union, false, mergeFlags, names, false);
                 return [result];
             }
         } else {
             if (!shouldCut && !shouldUnion) return [cutAndMirrored]; // actually, its just mirrored in this case
             else if (shouldCut && !shouldUnion) return [cut, cutAndMirrored];
             else if (!shouldCut && shouldUnion) {
-                const { result: unioned } = await c3d.ActionSolid.UnionResult_async(cutAndMirrored, c3d.CopyMode.Copy, [cut], c3d.CopyMode.Copy, c3d.OperationType.Union, false, mergeFlags, names, false);
+                const { result: unioned } = await gk.ActionSolid.UnionResult_async(cutAndMirrored, gk.CopyMode.Copy, [cut], gk.CopyMode.Copy, gk.OperationType.Union, false, mergeFlags, names, false);
                 return [unioned];
             }
             throw new Error("unreachable");
@@ -200,7 +200,7 @@ export class SymmetryFactory extends GeometryFactory {
             try {
                 let result = model;
                 if (this.shouldCut) {
-                    const results = await c3d.ActionSolid.SolidCutting_async(model, c3d.CopyMode.Copy, params);
+                    const results = await gk.ActionSolid.SolidCutting_async(model, gk.CopyMode.Copy, params);
                     result = results[1] ?? results[0];
                 }
 
@@ -227,23 +227,23 @@ export class SymmetryFactory extends GeometryFactory {
         const { offsetOrigin } = this;
         offsetOrigin.set(0, 0, move / 2).applyQuaternion(quaternion).add(origin);
 
-        const point1 = new c3d.CartPoint(0, -100_000);
-        const point2 = new c3d.CartPoint(0, 100_000);
-        const line = c3d.ActionCurve.Segment(point1, point2);
+        const point1 = new gk.CartPoint(0, -100_000);
+        const point2 = new gk.CartPoint(0, 100_000);
+        const line = gk.ActionCurve.Segment(point1, point2);
 
         const { X, Z } = this;
         X.set(1, 0, 0).applyQuaternion(quaternion);
         Z.set(0, 0, -1).applyQuaternion(quaternion);
         const z = vec2vec(Z, 1);
         const x = vec2vec(X, 1);
-        const c3d_offsetOrigin = point2point(offsetOrigin);
-        const cutPlacement = new c3d.Placement3D(c3d_offsetOrigin, x, z, false);
-        const mirrorPlacement = new c3d.Placement3D(c3d_offsetOrigin, z, x, false);
+        const kernelOffsetOrigin = point2point(offsetOrigin);
+        const cutPlacement = new gk.Placement3D(kernelOffsetOrigin, x, z, false);
+        const mirrorPlacement = new gk.Placement3D(kernelOffsetOrigin, z, x, false);
 
-        const contour = new c3d.Contour([line], false);
-        const direction = new c3d.Vector3D(0, 0, 0);
-        const flags = new c3d.MergingFlags(true, true);
-        const params = new c3d.ShellCuttingParams(cutPlacement, contour, false, direction, flags, true, names);
+        const contour = new gk.Contour([line], false);
+        const direction = new gk.Vector3D(0, 0, 0);
+        const flags = new gk.MergingFlags(true, true);
+        const params = new gk.ShellCuttingParams(cutPlacement, contour, false, direction, flags, true, names);
         return { Z, mirrorPlacement, params };
     }
 

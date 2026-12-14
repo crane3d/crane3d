@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { EditorSignals } from "../../editor/EditorSignals";
 import { AbstractDialog } from "../../command/AbstractDialog";
 import { ExtensionShellParams } from "./ExtensionShellFactory";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 
 export class ExtensionShellDialog extends AbstractDialog<ExtensionShellParams> {
     name = "Extension shell";
@@ -21,9 +21,9 @@ export class ExtensionShellDialog extends AbstractDialog<ExtensionShellParams> {
                         <label for="type">Type</label>
 
                         <div class="fields">
-                            <input type="radio" hidden name="type" id="tangent" value={c3d.ExtensionType.tangent} checked={type === c3d.ExtensionType.tangent} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="type" id="tangent" value={gk.ExtensionType.tangent} checked={type === gk.ExtensionType.tangent} onClick={this.onChange}></input>
                             <label class="btn" for="tangent">Tangent</label>
-                            <input type="radio" hidden name="type" id="same" value={c3d.ExtensionType.same} checked={type === c3d.ExtensionType.same} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="type" id="same" value={gk.ExtensionType.same} checked={type === gk.ExtensionType.same} onClick={this.onChange}></input>
                             <label class="btn" for="same">Same</label>
                         </div>
                     </li>

@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { AbstractDialog } from "../../command/AbstractDialog";
 import { EditorSignals } from '../../editor/EditorSignals';
 import { SlotParams } from "./SlotFactory";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 
 export class SlotDialog extends AbstractDialog<SlotParams> {
     name = "Slot";
@@ -20,13 +20,13 @@ export class SlotDialog extends AbstractDialog<SlotParams> {
                         <label for="type">Type</label>
 
                         <div class="fields">
-                            <input type="radio" hidden name="type" id="rectangular" value={c3d.SlotType.Rectangular} checked={type === c3d.SlotType.Rectangular} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="type" id="rectangular" value={gk.SlotType.Rectangular} checked={type === gk.SlotType.Rectangular} onClick={this.onChange}></input>
                             <label class="btn" for="rectangular">Rect</label>
 
-                            <input type="radio" hidden name="type" id="ball-end" value={c3d.SlotType.BallEnd} checked={type === c3d.SlotType.BallEnd} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="type" id="ball-end" value={gk.SlotType.BallEnd} checked={type === gk.SlotType.BallEnd} onClick={this.onChange}></input>
                             <label class="btn" for="ball-end">Ball</label>
 
-                            <input type="radio" hidden name="type" id="t-shaped" value={c3d.SlotType.TShaped} checked={type === c3d.SlotType.TShaped} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="type" id="t-shaped" value={gk.SlotType.TShaped} checked={type === gk.SlotType.TShaped} onClick={this.onChange}></input>
                             <label class="btn" for="t-shaped">T</label>
                         </div>
 

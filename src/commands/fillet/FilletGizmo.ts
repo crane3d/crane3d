@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { EditorLike, Mode } from "../../command/AbstractGizmo";
 import { CompositeGizmo } from "../../command/CompositeGizmo";
 import { AbstractAxialScaleGizmo, AbstractAxisGizmo, AngleGizmo, AxisHelper, CompositeHelper, lineGeometry, MagnitudeStateMachine, NumberHelper, sphereGeometry } from "../../command/MiniGizmos";
@@ -20,7 +20,7 @@ export class FilletSolidGizmo extends CompositeGizmo<FilletParams> {
     private readonly angle = new FilletAngleGizmo("fillet-solid:angle", this.editor, this.editor.gizmos.white);
     private readonly variables: FilletMagnitudeGizmo[] = [];
 
-    private mode: fillet.Mode = c3d.CreatorType.FilletSolid;
+    private mode: fillet.Mode = gk.CreatorType.FilletSolid;
 
     constructor(params: FilletParams, editor: EditorLike, private readonly hint?: THREE.Vector3) {
         super(params, editor);
@@ -50,7 +50,7 @@ export class FilletSolidGizmo extends CompositeGizmo<FilletParams> {
         angle.value = Math.PI / 4;
 
         this.addGizmo(main, length => {
-            if (this.mode === c3d.CreatorType.ChamferSolid) {
+            if (this.mode === gk.CreatorType.ChamferSolid) {
                 params.distance1 = length;
                 params.distance2 = params.distance1 * Math.tan(angle.value);
                 stretchFillet.value = -length;
@@ -87,12 +87,12 @@ export class FilletSolidGizmo extends CompositeGizmo<FilletParams> {
     toggle(mode: fillet.Mode) {
         const { variables } = this;
         this.mode = mode;
-        if (mode === c3d.CreatorType.ChamferSolid) {
+        if (mode === gk.CreatorType.ChamferSolid) {
             for (const variable of variables) {
                 variable.visible = false;
                 variable.stateMachine!.isEnabled = false;
             }
-        } else if (mode === c3d.CreatorType.FilletSolid) {
+        } else if (mode === gk.CreatorType.FilletSolid) {
             for (const variable of variables) {
                 variable.visible = true;
                 variable.stateMachine!.isEnabled = true;
@@ -125,7 +125,7 @@ export class FilletSolidGizmo extends CompositeGizmo<FilletParams> {
         this.main.render(length * Math.tan(Math.PI / 4));
     }
 
-    addVariable(point: THREE.Vector3, edge: c3d.CurveEdge, t: number): FilletMagnitudeGizmo {
+    addVariable(point: THREE.Vector3, edge: gk.CurveEdge, t: number): FilletMagnitudeGizmo {
         const normal = edge.EdgeNormal(t);
         const gizmo = new FilletMagnitudeGizmo(`fillet:distance:${this.variables.length}`, this.editor);
         gizmo.relativeScale.setScalar(0.5);

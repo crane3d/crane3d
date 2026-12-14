@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as THREE from 'three';
 import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import * as visual from '../../visual_model/VisualModel';
 import { deunit } from '../../util/Conversion';
 import { GeometryFactory } from '../../command/GeometryFactory';
@@ -13,13 +13,13 @@ export interface ExportParams {
     angle: number;
     length: number;
     maxCount: number;
-    stepType: c3d.StepType;
+    stepType: gk.StepType;
 }
 
 export class ExportFactory extends GeometryFactory {
     filePath!: string;
 
-    private models!: c3d.Solid[];
+    private models!: gk.Solid[];
     private _solids!: visual.Solid[];
     get solids() { return this._solids }
     set solids(solids: visual.Solid[]) {
@@ -31,9 +31,9 @@ export class ExportFactory extends GeometryFactory {
     angle = 1;
     length = 200;
     maxCount = 50;
-    stepType = c3d.StepType.SpaceStep;
+    stepType = gk.StepType.SpaceStep;
 
-    private readonly formNote = new c3d.FormNote(false, true, false, false, true);
+    private readonly formNote = new gk.FormNote(false, true, false, false, true);
 
     async doUpdate(): Promise<TemporaryObject[]> {
         const { db, solids } = this;
@@ -73,11 +73,11 @@ export class ExportFactory extends GeometryFactory {
     private async calc(): Promise<THREE.Object3D[]> {
         const { db, models, formNote, stepType, sag, angle, length, maxCount } = this;
 
-        const stepData = new c3d.StepData();
+        const stepData = new gk.StepData();
         stepData.Init(stepType, sag, angle, length, maxCount);
-        stepData.SetStepType(c3d.StepType.ParamStep, true);
-        stepData.SetStepType(c3d.StepType.MetricStep, true);
-        stepData.SetStepType(c3d.StepType.DeviationStep, true);
+        stepData.SetStepType(gk.StepType.ParamStep, true);
+        stepData.SetStepType(gk.StepType.MetricStep, true);
+        stepData.SetStepType(gk.StepType.DeviationStep, true);
 
         const objects = [];
         for (const model of models) {

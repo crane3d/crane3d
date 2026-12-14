@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { derive } from "../../command/FactoryBuilder";
 import { GeometryFactory, ValidationError } from "../../command/GeometryFactory";
@@ -19,7 +19,7 @@ export interface SlotParams extends HoleParams {
     tailAngleDegrees: number;
     bottomWidth: number;
     bottomDepth: number;
-    type: c3d.SlotType;
+    type: gk.SlotType;
     orientation: THREE.Quaternion;
 }
 
@@ -27,25 +27,25 @@ abstract class HoleFactory extends GeometryFactory implements HoleParams {
     placeAngle = 0;
     azimuthAngle = 0;
 
-    protected _solid!: { view: visual.Solid, model: c3d.Solid };
+    protected _solid!: { view: visual.Solid, model: gk.Solid };
     @derive(visual.Solid) get solid(): visual.Solid { throw '' }
-    set solid(solid: visual.Solid | c3d.Solid) { }
+    set solid(solid: visual.Solid | gk.Solid) { }
 
-    protected readonly names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.HoleSolid, this.db.version), c3d.ESides.SideNone, 0);
+    protected readonly names = new gk.SNameMaker(composeMainName(gk.CreatorType.HoleSolid, this.db.version), gk.ESides.SideNone, 0);
 
-    abstract get params(): { params: c3d.HoleValues, placement: c3d.Placement3D };
+    abstract get params(): { params: gk.HoleValues, placement: gk.Placement3D };
 
     async calculate() {
         if ((this._solid?.model as unknown) instanceof HandleRef) {
             return this.calculateKernel(this._solid.model as unknown as HandleRef);
         }
         const { _solid: { model: solid }, params: { params, placement }, names } = this;
-        const result = c3d.ActionSolid.HoleSolid(solid, c3d.CopyMode.Copy, placement, params, names);
+        const result = gk.ActionSolid.HoleSolid(solid, gk.CopyMode.Copy, placement, params, names);
         if (result === null) throw new ValidationError();
         return result;
     }
 
-    protected async calculateKernel(_solidRef: HandleRef): Promise<c3d.Solid> {
+    protected async calculateKernel(_solidRef: HandleRef): Promise<gk.Solid> {
         throw new ValidationError("Hole kernel implementation required in subclass");
     }
 
@@ -55,9 +55,9 @@ abstract class HoleFactory extends GeometryFactory implements HoleParams {
 }
 
 export class SlotFactory extends HoleFactory implements SlotParams {
-    private _face!: { view: visual.Face, model: c3d.Face };
+    private _face!: { view: visual.Face, model: gk.Face };
     @derive(visual.Face) get face(): visual.Face { throw '' }
-    set face(face: visual.Face | c3d.Face) { }
+    set face(face: visual.Face | gk.Face) { }
 
     p1!: THREE.Vector3;
     p2!: THREE.Vector3;
@@ -68,7 +68,7 @@ export class SlotFactory extends HoleFactory implements SlotParams {
     tailAngle = 1;
     bottomWidth = 0.5;
     bottomDepth = 0.5;
-    type = c3d.SlotType.Rectangular;
+    type = gk.SlotType.Rectangular;
     orientation!: THREE.Quaternion;
 
     get tailAngleDegrees() { return THREE.MathUtils.radToDeg(this.tailAngle) }
@@ -80,7 +80,7 @@ export class SlotFactory extends HoleFactory implements SlotParams {
     private readonly midpoint = new THREE.Vector3();
     private readonly y = new THREE.Vector3();
     private readonly z = new THREE.Vector3();
-    get params(): { params: c3d.SlotValues, placement: c3d.Placement3D } {
+    get params(): { params: gk.SlotValues, placement: gk.Placement3D } {
         const { _solid: { model: solid }, _face: { model: face }, p1, p2 } = this;
         const { width, depth, floorRadius, tailAngle, bottomWidth, bottomDepth, orientation, type } = this;
         const { midpoint, y, z } = this;
@@ -88,10 +88,10 @@ export class SlotFactory extends HoleFactory implements SlotParams {
         z.set(0, 0, 1).applyQuaternion(orientation).normalize();
         midpoint.copy(p1);
         y.subVectors(p2, p1).normalize();
-        const placement = new c3d.Placement3D();
+        const placement = new gk.Placement3D();
         placement.InitYZ(point2point(p1), vec2vec(y, 1), vec2vec(z, 1));
 
-        const params = new c3d.SlotValues();
+        const params = new gk.SlotValues();
         params.length = unit(p1.distanceTo(p2) * 2);
         params.width = unit(width);
         params.depth = unit(depth);
@@ -105,7 +105,7 @@ export class SlotFactory extends HoleFactory implements SlotParams {
         return { params, placement }
     }
 
-    protected override async calculateKernel(solidRef: HandleRef): Promise<c3d.Solid> {
+    protected override async calculateKernel(solidRef: HandleRef): Promise<gk.Solid> {
         const kernel = getKernel();
         const { p1, p2, width, depth, orientation } = this;
         const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(orientation).normalize();
@@ -150,6 +150,6 @@ export class SlotFactory extends HoleFactory implements SlotParams {
             if (!subRes.ok) throw new Error(subRes.error.message);
             return new HandleRef(subRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
-        return resRef as unknown as c3d.Solid;
+        return resRef as unknown as gk.Solid;
     }
 }

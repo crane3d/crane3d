@@ -1,5 +1,5 @@
 import { render } from 'preact';
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { AbstractDialog } from "../../command/AbstractDialog";
 import { Agent } from '../../editor/DatabaseLike';
 import { EditorSignals } from "../../editor/EditorSignals";
@@ -20,7 +20,7 @@ import span2 from './img/span2.jpg';
 export class FilletDialog extends AbstractDialog<FilletParams> {
     name = "Fillet";
 
-    private mode: Mode = c3d.CreatorType.FilletSolid;
+    private mode: Mode = gk.CreatorType.FilletSolid;
 
     constructor(protected readonly params: FilletParams, private readonly agent: Agent, signals: EditorSignals) {
         super(signals);
@@ -52,7 +52,7 @@ export class FilletDialog extends AbstractDialog<FilletParams> {
                             <plasticity-number-scrubber name="distance2" value={distance2} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
                         </div>
                     </li>
-                    <li class={this.mode === c3d.CreatorType.ChamferSolid ? 'disabled' : ''}>
+                    <li class={this.mode === gk.CreatorType.ChamferSolid ? 'disabled' : ''}>
                         <label for="conic">Conic
                             <plasticity-tooltip><img src={conic1} /><img src={conic2} /></plasticity-tooltip>
                         </label>
@@ -70,14 +70,14 @@ export class FilletDialog extends AbstractDialog<FilletParams> {
                         </div>
                     </li>
 
-                    <li class={this.mode === c3d.CreatorType.ChamferSolid ? 'disabled' : ''}>
+                    <li class={this.mode === gk.CreatorType.ChamferSolid ? 'disabled' : ''}>
                         <label for="form">Form
                             <plasticity-tooltip><img src={span1} /><img src={span2} /></plasticity-tooltip>
                         </label>
                         <div class="fields">
-                            <input type="radio" hidden name="form" id="fillet" value={c3d.SmoothForm.Fillet} checked={form === c3d.SmoothForm.Fillet} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="form" id="fillet" value={gk.SmoothForm.Fillet} checked={form === gk.SmoothForm.Fillet} onClick={this.onChange}></input>
                             <label for="fillet">Fillet</label>
-                            <input type="radio" hidden name="form" id="span" value={c3d.SmoothForm.Span} checked={form === c3d.SmoothForm.Span} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="form" id="span" value={gk.SmoothForm.Span} checked={form === gk.SmoothForm.Span} onClick={this.onChange}></input>
                             <label for="span">Span</label>
                         </div>
                     </li>
@@ -86,13 +86,13 @@ export class FilletDialog extends AbstractDialog<FilletParams> {
                             <plasticity-tooltip><img src={corner1} /><img src={corner2} /><img src={corner3} /></plasticity-tooltip>
                         </label>
                         <div class="fields">
-                            <input type="radio" hidden name="smoothCorner" id="pointed" value={c3d.CornerForm.pointed} checked={smoothCorner === c3d.CornerForm.pointed} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="smoothCorner" id="pointed" value={gk.CornerForm.pointed} checked={smoothCorner === gk.CornerForm.pointed} onClick={this.onChange}></input>
                             <label for="pointed">Pointed</label>
 
-                            <input type="radio" hidden name="smoothCorner" id="uniform" value={c3d.CornerForm.uniform} checked={smoothCorner === c3d.CornerForm.uniform} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="smoothCorner" id="uniform" value={gk.CornerForm.uniform} checked={smoothCorner === gk.CornerForm.uniform} onClick={this.onChange}></input>
                             <label for="uniform">Uniform</label>
 
-                            <input type="radio" hidden name="smoothCorner" id="sharp" value={c3d.CornerForm.sharp} checked={smoothCorner === c3d.CornerForm.sharp} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="smoothCorner" id="sharp" value={gk.CornerForm.sharp} checked={smoothCorner === gk.CornerForm.sharp} onClick={this.onChange}></input>
                             <label for="sharp">Sharp</label>
                         </div>
                     </li>
@@ -110,13 +110,13 @@ export class FilletDialog extends AbstractDialog<FilletParams> {
                             <plasticity-tooltip><img src={cant1} /><img src={cant2} /><img src={cant3} /></plasticity-tooltip>
                         </label>
                         <div class="fields">
-                            <input type="radio" hidden name="keepCant" id="neutral" value={c3d.ThreeStates.neutral} checked={keepCant === c3d.ThreeStates.neutral} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="keepCant" id="neutral" value={gk.ThreeStates.neutral} checked={keepCant === gk.ThreeStates.neutral} onClick={this.onChange}></input>
                             <label for="neutral">Neutral</label>
 
-                            <input type="radio" hidden name="keepCant" id="negative" value={c3d.ThreeStates.negative} checked={keepCant === c3d.ThreeStates.negative} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="keepCant" id="negative" value={gk.ThreeStates.negative} checked={keepCant === gk.ThreeStates.negative} onClick={this.onChange}></input>
                             <label for="negative">Negative</label>
 
-                            <input type="radio" hidden name="keepCant" id="positive" value={c3d.ThreeStates.positive} checked={keepCant === c3d.ThreeStates.positive} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="keepCant" id="positive" value={gk.ThreeStates.positive} checked={keepCant === gk.ThreeStates.positive} onClick={this.onChange}></input>
                             <label for="positive">Positive</label>
                         </div>
                     </li>

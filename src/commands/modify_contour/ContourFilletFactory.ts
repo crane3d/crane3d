@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import { CornerAngle, cornerInfo, inst2curve, unit } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 
 /**
- * Filleting curves is idiosyncratic. The underlying c3d method uses Contours only. Thus, to fillet a polyline, it
+ * Filleting curves is idiosyncratic. The underlying kernel method uses Contours only. Thus, to fillet a polyline, it
  * has to be converted to a contour first. Polyline and Contours can be treated somewhat uniformly.
  */
 
@@ -25,16 +25,16 @@ export class ContourFilletFactory extends GeometryFactory {
     async calculate() {
         const { contour, radiuses } = this;
 
-        const result = c3d.ActionSurfaceCurve.CreateContourFillets(contour, radiuses.map(unit), c3d.ConnectingType.Fillet);
-        return new c3d.SpaceInstance(result);
+        const result = gk.ActionSurfaceCurve.CreateContourFillets(contour, radiuses.map(unit), gk.ConnectingType.Fillet);
+        return new gk.SpaceInstance(result);
     }
 
-    private _contour!: c3d.Contour3D;
-    get contour(): c3d.Contour3D { return this._contour }
-    set contour(inst: c3d.Contour3D | c3d.SpaceInstance | visual.SpaceInstance<visual.Curve3D>) {
-        if (inst instanceof c3d.SpaceInstance) {
+    private _contour!: gk.Contour3D;
+    get contour(): gk.Contour3D { return this._contour }
+    set contour(inst: gk.Contour3D | gk.SpaceInstance | visual.SpaceInstance<visual.Curve3D>) {
+        if (inst instanceof gk.SpaceInstance) {
             const curve = inst2curve(inst);
-            if (!(curve instanceof c3d.Contour3D)) throw new ValidationError("Contour expected");
+            if (!(curve instanceof gk.Contour3D)) throw new ValidationError("Contour expected");
             this._contour = curve;
         } else if (inst instanceof visual.SpaceInstance) {
             this.contour = this.db.lookup(inst);

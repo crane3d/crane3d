@@ -296,8 +296,11 @@ export class CurveEdge extends Edge {
     parent!: CurveGroup<CurveEdge>;
     get parentItem() { return this.parent.parentItem }
 
-    constructor(readonly group: Readonly<GeometryGroup>, userData: { simpleName: string, index: number }) {
+    readonly edgeId?: number;
+
+    constructor(readonly group: Readonly<GeometryGroup>, userData: { simpleName: string, index: number, edgeId?: number }) {
         super(userData.simpleName, userData.index);
+        this.edgeId = userData.edgeId;
         this.layers.set(Layers.CurveEdge);
     }
 
@@ -356,8 +359,11 @@ export class Face extends TopologyItem {
     }
     get uuid() { return this.simpleName }
 
-    constructor(readonly group: Readonly<GeometryGroup>, readonly grid: c3d.Grid, userData: { simpleName: string, index: number }) {
+    readonly faceId?: number;
+
+    constructor(readonly group: Readonly<GeometryGroup>, readonly grid: c3d.Grid | undefined, userData: { simpleName: string, index: number, faceId?: number }) {
         super(userData.simpleName, userData.index);
+        this.faceId = userData.faceId;
         this.layers.set(Layers.Face);
     }
 

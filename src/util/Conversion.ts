@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../../build/Release/c3d.node';
+import * as c3d from '../kernel/kernel';
 
 export function point2point(from: THREE.Vector3, factor?: number): c3d.CartPoint3D;
 export function point2point(from: THREE.Vector2, factor?: number): c3d.CartPoint;
@@ -99,8 +99,10 @@ export function inst2curve(instance: c3d.Item): c3d.Curve3D | undefined {
 
 export type ContourAndPlacement = { curve: c3d.Curve, placement: c3d.Placement3D, surface?: c3d.Surface }
 
-const X = new c3d.Axis3D(new c3d.Vector3D(1, 0, 0));
-const Y = new c3d.Axis3D(new c3d.Vector3D(0, 1, 0));
+let _X: c3d.Axis3D | undefined;
+let _Y: c3d.Axis3D | undefined;
+function getAxisX(): c3d.Axis3D { return _X ??= new c3d.Axis3D(new c3d.Vector3D(1, 0, 0)); }
+function getAxisY(): c3d.Axis3D { return _Y ??= new c3d.Axis3D(new c3d.Vector3D(0, 1, 0)); }
 
 // NOTE: right now this is a delicate balancing act and subject to revision
 // Lines can be on an infinite number of planes.
@@ -119,11 +121,11 @@ export function curve3d2curve2d(curve3d: c3d.Curve3D, hint?: c3d.Placement3D, st
         if (result !== undefined) return result;
         if (strict) return;
         const rotatedX = new c3d.Placement3D(hint);
-        rotatedX.Rotate(X, Math.PI / 2);
+        rotatedX.Rotate(getAxisX(), Math.PI / 2);
         result = planarizeLine(curve3d, rotatedX);
         if (result !== undefined) return result;
         const rotatedY = new c3d.Placement3D(hint);
-        rotatedY.Rotate(Y, Math.PI / 2);
+        rotatedY.Rotate(getAxisY(), Math.PI / 2);
         return planarizeLine(curve3d, rotatedY);
     } else if (curve3d.IsPlanar()) {
         const { curve2d, placement } = curve3d.GetPlaneCurve(false);

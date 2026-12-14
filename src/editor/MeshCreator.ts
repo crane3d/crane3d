@@ -1,4 +1,5 @@
-import c3d from '../../build/Release/c3d.node';
+import * as c3d from '../kernel/kernel';
+import { getKernel, IKernel, KernelMeshData, RawHandle, TessellationOptions, TessellationQuality } from '../kernel/index';
 import { Delay } from '../util/SequentialExecutor';
 import { SolidCopier } from './SolidCopier';
 
@@ -268,4 +269,73 @@ type FormAndPrecisionKey = number;
 // NOTE: currently we only need SAG, so for perf reasons let's only use that
 function formAndPrecisionCacheKey(stepData: c3d.StepData, formNote: c3d.FormNote): FormAndPrecisionKey {
     return stepData.GetSag();
+}
+
+export interface KernelMeshCreator {
+    createKernelMesh(handle: RawHandle, quality?: TessellationQuality, options?: Partial<TessellationOptions>): KernelMeshData;
+    clear(): void;
+    readonly size: number;
+}
+
+/**
+ * Serial LRU-cached tessellation creator backed by the active SMLib IKernel.
+ * Cache key: `${handle.id}:${handle.generation}:${quality}` (plus optional tolerance overrides).
+ */
+export class CachedSerialMeshCreator implements KernelMeshCreator {
+    private readonly cache = new Map<string, KernelMeshData>();
+
+    constructor(
+        private readonly maxEntries: number = 512,
+        private readonly kernelProvider: () => IKernel = getKernel,
+    ) { }
+
+    get size(): number {
+        return this.cache.size;
+    }
+
+    clear(): void {
+        this.cache.clear();
+    }
+
+    private makeKey(handle: RawHandle, options: TessellationOptions): string {
+        const base = `${handle.id}:${handle.generation}:${options.quality}`;
+        if (options.chordHeightTolerance === undefined && options.normalAngleDegrees === undefined) {
+            return base;
+        }
+        return `${base}:${options.chordHeightTolerance ?? ''}:${options.normalAngleDegrees ?? ''}`;
+    }
+
+    createKernelMesh(
+        handle: RawHandle,
+        quality: TessellationQuality = 'standard',
+        options?: Partial<TessellationOptions>,
+    ): KernelMeshData {
+        const tessOpts: TessellationOptions = {
+            quality,
+            chordHeightTolerance: options?.chordHeightTolerance,
+            normalAngleDegrees: options?.normalAngleDegrees,
+        };
+        const key = this.makeKey(handle, tessOpts);
+        const existing = this.cache.get(key);
+        if (existing !== undefined) {
+            // Refresh LRU recency
+            this.cache.delete(key);
+            this.cache.set(key, existing);
+            return existing;
+        }
+
+        const result = this.kernelProvider().tessellation.tessellate(handle, tessOpts);
+        if (!result.ok) {
+            throw new Error(`Tessellation failed (${result.error.code}): ${result.error.message}`);
+        }
+
+        if (this.cache.size >= this.maxEntries) {
+            const oldestKey = this.cache.keys().next().value;
+            if (oldestKey !== undefined) {
+                this.cache.delete(oldestKey);
+            }
+        }
+        this.cache.set(key, result.value);
+        return result.value;
+    }
 }

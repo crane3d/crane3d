@@ -1,6 +1,13 @@
 #include "ops_curves.h"
 
 #include "ownership_guard.h"
+#include "topology_id.h"
+
+#include <SmApiQueries.h>
+#include <SmCurveFilletExecutive.h>
+#include <SmEdge.h>
+#include <SmHermiteCurve.h>
+#include <SmProjectedCurve.h>
 
 #include <SmApiCurves.h>
 #include <SmApiGeneral.h>
@@ -1068,6 +1075,514 @@ bool MirrorCurve(
     if (st != SM_SUCCESS) {
         outError = {"KERNEL_ERROR", "mirrorHandle: curve Mirror transform failed", static_cast<int>(st)};
         return false;
+    }
+
+    outCurve = guard.release();
+    return true;
+}
+
+
+bool ExtractEdgeCurveOp(
+    SmBrep* brep,
+    uint32_t edgeId,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    outCurve = nullptr;
+    if (brep == nullptr) {
+        outError = {"INVALID_HANDLE", "extractEdgeCurve: invalid brep handle", 0};
+        return false;
+    }
+    SmEdge* edge = FindEdgeByTopologyId(brep, edgeId);
+    if (edge == nullptr) {
+        outError = {"INVALID_INPUT", "extractEdgeCurve: edgeId not found", 0, {edgeId}};
+        return false;
+    }
+    SmCurve* rawCurve = edge->GetCurve();
+    if (rawCurve == nullptr) {
+        outError = {"DEGENERATE_GEOMETRY", "extractEdgeCurve: edge has no 3D curve", 0, {edgeId}};
+        return false;
+    }
+
+    SmContext* ctx = SmApiGetOrCreateContext();
+    if (ctx == nullptr) {
+        outError = {"INTERNAL_ERROR", "SmContext not initialized", 0};
+        return false;
+    }
+
+    SmCurve* copied = nullptr;
+    SmStatus st = rawCurve->Copy(*ctx, copied);
+    if (st != SM_SUCCESS || copied == nullptr) {
+        SmBSplineCurve* bs = nullptr;
+        if (!CloneCurveAsBSpline(rawCurve, bs, outError)) {
+            return false;
+        }
+        copied = bs;
+    }
+    ScopedCurve guard(copied);
+
+    double tMin = 0.0;
+    double tMax = 0.0;
+    if (SmApiEdgeParameterRange(edge, tMin, tMax) == SM_SUCCESS && tMax > tMin + 1.0e-12) {
+        SmExtent1d natIvl = guard->GetNaturalInterval();
+        if (tMin > natIvl.GetMin() + 1.0e-9 || tMax < natIvl.GetMax() - 1.0e-9) {
+            double clampedMin = std::max(tMin, natIvl.GetMin());
+            double clampedMax = std::min(tMax, natIvl.GetMax());
+            if (clampedMax > clampedMin + 1.0e-12) {
+                SmExtent1d trimIvl(clampedMin, clampedMax);
+                guard->Trim(trimIvl);
+            }
+        }
+    }
+
+    outCurve = guard.release();
+    return true;
+}
+
+bool TrimCurveOp(
+    const SmCurve* curve,
+    double tStart,
+    double tEnd,
+    bool normalized,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    outCurve = nullptr;
+    if (curve == nullptr) {
+        outError = {"INVALID_HANDLE", "trimCurve: invalid curve handle", 0};
+        return false;
+    }
+    if (!std::isfinite(tStart) || !std::isfinite(tEnd)) {
+        outError = {"INVALID_INPUT", "trimCurve: tStart and tEnd must be finite", 0};
+        return false;
+    }
+    SmContext* ctx = SmApiGetOrCreateContext();
+    if (ctx == nullptr) {
+        outError = {"INTERNAL_ERROR", "SmContext not initialized", 0};
+        return false;
+    }
+
+    SmBSplineCurve* bs = nullptr;
+    if (!CloneCurveAsBSpline(curve, bs, outError)) {
+        return false;
+    }
+    ScopedCurve guard(bs);
+
+    SmExtent1d natIvl = guard->GetNaturalInterval();
+    double dMin = natIvl.GetMin();
+    double dMax = natIvl.GetMax();
+    if (!std::isfinite(dMin) || !std::isfinite(dMax) || dMax <= dMin) {
+        outError = {"DEGENERATE_GEOMETRY", "trimCurve: invalid curve parameter domain", 0};
+        return false;
+    }
+
+    double u0 = normalized ? (dMin + (dMax - dMin) * std::clamp(tStart, 0.0, 1.0))
+                           : std::clamp(tStart, dMin, dMax);
+    double u1 = normalized ? (dMin + (dMax - dMin) * std::clamp(tEnd, 0.0, 1.0))
+                           : std::clamp(tEnd, dMin, dMax);
+    if (u0 > u1) std::swap(u0, u1);
+    if (u1 - u0 < 1.0e-9 * std::max(1.0, dMax - dMin)) {
+        outError = {"DEGENERATE_GEOMETRY", "trimCurve: trimmed interval is too small", 0};
+        return false;
+    }
+
+    SmExtent1d trimIvl(u0, u1);
+    SmStatus st = guard->Trim(trimIvl);
+    if (st != SM_SUCCESS) {
+        outError = MapSmStatus(st, "trimCurve");
+        return false;
+    }
+
+    outCurve = guard.release();
+    return true;
+}
+
+bool SplitCurveOp(
+    const SmCurve* curve,
+    double tSplit,
+    bool normalized,
+    SmCurve*& outFirst,
+    SmCurve*& outSecond,
+    MappedError& outError
+) {
+    outFirst = nullptr;
+    outSecond = nullptr;
+    if (curve == nullptr) {
+        outError = {"INVALID_HANDLE", "splitCurve: invalid curve handle", 0};
+        return false;
+    }
+    if (!std::isfinite(tSplit)) {
+        outError = {"INVALID_INPUT", "splitCurve: tSplit must be finite", 0};
+        return false;
+    }
+    SmContext* ctx = SmApiGetOrCreateContext();
+    if (ctx == nullptr) {
+        outError = {"INTERNAL_ERROR", "SmContext not initialized", 0};
+        return false;
+    }
+
+    SmBSplineCurve* firstBs = nullptr;
+    if (!CloneCurveAsBSpline(curve, firstBs, outError)) {
+        return false;
+    }
+    ScopedCurve firstGuard(firstBs);
+
+    SmExtent1d natIvl = firstGuard->GetNaturalInterval();
+    double dMin = natIvl.GetMin();
+    double dMax = natIvl.GetMax();
+    double span = dMax - dMin;
+    if (!std::isfinite(span) || span <= 1.0e-12) {
+        outError = {"DEGENERATE_GEOMETRY", "splitCurve: invalid curve parameter domain", 0};
+        return false;
+    }
+
+    double u = normalized ? (dMin + span * tSplit) : tSplit;
+    double eps = 1.0e-7 * std::max(1.0, span);
+    if (u <= dMin + eps || u >= dMax - eps) {
+        outError = {"INVALID_INPUT", "splitCurve: split parameter must be strictly inside curve domain", 0};
+        return false;
+    }
+
+    SmCurve* secondRaw = nullptr;
+    SmStatus st = firstGuard->CreateBySplitCurve(*ctx, u, secondRaw);
+    ScopedCurve secondGuard(secondRaw);
+    if (st != SM_SUCCESS || !secondGuard) {
+        outError = MapSmStatus(st, "splitCurve");
+        return false;
+    }
+
+    outFirst = firstGuard.release();
+    outSecond = secondGuard.release();
+    return true;
+}
+
+bool BlendCurvesOp(
+    const Vec3& p1,
+    const Vec3& t1,
+    const Vec3& p2,
+    const Vec3& t2,
+    double tension1,
+    double tension2,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    outCurve = nullptr;
+    if (!IsFiniteVec3(p1) || !IsFiniteVec3(t1) || !IsFiniteVec3(p2) || !IsFiniteVec3(t2) ||
+        !std::isfinite(tension1) || !std::isfinite(tension2)) {
+        outError = {"INVALID_INPUT", "blendCurves: parameters must be finite", 0};
+        return false;
+    }
+    double chord = Length(Sub(p2, p1));
+    if (chord < 1.0e-9) {
+        outError = {"DEGENERATE_GEOMETRY", "blendCurves: endpoints coincide", 0};
+        return false;
+    }
+
+    Vec3 u1, u2;
+    if (!Normalize(t1, u1)) {
+        Normalize(Sub(p2, p1), u1);
+    }
+    if (!Normalize(t2, u2)) {
+        Normalize(Sub(p2, p1), u2);
+    }
+
+    double s1 = (tension1 > 1.0e-6 ? tension1 : 1.0) * chord;
+    double s2 = (tension2 > 1.0e-6 ? tension2 : 1.0) * chord;
+
+    SmApiGetOrCreateContext();
+    SmHermiteCurve hermite(
+        SmPoint3d(p1[0], p1[1], p1[2]),
+        SmVector3d(u1[0] * s1, u1[1] * s1, u1[2] * s1),
+        SmPoint3d(p2[0], p2[1], p2[2]),
+        SmVector3d(u2[0] * s2, u2[1] * s2, u2[2] * s2),
+        3UL
+    );
+
+    SmTArray<SmPoint3d> ctrlPts;
+    SmStatus st = hermite.GetBSplineControlPolygon(ctrlPts);
+    if (st != SM_SUCCESS || ctrlPts.GetSize() != 4) {
+        outError = MapSmStatus(st, "blendCurves");
+        return false;
+    }
+
+    SmTArray<double> knots;
+    knots.Add(0.0);
+    knots.Add(1.0);
+    SmTArray<ULONG> mults;
+    mults.Add(4UL);
+    mults.Add(4UL);
+
+    SmBSplineCurve* bspline = nullptr;
+    SmApiStatus apiSt = SmApiCreateCanonicalCurve(
+        ctrlPts,
+        knots,
+        mults,
+        nullptr,
+        3UL,
+        SM_CF_UNSPECIFIED,
+        bspline
+    );
+    if (apiSt != SM_SUCCESS || bspline == nullptr) {
+        outError = MapSmStatus(apiSt, "blendCurves");
+        return false;
+    }
+
+    outCurve = bspline;
+    return true;
+}
+
+bool FilletCurvesOp(
+    const SmCurve* curve1,
+    const SmCurve* curve2,
+    double radius,
+    bool trim,
+    bool join,
+    FilletCurvesOutput& outResult,
+    MappedError& outError
+) {
+    outResult = FilletCurvesOutput{};
+    if (curve1 == nullptr || curve2 == nullptr) {
+        outError = {"INVALID_HANDLE", "filletCurves: invalid curve handle", 0};
+        return false;
+    }
+    if (!std::isfinite(radius) || radius <= 1.0e-9) {
+        outError = {"INVALID_INPUT", "filletCurves: radius must be > 0", 0};
+        return false;
+    }
+
+    SmApiGetOrCreateContext();
+    SmBSplineCurve* bs1 = nullptr;
+    SmBSplineCurve* bs2 = nullptr;
+    if (!CloneCurveAsBSpline(curve1, bs1, outError)) {
+        return false;
+    }
+    ScopedCurve g1(bs1);
+    if (!CloneCurveAsBSpline(curve2, bs2, outError)) {
+        return false;
+    }
+    ScopedCurve g2(bs2);
+
+    SmCurveFilletExecutive exec(g1.get(), g2.get(), radius, (trim || join) ? TRUE : FALSE, join ? TRUE : FALSE);
+    SmBSplineCurve* filletRaw = nullptr;
+    SmStatus st = exec.DoFillet(filletRaw);
+    if (st != SM_SUCCESS) {
+        outError = MapSmStatus(st, "filletCurves", "FILLET_FAILED");
+        return false;
+    }
+
+    if (filletRaw == nullptr) {
+        filletRaw = exec.GetResult();
+    }
+    if (filletRaw == nullptr) {
+        outError = {"FILLET_FAILED", "filletCurves: SMLib returned null fillet curve", 0};
+        return false;
+    }
+
+    outResult.filletCurve = filletRaw;
+    if (!join && trim) {
+        outResult.trimmedCurve1 = g1.release();
+        outResult.trimmedCurve2 = g2.release();
+    }
+    return true;
+}
+
+bool ProjectCurveToPlaneOp(
+    const SmCurve* curve,
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    const Vec3* direction,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    outCurve = nullptr;
+    if (curve == nullptr) {
+        outError = {"INVALID_HANDLE", "projectCurveToPlane: invalid curve handle", 0};
+        return false;
+    }
+    if (!IsFiniteVec3(planeOrigin) || !IsFiniteVec3(planeNormal)) {
+        outError = {"INVALID_INPUT", "projectCurveToPlane: plane parameters must be finite", 0};
+        return false;
+    }
+    Vec3 nUnit;
+    if (!Normalize(planeNormal, nUnit)) {
+        outError = {"INVALID_INPUT", "projectCurveToPlane: planeNormal must be non-zero", 0};
+        return false;
+    }
+
+    SmContext* ctx = SmApiGetOrCreateContext();
+    if (ctx == nullptr) {
+        outError = {"INTERNAL_ERROR", "SmContext not initialized", 0};
+        return false;
+    }
+
+    bool isOblique = false;
+    Vec3 dirUnit = nUnit;
+    if (direction != nullptr && IsFiniteVec3(*direction) && Normalize(*direction, dirUnit)) {
+        double denom = Dot(dirUnit, nUnit);
+        if (std::abs(denom) < 1.0e-9) {
+            outError = {"INVALID_INPUT", "projectCurveToPlane: projection direction is parallel to plane", 0};
+            return false;
+        }
+        isOblique = (std::abs(std::abs(denom) - 1.0) > 1.0e-6);
+    }
+
+    (void)isOblique;
+    (void)ctx;
+
+    // Affine-invariant exact NURBS control point projection onto plane along dirUnit
+    // If curve is an analytic subclass (e.g. SmLine/SmCircle/SmEllipse), convert to pure NURBS first
+    // so SetControlPoint modifies evaluated geometry rather than leaving analytic members stale.
+    SmBSplineCurve* bs = nullptr;
+    if (curve->IsAnalytic() == TRUE) {
+        SmCurve* nurb = nullptr;
+        SmStatus nst = curve->CopyAnalyticAsNurb(*ctx, nurb);
+        if (nst == SM_SUCCESS && nurb != nullptr && nurb->IsKindOf(SmBSplineCurve_TYPE)) {
+            bs = static_cast<SmBSplineCurve*>(nurb);
+        } else {
+            delete nurb;
+        }
+    }
+    if (bs == nullptr) {
+        if (!CloneCurveAsBSpline(curve, bs, outError)) {
+            return false;
+        }
+    }
+    ScopedCurve guard(bs);
+
+    double denom = Dot(dirUnit, nUnit);
+    if (std::abs(denom) < 1.0e-9) {
+        outError = {"INVALID_INPUT", "projectCurveToPlane: projection direction is parallel to plane", 0};
+        return false;
+    }
+
+    ULONG nCtrl = bs->GetNumberControlPoints();
+    bool rational = (bs->IsRational() == TRUE);
+    for (ULONG i = 0; i < nCtrl; ++i) {
+        SmPoint3d pt;
+        double weight = 1.0;
+        SmStatus gst = rational
+            ? bs->GetControlPoint(SM_CP_EUCLIDIAN_RATIONAL, i, pt, weight)
+            : bs->GetControlPoint(SM_CP_NON_RATIONAL, i, pt, weight);
+        if (gst != SM_SUCCESS) {
+            outError = MapSmStatus(gst, "projectCurveToPlane");
+            return false;
+        }
+        Vec3 p = {pt[0], pt[1], pt[2]};
+        double t = Dot(Sub(planeOrigin, p), nUnit) / denom;
+        Vec3 proj = Add(p, Scale(dirUnit, t));
+        SmStatus sst = bs->SetControlPoint(
+            rational ? SM_CP_EUCLIDIAN_RATIONAL : SM_CP_NON_RATIONAL,
+            i,
+            SmPoint3d(proj[0], proj[1], proj[2]),
+            weight
+        );
+        if (sst != SM_SUCCESS) {
+            outError = MapSmStatus(sst, "projectCurveToPlane");
+            return false;
+        }
+    }
+
+    outCurve = guard.release();
+    return true;
+}
+
+bool GetCurveControlPointsOp(
+    const SmCurve* curve,
+    CurveControlPointsData& outData,
+    MappedError& outError
+) {
+    outData = CurveControlPointsData{};
+    if (curve == nullptr) {
+        outError = {"INVALID_HANDLE", "getCurveControlPoints: invalid curve handle", 0};
+        return false;
+    }
+
+    SmBSplineCurve* bs = nullptr;
+    if (!CloneCurveAsBSpline(curve, bs, outError)) {
+        return false;
+    }
+    ScopedCurve guard(bs);
+
+    ULONG nCtrl = bs->GetNumberControlPoints();
+    bool rational = (bs->IsRational() == TRUE);
+    outData.degree = static_cast<uint32_t>(bs->GetDegree());
+    outData.isRational = rational;
+    outData.isClosed = (guard->IsClosed(guard->GetNaturalInterval(), 1.0e-6) == TRUE);
+    outData.points.reserve(nCtrl);
+    outData.weights.reserve(nCtrl);
+
+    for (ULONG i = 0; i < nCtrl; ++i) {
+        SmPoint3d pt;
+        double w = 1.0;
+        SmStatus st = rational
+            ? bs->GetControlPoint(SM_CP_EUCLIDIAN_RATIONAL, i, pt, w)
+            : bs->GetControlPoint(SM_CP_NON_RATIONAL, i, pt, w);
+        if (st != SM_SUCCESS) {
+            outError = MapSmStatus(st, "getCurveControlPoints");
+            return false;
+        }
+        outData.points.push_back({pt[0], pt[1], pt[2]});
+        outData.weights.push_back(w);
+    }
+    return true;
+}
+
+bool EditCurveControlPointsOp(
+    const SmCurve* curve,
+    const std::vector<Vec3>& newPoints,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    outCurve = nullptr;
+    if (curve == nullptr) {
+        outError = {"INVALID_HANDLE", "editCurveControlPoints: invalid curve handle", 0};
+        return false;
+    }
+
+    SmContext* ctx = SmApiGetOrCreateContext();
+    SmBSplineCurve* bs = nullptr;
+    if (ctx != nullptr && curve->IsAnalytic() == TRUE) {
+        SmCurve* nurb = nullptr;
+        if (curve->CopyAnalyticAsNurb(*ctx, nurb) == SM_SUCCESS && nurb != nullptr && nurb->IsKindOf(SmBSplineCurve_TYPE)) {
+            bs = static_cast<SmBSplineCurve*>(nurb);
+        } else {
+            delete nurb;
+        }
+    }
+    if (bs == nullptr) {
+        if (!CloneCurveAsBSpline(curve, bs, outError)) {
+            return false;
+        }
+    }
+    ScopedCurve guard(bs);
+
+    ULONG nCtrl = bs->GetNumberControlPoints();
+    if (newPoints.size() != static_cast<size_t>(nCtrl)) {
+        outError = {"INVALID_INPUT", "editCurveControlPoints: point count must match curve control point count", 0};
+        return false;
+    }
+
+    bool rational = (bs->IsRational() == TRUE);
+    for (ULONG i = 0; i < nCtrl; ++i) {
+        if (!IsFiniteVec3(newPoints[i])) {
+            outError = {"INVALID_INPUT", "editCurveControlPoints: non-finite control point", 0};
+            return false;
+        }
+        double w = 1.0;
+        if (rational) {
+            SmPoint3d oldPt;
+            bs->GetControlPoint(SM_CP_EUCLIDIAN_RATIONAL, i, oldPt, w);
+        }
+        SmStatus st = bs->SetControlPoint(
+            rational ? SM_CP_EUCLIDIAN_RATIONAL : SM_CP_NON_RATIONAL,
+            i,
+            SmPoint3d(newPoints[i][0], newPoints[i][1], newPoints[i][2]),
+            w
+        );
+        if (st != SM_SUCCESS) {
+            outError = MapSmStatus(st, "editCurveControlPoints");
+            return false;
+        }
     }
 
     outCurve = guard.release();

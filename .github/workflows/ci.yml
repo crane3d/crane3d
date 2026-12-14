@@ -14,8 +14,8 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-and-lint:
-    name: Build SMLib, Lint, Typecheck, Test & Package (${{ matrix.os }})
+  build-test-package:
+    name: Build SMLib, C++ Tests, Lint, Typecheck, Jest CI & Package (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -23,12 +23,10 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (with submodules)
         uses: actions/checkout@v4
-
-      - name: Initialize external/usd-brep submodule
-        shell: bash
-        run: git submodule update --init external/usd-brep
+        with:
+          submodules: recursive
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -38,22 +36,27 @@ jobs:
 
       - name: Install dependencies
         shell: bash
-        run: yarn install --immutable || yarn install --no-immutable
+        run: yarn install --immutable
 
       - name: Build SMLib native addon
         shell: bash
         run: yarn build:smlib
 
-      - name: Lint TypeScript
-        run: yarn lint
+      - name: Run SMLib C++ smoke & unit tests
+        shell: bash
+        run: yarn test:smlib:cpp
 
-      - name: TypeScript type check
-        run: yarn exec tsc --noEmit
+      - name: Lint TypeScript & Typecheck
+        shell: bash
+        run: |
+          yarn lint
+          yarn exec tsc --noEmit
 
-      - name: Run kernel and Phase 1 integration tests
-        run: yarn exec jest __tests__/kernel/ __tests__/visual_model/smlib-visual-pipeline.test.ts __tests__/commands/Box.test.ts __tests__/commands/Cylinder.test.ts
+      - name: Run Jest CI suite (including 1,000-round stress & perf benchmarks)
+        shell: bash
+        run: yarn ci
 
-      - name: Package application
+      - name: Package Electron application
         shell: bash
         run: |
           if [ ! -f "build/Release/smlib.node" ]; then

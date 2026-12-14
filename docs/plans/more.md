@@ -1,6 +1,6 @@
 **审核结论：目前仍有大量几何建模命令使用 Three.js 参与几何计算，尚未完全实现 SMLib 负责几何建模、Three.js 负责显示的架构。**
 
-本次审核基于当前 `master` 分支，提交 `cded9b89`，并在此基础上对 `docs/cmds/` 目录下的全部 72 个几何建模命令及其关联的 49 个 Factory 进行了逐一扫描与接口需求提取。
+本次审核基于当前 `master` 分支，提交 `cded9b89`，并在此基础上对 `docs/cmds/` 目录下的全部 73 个几何建模命令（含已迁入 `src/commands/modify_contour/ViewportMoveControlPointCommand.ts` 的视口拖拽控制点命令）及其关联的 49 个 Factory 进行了逐一扫描与接口需求提取。
 
 ## 一、整体统计
 
@@ -125,18 +125,18 @@ Three.js 显示
 
 ---
 
-## 六、全部 72 个几何建模命令全量扫描结果
+## 六、全部 73 个几何建模命令全量扫描结果
 
-基于 `docs/cmds/` 目录下全部 **72 个**命令文档及其对应的源文件与 49 个关联 Factory 文件，通过 TypeScript AST 逐一扫描，区分 **“Three.js 几何计算”** 与 **“仅用于视口/Gizmo 朝向定位的合法显示逻辑”**，结果如下：
+基于 `docs/cmds/` 目录下全部 **73 个**命令文档及其对应的源文件与 49 个关联 Factory 文件，通过 TypeScript AST 逐一扫描，区分 **“Three.js 几何计算”** 与 **“仅用于视口/Gizmo 朝向定位的合法显示逻辑”**，结果如下：
 
-### 6.1 存在 Three.js 几何计算、需迁移至 SMLib 的命令（38 个）
+### 6.1 存在 Three.js 几何计算、需迁移至 SMLib 的命令（39 个）
 
 | 分类 | 命令列表 | 涉及源文件 / Factory | 现有 Three.js 几何计算内容 |
 |---|---|---|---|
 | 基础曲线（11） | `CenterCircleCommand`, `TwoPointCircleCommand`, `ThreePointCircleCommand`, `CenterPointArcCommand`, `CenterEllipseCommand`, `ThreePointEllipseCommand`, `CenterRectangleCommand`, `CornerRectangleCommand`, `ThreePointRectangleCommand`, `PolygonCommand`, `SpiralCommand` | `CircleFactory.ts`, `ArcFactory.ts`, `EllipseFactory.ts`, `RectangleFactory.ts`, `PolygonFactory.ts`, `SpiralFactory.ts` | 外接圆圆心/法向/半径、两点圆中点与水平垂直定向、圆弧象限与 `Math.atan2` 夹角、椭圆长短轴/法向叉积、矩形 `Matrix4` 正交基与角点、正多边形半径/模式换算、螺旋线轴向/径向退化与锥角计算、`EditCircleFactory` 用 `Box3` 估算圆心半径 |
 | 基础实体（4） | `CenterBoxCommand`, `CornerBoxCommand`, `ThreePointBoxCommand`, `CylinderCommand` | `BoxFactory.ts`, `CylinderFactory.ts` | 盒体局部右手坐标系 `Matrix4.makeBasis`、轴对齐判断、高度法向重定向；圆柱高度向量、半径与退化检查 |
 | 布尔 / 切割 / 镜像 / 孔槽 / 拔模（7） | `BooleanCommand`, `CutCommand`, `MirrorCommand`, `FreestyleMirrorCommand`, `SlotCommand`, `DraftSolidCommand`, `FreestyleDraftSolidCommand` | `BooleanFactory.ts`, `CutFactory.ts`, `MirrorFactory.ts`, `SlotFactory.ts`, `DraftSolidFactory.ts`, `BooleanCommand.ts`, `MirrorCommand.ts` | 布尔对象质心（`Box3`）与工具体平移矩阵；切割平面与 `Box3.intersectsBox`、曲线切割构造半空间包围盒、面分割两平面交线求解；镜像对称平面偏移、8 顶点点积半空间裁剪判断；槽口局部坐标系构建与遍历边 `1e-3` 容差筛选底边；拔模用 `crossVectors` + `pushPullPlanarFace` + `cutBrep` 模拟而非直接调用原生拔模 |
-| 轮廓编辑（7） | `ModifyContourCommand`, `MoveControlPointCommand`, `RotateControlPointCommand`, `ScaleControlPointCommand`, `FreestyleMoveControlPointCommand`, `FreestyleRotateControlPointCommand`, `FreestyleScaleControlPointCommand` | `ContourFilletFactory.ts`, `ModifyContourSegmentFactory.ts`, `ModifyContourPointFactory.ts` | 轮廓顶点 `distanceTo` 去重、线段重建、逐角 `Math.acos(dot)` 与 `crossVectors` 求角平分线与旋转轴；轮廓段平面法向估算、偏移方向叉积与顶点平移；控制点平移/旋转/缩放目标坐标计算 |
+| 轮廓编辑（8） | `ModifyContourCommand`, `MoveControlPointCommand`, `MoveControlPointCommand (ViewportMoveControlPointCommand.ts)`, `RotateControlPointCommand`, `ScaleControlPointCommand`, `FreestyleMoveControlPointCommand`, `FreestyleRotateControlPointCommand`, `FreestyleScaleControlPointCommand` | `ContourFilletFactory.ts`, `ModifyContourSegmentFactory.ts`, `ModifyContourPointFactory.ts` | 轮廓顶点 `distanceTo` 去重、线段重建、逐角 `Math.acos(dot)` 与 `crossVectors` 求角平分线与旋转轴；轮廓段平面法向估算、偏移方向叉积与顶点平移；控制点平移/旋转/缩放目标坐标计算 |
 | 变换 / 放置 / 阵列（9） | `MoveItemCommand`, `RotateItemCommand`, `ScaleItemCommand`, `FreestyleMoveItemCommand`, `FreestyleRotateItemCommand`, `FreestyleItemScaleCommand`, `PlaceCommand`, `RadialArrayCommand`, `RectangularArrayCommand` | `TranslateCommand.ts`, `FreestyleTranslateCommand.ts`, `TranslateItemFactory.ts`, `PlaceFactory.ts`, `ArrayFactory.ts`, `RadialArrayCommand.ts`, `RectangularArrayCommand.ts` | 选中对象质心（`Box3.expandByObject/getCenter`）；自由旋转角度/参考轴四元数投影计算；平移/绕轴旋转/缩放/对齐放置的 `Matrix4` 与 `Quaternion` 复合矩阵构建；矩形/环形阵列的平移与旋转矩阵生成 |
 
 > **公共底层模块补充**：`src/editor/curves/CrossPointDatabase.ts` 中的 `intersectInfiniteLines`（Three.js 点积/叉积求交）与 `intersectLineWithHandle`（`Box3` 估算有限线段再求交）影响所有绘图命令的捕捉交点，列为 P0 优先修复。
@@ -221,7 +221,7 @@ Three.js 显示
 ### Phase 2：基础实体、多边形/螺旋线与轮廓编辑原生化（P1）
 - **SMLib 接口实现**：实现 **C7–C12**（`createPolygonFromCenterPoint`、`createSpiralFromPoints`、`getContourCornerInfo`、`filletContourVertices`、`offsetContourSegment`、`transformCurveControlPoints`）与 **P1–P2**（`createBoxFromCorners`、`createCylinderFromPoints`）。
 - **上层迁移**：改造 `PolygonFactory.ts`、`SpiralFactory.ts`、`BoxFactory.ts`、`CylinderFactory.ts`、`ContourFilletFactory.ts`、`ModifyContourSegmentFactory.ts`、`ModifyContourPointFactory.ts`。
-- **验收标准**：长方体（3 种）、圆柱、多边形、螺旋线及全部 7 个轮廓/控制点编辑命令零 Three.js 几何计算。
+- **验收标准**：长方体（3 种）、圆柱、多边形、螺旋线及全部 8 个轮廓/控制点编辑命令零 Three.js 几何计算。
 
 ### Phase 3：实体特征、镜像、阵列与变换原生化（P2）
 - **SMLib 接口实现**：完善 **S3**（`draftFaces`），实现 **S4–S5**（`createSlotOnFace`、`symmetryMirrorSolid`）与 **T1–T4**（`arrayLinear`、`arrayRadial`、`translateHandle/rotateHandle/scaleHandle`、`placeHandle`）。
@@ -229,6 +229,6 @@ Three.js 显示
 - **验收标准**：拔模、槽口、镜像/对称、阵列、移动/旋转/缩放/放置命令全部去除 Three.js 几何计算。
 
 ### Phase 4：全量验收与架构守卫（P3）
-- **静态门禁**：运行 `node tools/audit-three-geometry.cjs`，确认全部 49 个建模 Factory 与 72 个几何建模命令中 **Three.js 几何计算违规项清零**（仅允许视口/Gizmo 显示定位）。
+- **静态门禁**：运行 `node tools/audit-three-geometry.cjs`，确认全部 49 个建模 Factory 与 73 个几何建模命令中 **Three.js 几何计算违规项清零**（仅允许视口/Gizmo 显示定位）。
 - **自动化测试**：全量 Jest 单元测试（含 SMLib 原生绑定与 Mock 测试）100% 通过。
 - **端到端交互验证**：在 Electron 应用中逐类验证曲线绘制、捕捉交点、实体拉伸/切割/拔模/槽口/镜像、轮廓倒角/段偏移、阵列与放置操作，确认几何精度与交互流畅度无回退。

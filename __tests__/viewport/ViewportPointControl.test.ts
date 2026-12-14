@@ -2,7 +2,8 @@
  * @jest-environment jsdom
  */
 import { Viewport } from "../../src/components/viewport/Viewport";
-import { MoveControlPointCommand, ViewportPointControl } from "../../src/components/viewport/ViewportPointControl";
+import { MoveControlPointCommand } from "../../src/commands/modify_contour/ViewportMoveControlPointCommand";
+import { ViewportPointControl } from "../../src/components/viewport/ViewportPointControl";
 import { Editor } from "../../src/editor/Editor";
 import { MakeViewport } from "../../__mocks__/FakeViewport";
 import * as visual from '../../src/visual_model/VisualModel';

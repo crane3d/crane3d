@@ -135,6 +135,9 @@ set(SMLIB_BACKEND_CORE_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/error_mapper.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/topology_id.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ops_primitives.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ops_curves.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ops_solids.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ops_io.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ops_queries.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/tessellator.cc"
 )

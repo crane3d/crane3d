@@ -244,13 +244,12 @@ bool CloneBrep(
         return false;
     }
     SmBrep* raw = nullptr;
-    SmApiStatus status = SmApiBrepCopy(source, raw);
+    SmApiStatus status = CopyBrepWithTopologyIds(source, raw);
     ScopedBrep guard(raw);
     if (status != SM_SUCCESS || !guard) {
         outError = MapSmStatus(status, "cloneHandle");
         return false;
     }
-    AssignInitialTopologyIds(guard.get());
     outBrep = guard.release();
     return true;
 }

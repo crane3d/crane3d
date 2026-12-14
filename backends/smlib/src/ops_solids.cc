@@ -433,6 +433,62 @@ bool CutBrepByBrepOp(
     return BooleanOp(BooleanOpKind::Subtract, target, {cutter}, outResult, outError);
 }
 
+bool ImprintBrepOp(
+    const SmBrep* target,
+    const SmBrep* tool,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (target == nullptr || tool == nullptr) {
+        outError = {"INVALID_HANDLE", "imprintBrep: target or tool handle is invalid", 0};
+        return false;
+    }
+
+    SmBrep* workA = nullptr;
+    SmApiStatus statusA = CopyBrepWithTopologyIds(target, workA);
+    ScopedBrep guardA(workA);
+    if (statusA != SM_SUCCESS || !guardA) {
+        outError = MapSmStatus(statusA, "imprintBrep");
+        return false;
+    }
+
+    SmBrep* workB = nullptr;
+    SmApiStatus statusB = CopyBrepWithTopologyIds(tool, workB);
+    ScopedBrep guardB(workB);
+    if (statusB != SM_SUCCESS || !guardB) {
+        outError = MapSmStatus(statusB, "imprintBrep");
+        return false;
+    }
+
+    auto session = BeginTopologyTracking(guardA.get());
+    SmBrep* rawResult = nullptr;
+    SmApiStatus status = SmApiBooleanWithOptions(
+        guardA.get(),
+        guardB.get(),
+        SM_BO_IMPRINT,
+        FALSE, // bCookieCutter
+        TRUE,  // bImprinting
+        FALSE, // bBooleanPostProcess
+        FALSE, // bImprintAndClassifyFaces
+        TRUE,  // bKeepOtherBrep (guardB still owns workB)
+        rawResult
+    );
+    if (status != SM_SUCCESS || rawResult == nullptr) {
+        outError = MapSmStatus(status, "imprintBrep");
+        return false;
+    }
+
+    // rawResult aliases guardA.get() on success
+    FinalizeTopologyTracking(std::move(session), rawResult, outResult.changes);
+    if (rawResult == guardA.get()) {
+        outResult.brep = guardA.release();
+    } else {
+        outResult.brep = rawResult;
+    }
+    return true;
+}
+
 bool MirrorBrepOp(
     const SmBrep* source,
     const Vec3& planeOrigin,

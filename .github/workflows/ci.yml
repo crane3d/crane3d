@@ -33,6 +33,7 @@ jobs:
           cache: 'yarn'
 
       - name: Install dependencies
+        shell: bash
         run: yarn install --immutable || yarn install --no-immutable
 
       - name: Lint TypeScript
@@ -50,24 +51,8 @@ jobs:
             echo "Skipping C++ codegen: vendor/c3d is not present in repository."
           fi
 
-     - name: Package application (when platform prebuilt c3d binaries exist)
+      - name: Package application (when platform prebuilt c3d binaries exist)
         shell: bash
         run: |
           if [ ! -f "build/Release/c3d.node" ]; then
-            echo "Skipping electron-forge package: build/Release/c3d.node is not present."
-            exit 0
-          fi
-
-          case "${{ runner.os }}" in
-            Windows)
-              ls build/Release/*.dll >/dev/null 2>&1 || { echo "Skipping package: no Windows *.dll found."; exit 0; }
-              ;;
-            macOS)
-              ls build/Release/*.dylib >/dev/null 2>&1 || { echo "Skipping package: no macOS *.dylib found."; exit 0; }
-              ;;
-            Linux)
-              ls build/Release/*.so >/dev/null 2>&1 || { echo "Skipping package: no Linux *.so found."; exit 0; }
-              ;;
-          esac
-
-          yarn package
+            echo "Skipping electron-forge

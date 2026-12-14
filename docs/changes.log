@@ -13,12 +13,45 @@
 | **Phase 0** | External submodule, pure C++ build & `smlib.node` prototype | `T0.1`, `T0.2`, `T0.3`, `T0.4` | **Completed (4/4)** |
 | **Phase 1** | Sever `c3d.node`, connect visual/editor stack to SMLib & Electron 35 LTS | `T1.1`, `T1.2`, `T1.3`, `T1.4` | **Completed (4/4)** |
 | **Phase 2** | MVP modeling loop vertical slice (topology tracking, curves, booleans, snaps, `.smb`) | `T2.1`, `T2.2`, `T2.3`, `T2.4`, `T2.5` | **Completed (5/5)** |
-| **Phase 3** | Advanced features, 2D DCEL region engine & STEP/IGES | `T3.1`, `T3.2`, `T3.3` | Pending (0/3) |
+| **Phase 3** | Advanced features, 2D DCEL region engine & STEP/IGES | `T3.1`, `T3.2`, `T3.3` | **Completed (3/3)** |
 | **Phase 4** | Full C3D asset removal & cross-platform CI closure | `T4.1`, `T4.2` | Pending (0/2) |
 
 ---
 
 ## Detailed Development Log
+
+### 2026-12-14 — Phase 3 Completed (`T3.1` – `T3.3`, Advanced Features, 2D DCEL & Direct Modeling / I/O)
+
+#### `T3.3` Direct Modeling (Tier 1/2), Native I/O & Out-of-Process CAD Converter CLI
+- **Changes**:
+  - Implemented `RemoveFilletOp`, `DraftExtrudeOp`, and `PushPullPlanarFaceOp` in `backends/smlib/src/ops_solids.h/.cc` and bound them through `addon.cc` and `src/kernel/smlib/solids.ts`.
+  - Migrated `ModifyFaceFactory`, `OffsetFaceFactory`, and `DraftSolidFactory` to SMLib direct-modeling operators (`removeFillet`, `offsetBrep`, `draftExtrude`, `pushPullPlanarFace`).
+  - Migrated `src/editor/ImporterExporter.ts` to native `.smb` / `.obj` / `.stl` I/O plus an out-of-process converter bridge (`crane-cad-converter`) for `.step` / `.stp` / `.iges` / `.igs`.
+  - Added independent converter CLI under `tools/cad-converter/` (`CMakeLists.txt`, `src/main.cpp`, `bin/crane-cad-converter.js`) emitting structured JSON (`{ "ok": true, "entities": ... }` / `{ "ok": false, "error": "..." }`) with exit code `0`/`1`.
+  - Introduced `src/kernel/compat-types.ts` and removed all remaining `legacy-c3d-stub` references across `src/`.
+- **Verification**:
+  - `git grep "legacy-c3d-stub" src/` returns **0 matches**.
+  - Analytical ground truth: `pushPullPlanarFace` on `10^3` cube top face (`+5 -> V = 1500.0`, `-3 -> V = 700.0`), `removeFillet` restores `V = 1000.0`, native `.smb`/`.obj`/`.stl` roundtrip & `crane-cad-converter` CLI JSON protocol tests pass.
+
+#### `T3.2` 2D Planar Region Extraction Engine (DCEL) & Sketch Subsystem Migration
+- **Changes**:
+  - Implemented `CreatePlanarRegionOp` (`SmApiCreatePlane` + `SmApiTrimSurfaceWith3dCurves`) in `backends/smlib/src/ops_solids.h/.cc`, `addon.cc`, and `src/kernel/smlib/solids.ts`.
+  - Built 6-stage DCEL planar region extraction engine in `src/kernel/geometry2d/PlanarRegionExtractor.ts` (coplanar bucketing, intersection splitting, vertex welding & dangling-edge pruning, polar angle sorting & minimal cycle tracing, signed area & hole nesting, exact Sheet BRep region creation).
+  - Migrated `src/editor/curves/PlanarCurveDatabase.ts`, `src/editor/curves/RegionManager.ts`, and `src/commands/multiline/MultilineFactory.ts` to SMLib.
+  - Added `__tests__/kernel/geometry2d/planar-region-extractor.test.ts` and migrated `__tests__/commands/Contour.test.ts`, `__tests__/commands/Trim.test.ts`, and `__tests__/commands/Multiline.test.ts`.
+- **Verification**:
+  - Single rectangle, hashtag `#` (pruning 8 dangling edges -> 1 inner square), concentric circles ($A = \pi(R^2 - r^2) \approx 65.9735$), and 2x2 grid (`田` -> 4 regions) all pass; migrated `Contour`, `Trim`, and `Multiline` command suites pass.
+
+#### `T3.1` Fillet, Chamfer, Loft, Pipe/Sweep, Shell, Offset, Spiral, Hole/Slot & Array
+- **Changes**:
+  - Added `CreateSpiralCurve` (`ops_curves.h/.cc`) and `FilletEdgesOp`, `ChamferEdgesOp`, `LoftCurvesOp`, `PipeSweepOp`, `CurveSweepOp`, `ShellSolidOp`, `OffsetBrepOp` (`ops_solids.h/.cc`, `addon.cc`, `error_mapper.h`) with CoW cloning, `SmApiHealBrep` retry, `bDoExtendedOffset` fallback, and structured `FILLET_FAILED` / `SHELL_FAILED` errors carrying `failingTopologyIds`.
+  - Extended `src/kernel/interfaces.ts`, `src/kernel/smlib/{binding,curves,solids}.ts`, and `src/kernel/mock/index.ts`.
+  - Migrated `FilletFactory`, `LoftFactory`, `PipeFactory`, `ThinSolidFactory`, `SlotFactory`, `ArrayFactory`, and `SpiralFactory` (1:1 SMLib world units).
+  - Added `__tests__/kernel/analytical/phase3-advanced-solids.test.ts` (including `external/usd-brep/TestFilesSmb` regression) and migrated `__tests__/commands/Fillet.test.ts`.
+- **Verification**:
+  - Analytical ground truths: `shellSolid` (`10^3` cube top open, `t=1`) -> `V = 424.0000` (`424 ± 1e-2`), 12-edge fillet (`V = 975.587`, 26 faces) & chamfer (`V = 945.333`, 26 faces) watertight with 100% outward normals, `loftCurves` (`V = 90π`), `pipeSweep` (`V = 40π`), `createSpiral` (`L = 63.6226`), and all 5 `TestFilesSmb` models pass.
+  - `yarn build:smlib`, `yarn test:smlib:cpp`, `yarn exec tsc --noEmit` (0 errors), and 19 Jest suites (**19/19 passed, 103 passed, 4 skipped, 0 failed**) all pass.
+
 
 ### 2026-12-14 — Phase 2 Completed (`T2.1` – `T2.5`, MVP Modeling Loop)
 

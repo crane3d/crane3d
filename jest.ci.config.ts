@@ -23,6 +23,7 @@ export default {
         '<rootDir>/__tests__/commands/Interval.test.ts',
         '<rootDir>/__tests__/commands/Line.test.ts',
         '<rootDir>/__tests__/commands/MissingCoreFactories.test.ts',
+        '<rootDir>/__tests__/commands/Move.test.ts',
         '<rootDir>/__tests__/commands/Multiline.test.ts',
         '<rootDir>/__tests__/commands/Rectangle.test.ts',
         '<rootDir>/__tests__/commands/Rotate.test.ts',

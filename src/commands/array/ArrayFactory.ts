@@ -72,8 +72,10 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
     }
 
     async calculate() {
-        const { _solid: { model: solid }, _curve: { model: curve }, start } = this;
-        const item = solid ?? curve;
+        const { _solid, _curve, start } = this;
+        const item = _solid?.model ?? _curve?.model
+            ?? (_solid?.view !== undefined ? this.db.lookupHandle(_solid.view) : undefined)
+            ?? (_curve?.view !== undefined ? this.db.lookupHandle(_curve.view) : undefined);
         if (item === undefined) throw new Error("invalid precondition");
 
         if ((item as unknown) instanceof HandleRef) {
@@ -144,7 +146,7 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
 
 export class RadialArrayFactory extends AbstractArrayFactory {
     protected readonly isPolar = true;
-    protected override readonly start = 1;
+    protected override readonly start = 0;
 
     private _num2 = 0;
     get num2() { return this._num2 }

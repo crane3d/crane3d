@@ -4,7 +4,7 @@ import { TemporaryObject } from "../../editor/DatabaseLike";
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, Mat4 } from '../../kernel/index';
 import { identityMatrix, X } from "../../util/Constants";
-import { composeMainName, deunit, mat2mat, point2point, unit, vec2vec } from "../../util/Conversion";
+import { composeMainName, mat2mat, point2point, unit, vec2vec } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 
 abstract class TranslateFactory extends GeometryFactory {
@@ -32,17 +32,10 @@ abstract class TranslateFactory extends GeometryFactory {
         return _matrix;
     }
 
-    // This is confusing. But view units are meters and model units are centimeters, as per usual.
-    // this.matrix pivot is in model units. So any view level transforms (e.g., update) need to deunit just that part.
+    // SMLib operates in 1:1 world units; return the matrix directly without legacy cm->m scaling.
     private readonly tmp = new THREE.Matrix4();
     get deunitMatrix() {
-        const { tmp } = this;
-        const de = deunit(1);
-        tmp.copy(this.matrix);
-        tmp.elements[12] *= de;
-        tmp.elements[13] *= de;
-        tmp.elements[14] *= de;
-        return tmp
+        return this.tmp.copy(this.matrix);
     }
 
     async doUpdate(abortEarly: () => boolean) {

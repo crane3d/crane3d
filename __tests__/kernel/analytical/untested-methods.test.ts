@@ -217,14 +217,16 @@ describe('Untested SMLib KernelResult methods', () => {
                 const props = kernel.queries.computeMassProperties(cutRes.value.handle);
                 expect(props.ok).toBe(true);
                 if (props.ok) {
-                    // SmApiCut trims the positive half-space without capping the cut plane (5-face open shell).
-                    expect(props.value.faceCount).toBe(5);
-                    expect(props.value.surfaceArea).toBeCloseTo(48, 1);
+                    // Native CutBrepByPlaneOp caps and stitches open planar cuts into a 6-face closed manifold solid.
+                    expect(props.value.faceCount).toBe(6);
+                    expect(props.value.surfaceArea).toBeCloseTo(64, 1);
+                    expect(props.value.volume).toBeCloseTo(32, 1);
+                    expect(props.value.isManifold).toBe(true);
                     expect(props.value.centroid[0]).toBeCloseTo(-1, 2);
                     expect(props.value.boundingBox[0]).toBeCloseTo(-2, 2);
                     expect(props.value.boundingBox[3]).toBeCloseTo(0, 2);
-                    expect(props.value.isClosed).toBe(false);
-                    expect(props.value.volume).toBe(0);
+                    expect(props.value.isClosed).toBe(true);
+                    expect(props.value.volume).toBeCloseTo(32, 1);
                 }
             } finally {
                 disposeAll(created);

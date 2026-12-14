@@ -350,11 +350,12 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
             const parentHandle = this.handleModel.get(item.parentItem.simpleName);
             if (!parentHandle) throw new Error('Cannot duplicate edge without parent SMLib HandleRef');
             const kernel = getKernel();
-            const info = kernel.queries.getEdgeInfo(parentHandle.raw, item.index);
-            if (!info.ok) throw new Error(info.error.message);
-            const lineRes = kernel.curves.createLine({ start: info.value.startPoint, end: info.value.endPoint });
-            if (!lineRes.ok) throw new Error(lineRes.error.message);
-            const ref = new HandleRef(lineRes.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+            const edgeCurve = kernel.curves.extractEdgeCurve({
+                handle: parentHandle.raw,
+                edgeId: item.edgeId ?? item.index,
+            });
+            if (!edgeCurve.ok) throw new Error(edgeCurve.error.message);
+            const ref = new HandleRef(edgeCurve.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             try {
                 return await this.addItem(ref);
             } finally {

@@ -1,7 +1,7 @@
 import * as gk from '../../kernel/kernel';
-import { composeMainName, unit } from "../../util/Conversion";
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
-import { GeometryFactory } from '../../command/GeometryFactory';
+import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 
 export interface ExtensionShellParams {
     distance: number;
@@ -15,48 +15,36 @@ export default class ExtensionShellFactory extends GeometryFactory implements Ex
     lateralKind = gk.LateralKind.prolong;
 
     private _solid!: visual.Solid;
-    private model!: gk.Solid;
+    private solidRef?: HandleRef;
     set solid(solid: visual.Solid) {
         this._solid = solid;
-        this.model = this.db.lookup(solid);
+        const h = this.db.lookupHandle?.(solid) ?? (this.db.lookup(solid) as unknown);
+        if (h instanceof HandleRef) this.solidRef = h;
     }
 
     private _faces!: visual.Face[];
-    private faceModels!: gk.Face[];
+    private faceIds: number[] = [];
     set faces(faces: visual.Face[]) {
         this._faces = faces;
-        this.faceModels = faces.map(face => this.db.lookupTopologyItem(face));
-        this.solid = faces[0].parentItem;
+        this.faceIds = faces.map(f => f.faceId ?? f.index);
+        if (faces.length > 0) this.solid = faces[0].parentItem;
     }
 
-    private curveEdges!: gk.CurveEdge[];
     private _edges!: visual.CurveEdge[];
     set edges(edges: visual.CurveEdge[]) {
-        const curveEdges = [];
-        for (const edge of edges) {
-            const model = this.db.lookupTopologyItem(edge) as gk.CurveEdge;
-            curveEdges.push(model);
-        }
-        this.curveEdges = curveEdges;
         this._edges = edges;
     }
 
     async calculate() {
-        const { model: solid, faceModels: faces, distance, type, lateralKind } = this;
-        let { curveEdges: edges, } = this;
-
-        const offsetParams = new gk.SweptValues();
-        offsetParams.shellClosed = false;
-        const offsetNames = new gk.SNameMaker(composeMainName(gk.CreatorType.ExtensionShell, this.db.version), gk.ESides.SideNone, 0);
-        const offset = await gk.ActionShell.OffsetShell_async(solid, gk.CopyMode.Copy, faces, true, offsetParams, offsetNames, true);
-
-        // if (edges.length === 0) {
-            edges = offset.GetShell()!.GetBoundaryEdges()
-        // }
-
-        const params = new gk.ExtensionValues();
-        params.InitByDistance(type, lateralKind, new gk.Vector3D(0, 0, 0), unit(distance));
-        const extensionNames = new gk.SNameMaker(composeMainName(gk.CreatorType.ExtensionShell, this.db.version), gk.ESides.SideNone, 0);
-        return gk.ActionShell.ExtensionShell_async(offset, gk.CopyMode.Copy, offset.GetFace(0)!, edges, params, extensionNames);
+        if (!this.solidRef) throw new ValidationError("SMLib solid handle required for ExtensionShellFactory");
+        const kernel = getKernel();
+        const solidRaw = this.solidRef.raw;
+        const dist = this.distance;
+        const resRef = await getKernelQueue().enqueue(() => {
+            const res = kernel.solids.offsetBrep({ handle: solidRaw, distance: dist });
+            if (!res.ok) throw new Error(res.error.message);
+            return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+        });
+        return resRef as unknown as gk.Solid;
     }
 }

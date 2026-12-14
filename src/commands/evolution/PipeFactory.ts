@@ -4,7 +4,7 @@ import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate } from '../../command/FactoryBuilder';
 import { GeometryFactory, PhantomInfo } from '../../command/GeometryFactory';
 import { MaterialOverride } from "../../editor/DatabaseLike";
-import { composeMainName, inst2curve, point2point, toArray, unit, vec2vec } from '../../util/Conversion';
+import { composeMainName, inst2curve, toArray, unit } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 import { MultiBooleanFactory, phantom_blue, phantom_green, phantom_red } from '../boolean/BooleanFactory';
 import { PossiblyBooleanFactory } from '../boolean/PossiblyBooleanFactory';
@@ -41,7 +41,6 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
         this._vertexCount = count;
     }
 
-    private placement!: gk.Placement3D;
     protected _spine!: { view: visual.SpaceInstance<visual.Curve3D>; model: gk.Curve3D; };
     get spine(): visual.SpaceInstance<visual.Curve3D> { return this._spine.view; }
     private _spineHandle?: HandleRef;
@@ -60,58 +59,25 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
             }
             return;
         }
-        if (spine instanceof visual.SpaceInstance) {
-            const model = inst2curve(this.db.lookup(spine))!;
-            this.placement = getPlacement(model);
-            this._spine = { view: spine, model };
-        } else {
-            this.placement = getPlacement(spine);
-            this._spine = { view: undefined as any, model: spine };
-        }
-
-        function getPlacement(model: gk.Curve3D) {
-            const tmin = model.GetTMin();
-            const tangent = model.Tangent(tmin);
-            const point = model.PointOn(tmin);
-            const placement = new gk.Placement3D(point, tangent, false);
-            return placement;
-        }
+        throw new Error("SMLib spine handle required for PipeFactory");
     }
 
-    get origin() { return this._spineHandle ? this._kernelOrigin.clone() : point2point(this.placement.GetOrigin()) }
-    get direction() { return this._spineHandle ? this._kernelDir.clone() : vec2vec(this.placement.GetAxisZ()) }
-
-    protected readonly names = new gk.SNameMaker(composeMainName(gk.CreatorType.CurveRevolutionSolid, this.db.version), gk.ESides.SideNone, 0);
+    get origin() { return this._kernelOrigin.clone() }
+    get direction() { return this._kernelDir.clone() }
 
     async calculate() {
-        if (this._spineHandle) {
-            const kernel = getKernel();
-            const pathHandle = this._spineHandle.raw;
-            const radius = Math.max(1e-4, Math.abs(this.sectionSize));
-            const resRef = await getKernelQueue().enqueue(() => {
-                const res = kernel.solids.pipeSweep({ pathHandle, radius, capEnds: true });
-                if (!res.ok) throw new Error(res.error.message);
-                return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
-            });
-            return resRef as unknown as gk.Solid;
+        if (!this._spineHandle) {
+            throw new Error("SMLib spine handle required for PipeFactory");
         }
-        const { _spine: { model: spine }, placement, names, sectionSize, thickness1, thickness2, vertexCount, angle } = this;
-        const cs = [new gk.SNameMaker(0, gk.ESides.SidePlus, 0)];
-        const ns = new gk.SNameMaker(0, gk.ESides.SidePlus, 0);
-
-        const polygon = gk.ActionCurve.RegularPolygon(new gk.CartPoint(0, 0), new gk.CartPoint(unit(sectionSize), 0), vertexCount, true);
-
-        const rotated = new gk.Placement3D(placement);
-        rotated.Rotate(new gk.Axis3D(placement.GetOrigin(), placement.GetAxisZ()), angle);
-
-        const sweptData = new gk.SweptData(rotated, new gk.Contour([polygon], false));
-
-        const params = new gk.EvolutionValues();
-        params.shellClosed = true;
-        params.thickness1 = unit(thickness1);
-        params.thickness2 = unit(thickness2);
-
-        return gk.ActionSolid.EvolutionSolid_async(sweptData, spine, params, names, cs, ns);
+        const kernel = getKernel();
+        const pathHandle = this._spineHandle.raw;
+        const radius = Math.max(1e-4, Math.abs(this.sectionSize));
+        const resRef = await getKernelQueue().enqueue(() => {
+            const res = kernel.solids.pipeSweep({ pathHandle, radius, capEnds: true });
+            if (!res.ok) throw new Error(res.error.message);
+            return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+        });
+        return resRef as unknown as gk.Solid;
     }
 }
 

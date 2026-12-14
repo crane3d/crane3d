@@ -1,6 +1,7 @@
 import * as gk from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { derive } from "../../command/FactoryBuilder";
-import { composeMainName, unit } from '../../util/Conversion';
+import { ValidationError } from '../../command/GeometryFactory';
 import * as visual from '../../visual_model/VisualModel';
 import { SweepFactory, SweptParams } from "./SweepFactory";
 
@@ -17,34 +18,25 @@ export class EvolutionFactory extends SweepFactory implements EvolutionParams {
     @derive(visual.Curve3D) get spine(): visual.SpaceInstance<visual.Curve3D> { throw '' }
     set spine(spine: visual.SpaceInstance<visual.Curve3D> | gk.Curve3D) { }
 
-    private _evoNames?: gk.SNameMaker;
-    protected override get names(): gk.SNameMaker { return this._evoNames ??= new gk.SNameMaker(composeMainName(gk.CreatorType.CurveEvolutionSolid, this.db.version), gk.ESides.SideNone, 0); }
-
-    protected surface!: gk.Surface;
-    protected contours2d: gk.Contour[] = [];
-
     async calculate() {
-        const { _spine: { model: spine }, contours2d, names, thickness1, thickness2, mode, surface } = this;
-        const cs = [new gk.SNameMaker(0, gk.ESides.SidePlus, 0)];
-        const ns = new gk.SNameMaker(0, gk.ESides.SidePlus, 0);
+        const profileRef = this.kernelProfileHandle;
+        const spineRef = (this._spine?.model as unknown) instanceof HandleRef
+            ? (this._spine.model as unknown as HandleRef)
+            : (this._spine?.view ? this.db.lookupHandle?.(this._spine.view) : undefined);
 
-        const sweptData = new gk.SweptData(surface, contours2d);
-        const params = new gk.EvolutionValues();
-        params.shellClosed = true;
-        params.thickness1 = unit(thickness1);
-        params.thickness2 = unit(thickness2);
-        switch (mode) {
-            case Mode.Parallel:
-                params.SetParallel();
-                break;
-            case Mode.PreserveAngle:
-                params.SetKeepingAngle();
-                break;
-            case Mode.Orthogonal:
-                params.SetOrthogonal();
-                break;
+        if (!profileRef || !spineRef) {
+            throw new ValidationError("SMLib profile and spine handles required for EvolutionFactory");
         }
-
-        return gk.ActionSolid.EvolutionSolid_async(sweptData, spine, params, names, cs, ns);
+        const kernel = getKernel();
+        const resRef = await getKernelQueue().enqueue(() => {
+            const res = kernel.solids.curveSweep({
+                profileHandles: [profileRef.raw],
+                pathHandle: spineRef.raw,
+                capEnds: true,
+            });
+            if (!res.ok) throw new Error(res.error.message);
+            return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+        });
+        return resRef as unknown as gk.Solid;
     }
 }

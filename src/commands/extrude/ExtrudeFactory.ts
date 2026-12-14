@@ -4,7 +4,7 @@ import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate, derive } from "../../command/FactoryBuilder";
 import { NoOpError } from '../../command/GeometryFactory';
 import { MultiGeometryFactory, MultiplyableFactory } from "../../command/MultiFactory";
-import { composeMainName, point2point, unit, vec2vec } from "../../util/Conversion";
+import { composeMainName, unit } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 import { MultiBooleanFactory } from "../boolean/BooleanFactory";
 import { PossiblyBooleanFactory } from "../boolean/PossiblyBooleanFactory";
@@ -99,39 +99,11 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
             return solidRef as unknown as gk.Solid;
         }
 
-        const sweptData = contours2d.length > 0 ? new gk.SweptData(surface, contours2d) : new gk.SweptData(curves3d[0]);
-        const ns = [new gk.SNameMaker(0, gk.ESides.SidePlus, 0)];
-        const params = new gk.ExtrusionValues(unit(distance1), unit(distance2));
-
-        // NOTE: structs are always copy-on-read because of memory boundary issues, so you need to do this convoluted
-        // assignment for nested structs.
-        const { side1, side2 } = params;
-        side1.rake = race1;
-        params.side1 = side1;
-
-        side2.rake = race2;
-        params.side2 = side2;
-        params.thickness1 = unit(thickness1);
-        params.thickness2 = unit(thickness2);
-
-        return this.performAction(sweptData, vec2vec(direction, 1), params, ns);
-    }
-
-    protected async performAction(sweptData: gk.SweptData, direction: gk.Vector3D, params: gk.ExtrusionValues, ns: gk.SNameMaker[]): Promise<gk.Solid> {
-        const { names, _target: { model: solid }, operationType } = this;
-
-        if (solid === undefined) {
-            const result = await gk.ActionSolid.ExtrusionSolid_async(sweptData, direction, null, null, false, params, names, ns);
-            return result;
-        } else {
-            return gk.ActionSolid.ExtrusionResult_async(solid, gk.CopyMode.Copy, sweptData, direction, params, operationType, names, ns)
-        }
+        throw new Error('ExtrudeFactory: profile missing SMLib HandleRef');
     }
 
     get direction(): THREE.Vector3 {
-        const placement = this.placement;
-        const z = placement.GetAxisZ();
-        return vec2vec(z, 1);
+        return new THREE.Vector3(0, 0, 1);
     }
 
     get originalItem() {
@@ -149,8 +121,7 @@ export class CurveExtrudeFactory extends AbstractExtrudeFactory {
             return;
         }
         super.curves = curves;
-        const z = this._placement.GetAxisZ();
-        this._direction = vec2vec(z, 1);
+        this._direction = new THREE.Vector3(0, 0, 1);
     }
 
     private _direction!: THREE.Vector3;
@@ -167,14 +138,7 @@ export class FaceExtrudeFactory extends AbstractExtrudeFactory {
             this._normal = this._faceNormal ?? new THREE.Vector3(0, 0, 1);
             return;
         }
-        const model = this.db.lookupTopologyItem(face);
-        const fsurface = model.GetSurface();
-
-        const u = fsurface.GetUMid(), v = fsurface.GetVMid();
-        const p = fsurface.PointOn(new gk.CartPoint(u, v));
-        this._center = point2point(p);
-        const n = model.Normal(u, v);
-        this._normal = vec2vec(n, 1);
+        this._normal = new THREE.Vector3(0, 0, 1);
     }
 
     get defaultOperationType() {
@@ -201,16 +165,7 @@ export class RegionExtrudeFactory extends AbstractExtrudeFactory {
             }
             return;
         }
-        const first = regions[0];
-        const inst = this.db.lookup(first);
-        this._placement = inst.GetPlacement();
-
-        const z = this._placement.GetAxisZ();
-        this._direction = vec2vec(z, 1);
-
-        const bbox = new THREE.Box3();
-        bbox.setFromObject(first);
-        bbox.getCenter(this._center);
+        this._direction = new THREE.Vector3(0, 0, 1);
     }
 
     get defaultOperationType() {

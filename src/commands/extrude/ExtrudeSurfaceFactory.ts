@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
-import { vec2vec } from '../../util/Conversion';
 import { GeometryFactory } from '../../command/GeometryFactory';
 
 export class ExtrudeSurfaceFactory extends GeometryFactory {
@@ -20,9 +19,7 @@ export class ExtrudeSurfaceFactory extends GeometryFactory {
             this.kernelCurveHandle = handle;
             return;
         }
-        const inst = this.db.lookup(curve);
-        const item = inst.GetSpaceItem()!;
-        this.model = item.Cast<gk.Curve3D>(item.IsA());
+
     }
 
     async calculate() {
@@ -43,7 +40,6 @@ export class ExtrudeSurfaceFactory extends GeometryFactory {
             });
             return surfRef as unknown as gk.SpaceInstance;
         }
-        const result = gk.ActionSurface.ExtrusionSurface(model, vec2vec(direction), true);
-        return new gk.SpaceInstance(result);
+        throw new Error('ExtrudeSurfaceFactory: curve missing SMLib HandleRef');
     }
 }

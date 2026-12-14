@@ -52,25 +52,7 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
             this.curveEdges = [];
             return;
         }
-        const edgeFunctions = [];
-        const curveEdges = [];
-        const names = [];
-        for (const edge of edges) {
-            const model = this.db.lookupTopologyItem(edge) as gk.CurveEdge;
-            curveEdges.push(model);
-            names.push(edge.simpleName);
-        }
-        for (const [i, edge] of curveEdges.entries()) {
-            const fn = new FunctionWrapper(new gk.CubicFunction(1, 1));
-            const simpleName = names[i];
-            this.functions.set(simpleName, fn);
-            edgeFunctions.push(new gk.EdgeFunction(edge, fn.underlying));
-        }
-        const shell = solid.GetShell()!;
-        this.indices = shell.FindFacesIndexByEdges(edgeFunctions);
-        this.edgeFunctions = edgeFunctions;
-        this.curveEdges = curveEdges;
-        this._solid.pool = this.db.pool(this._solid.model, 10);
+        throw new Error('FilletFactory: solid missing SMLib HandleRef');
     }
 
     get distance() { return this.distance1 }
@@ -97,25 +79,7 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
     strict = false;
     equable = false;
 
-    get params() {
-        const params = new gk.SmoothValues();
-        params.distance1 = unit(this.distance1);
-        params.distance2 = unit(this.distance2);
-        params.form = this.form;
-        params.conic = this.conic;
-        params.prolong = this.prolong;
-        params.smoothCorner = this.smoothCorner;
-        params.begLength = unit(this.begLength);
-        params.endLength = unit(this.endLength);
-        params.keepCant = this.keepCant;
-        params.strict = this.strict;
 
-        return params;
-    }
-
-    private get names() {
-        return new gk.SNameMaker(composeMainName(this.mode, this.db.version), gk.ESides.SideNone, 0);
-    }
 
     get mode(): Mode {
         return this.distance1 < 0 ? gk.CreatorType.ChamferSolid : gk.CreatorType.FilletSolid;
@@ -143,23 +107,7 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
             });
             return resRef as unknown as gk.Solid;
         }
-        const { _solid: { pool }, params, indices, names } = this;
-
-        const copy = await pool.Pop();
-        const copyShell = copy.GetShell()!;
-        const { initCurves: edges } = await copyShell.FindEdgesByFacesIndex_async(indices.indexes, indices.functions, indices.slideways);
-
-        let result;
-        if (this.mode === gk.CreatorType.ChamferSolid) {
-            result = await gk.ActionSolid.ChamferSolid_async(copy, gk.CopyMode.Same, edges, params, this.names);
-        } else {
-            const edgeFunctions = [];
-            for (const [i, edge] of edges.entries()) {
-                edgeFunctions.push(new gk.EdgeFunction(edge, indices.functions[i]));
-            }
-            result = await gk.ActionSolid.FilletSolid_async(copy, gk.CopyMode.Same, edgeFunctions, [], params, names);
-        }
-        return result;
+        throw new Error('FilletFactory: solid missing SMLib HandleRef');
     }
 
     async calculatePhantoms(): Promise<PhantomInfo[]> {

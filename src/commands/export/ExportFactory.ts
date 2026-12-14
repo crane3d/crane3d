@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as gk from '../../kernel/kernel';
+import { getKernel, HandleRef } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
 import { deunit } from '../../util/Conversion';
 import { GeometryFactory } from '../../command/GeometryFactory';
@@ -32,8 +33,6 @@ export class ExportFactory extends GeometryFactory {
     length = 200;
     maxCount = 50;
     stepType = gk.StepType.SpaceStep;
-
-    private readonly formNote = new gk.FormNote(false, true, false, false, true);
 
     async doUpdate(): Promise<TemporaryObject[]> {
         const { db, solids } = this;
@@ -71,33 +70,31 @@ export class ExportFactory extends GeometryFactory {
     }
 
     private async calc(): Promise<THREE.Object3D[]> {
-        const { db, models, formNote, stepType, sag, angle, length, maxCount } = this;
-
-        const stepData = new gk.StepData();
-        stepData.Init(stepType, sag, angle, length, maxCount);
-        stepData.SetStepType(gk.StepType.ParamStep, true);
-        stepData.SetStepType(gk.StepType.MetricStep, true);
-        stepData.SetStepType(gk.StepType.DeviationStep, true);
-
-        const objects = [];
+        const { models, sag } = this;
+        const kernel = getKernel();
+        const objects: THREE.Object3D[] = [];
         for (const model of models) {
-            const mesh = await model.CalculateMesh_async(stepData, formNote);
-            const buffers = mesh.GetBuffers();
+            if (!((model as unknown) instanceof HandleRef)) continue;
+            const ref = model as unknown as HandleRef;
+            const tessRes = kernel.tessellation.tessellate(ref.raw, {
+                quality: 'fine',
+                chordHeightTolerance: Math.max(1e-4, sag * 0.01),
+                normalAngleDegrees: 15,
+            });
+            if (!tessRes.ok) continue;
             const object = new THREE.Group();
-            object.scale.setScalar(deunit(1));
-            for (const buffer of buffers) {
+            for (const faceChunk of tessRes.value.faces) {
                 const geometry = new THREE.BufferGeometry();
-                geometry.setIndex(new THREE.BufferAttribute(buffer.index, 1));
-                geometry.setAttribute('position', new THREE.BufferAttribute(buffer.position, 3));
-                geometry.setAttribute('normal', new THREE.BufferAttribute(buffer.normal, 3));
+                geometry.setIndex(new THREE.BufferAttribute(faceChunk.indices, 1));
+                geometry.setAttribute('position', new THREE.BufferAttribute(faceChunk.positions, 3));
+                geometry.setAttribute('normal', new THREE.BufferAttribute(faceChunk.normals, 3));
                 const wireframe = new THREE.WireframeGeometry(geometry);
                 const line = new THREE.LineSegments(wireframe);
                 line.userData.geometry = geometry;
                 object.add(line);
-            };
-            objects.push(object)
+            }
+            objects.push(object);
         }
-
         return objects;
     }
 

@@ -1123,6 +1123,36 @@ Napi::Value CutBrepFn(const Napi::CallbackInfo& info) {
     }
 }
 
+Napi::Value ImprintBrepFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "imprintBrep", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle targetH, toolH;
+        if (!NapiToHandle(p.Get("target"), targetH) || !NapiToHandle(p.Get("tool"), toolH)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "imprintBrep", "Expected target and tool handles");
+        }
+        SmBrep* targetBrep = HandleTable::Instance().GetBrep(targetH);
+        SmBrep* toolBrep = HandleTable::Instance().GetBrep(toolH);
+        if (targetBrep == nullptr || toolBrep == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "imprintBrep", "Target or tool handle is stale or invalid");
+        }
+        SolidOpResult res;
+        MappedError err;
+        if (!ImprintBrepOp(targetBrep, toolBrep, res, err)) {
+            return MakeErrorResult(env, err.code, "imprintBrep", err.message, err.smStatus);
+        }
+        KernelHandle h = HandleTable::Instance().InsertBrep(res.brep);
+        return MakeOkResult(env, SolidOpResultToNapi(env, res, h));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "imprintBrep", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "imprintBrep", "Unknown native exception");
+    }
+}
+
 Napi::Value MirrorHandleFn(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
     try {
@@ -1259,24 +1289,6 @@ Napi::Value ClosestPointOnFaceFn(const Napi::CallbackInfo& info) {
     } catch (...) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "closestPointOnFace", "Unknown native exception");
     }
-}
-
-Napi::Value IntersectAxesFn(const Napi::CallbackInfo& info) {
-    const auto env = info.Env();
-    Vec3 originA, directionA, originB, directionB;
-    if (!NapiToVec3(info[0], originA) || !NapiToVec3(info[1], directionA) ||
-        !NapiToVec3(info[2], originB) || !NapiToVec3(info[3], directionB)) {
-        return MakeErrorResult(env, "INVALID_INPUT", "intersectAxes", "Expected two origins and directions");
-    }
-    CurveIntersectionData hit;
-    if (!IntersectAxes(originA, directionA, originB, directionB, hit)) {
-        return MakeOkResult(env, env.Null());
-    }
-    auto result = Napi::Object::New(env);
-    result.Set("point", Vec3ToNapi(env, hit.point));
-    result.Set("paramA", hit.paramA);
-    result.Set("paramB", hit.paramB);
-    return MakeOkResult(env, result);
 }
 
 Napi::Value IntersectCurvesFn(const Napi::CallbackInfo& info) {
@@ -1993,10 +2005,10 @@ Napi::Object InitAddon(Napi::Env env, Napi::Object exports) {
     exports.Set("booleanSubtract", Napi::Function::New(env, BooleanSubtractFn));
     exports.Set("booleanIntersect", Napi::Function::New(env, BooleanIntersectFn));
     exports.Set("cutBrep", Napi::Function::New(env, CutBrepFn));
+    exports.Set("imprintBrep", Napi::Function::New(env, ImprintBrepFn));
     exports.Set("mirrorHandle", Napi::Function::New(env, MirrorHandleFn));
     exports.Set("closestPointOnCurve", Napi::Function::New(env, ClosestPointOnCurveFn));
     exports.Set("closestPointOnFace", Napi::Function::New(env, ClosestPointOnFaceFn));
-    exports.Set("intersectAxes", Napi::Function::New(env, IntersectAxesFn));
     exports.Set("intersectCurves", Napi::Function::New(env, IntersectCurvesFn));
     exports.Set("intersectCurveBrep", Napi::Function::New(env, IntersectCurveBrepFn));
     exports.Set("classifyPointInSolid", Napi::Function::New(env, ClassifyPointInSolidFn));

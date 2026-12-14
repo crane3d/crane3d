@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import * as visual from '../../visual_model/VisualModel';
 import { computeControlPointInfo, ControlPointInfo, inst2curve, normalizeCurve, point2point, unit } from '../../util/Conversion';
 import { GeometryFactory, NoOpError, ValidationError } from '../../command/GeometryFactory';
@@ -29,28 +29,28 @@ abstract class ContourPointFactory extends GeometryFactory {
         return result;
     }
 
-    private _contour!: c3d.Contour3D;
-    get contour(): c3d.Contour3D { return this._contour }
-    set contour(inst: c3d.Contour3D | c3d.SpaceInstance | visual.SpaceInstance<visual.Curve3D>) {
-        if (inst instanceof c3d.SpaceInstance) {
+    private _contour!: gk.Contour3D;
+    get contour(): gk.Contour3D { return this._contour }
+    set contour(inst: gk.Contour3D | gk.SpaceInstance | visual.SpaceInstance<visual.Curve3D>) {
+        if (inst instanceof gk.SpaceInstance) {
             const curve = inst2curve(inst);
-            if (!(curve instanceof c3d.Contour3D)) throw new ValidationError("Contour expected");
+            if (!(curve instanceof gk.Contour3D)) throw new ValidationError("Contour expected");
             this._contour = curve;
         } else if (inst instanceof visual.SpaceInstance) {
             this.contour = this.db.lookup(inst);
             this.originalItem = inst;
             return;
-        } else if (inst instanceof c3d.Contour3D) {
+        } else if (inst instanceof gk.Contour3D) {
             this._contour = inst;
         } else throw new ValidationError("normalize the curve first: " + normalizeCurve.name);
 
         this._controlPointInfo = computeControlPointInfo(this.contour);
     }
 
-    protected moveLimitPoint(point: 1 | 2, curve: c3d.Curve3D, info: ControlPointInfo, to: THREE.Vector3) {
-        const cast = curve.Cast<c3d.Curve3D>(curve.IsA());
-        if (cast instanceof c3d.PolyCurve3D) {
-            if (cast instanceof c3d.Polyline3D) {
+    protected moveLimitPoint(point: 1 | 2, curve: gk.Curve3D, info: ControlPointInfo, to: THREE.Vector3) {
+        const cast = curve.Cast<gk.Curve3D>(curve.IsA());
+        if (cast instanceof gk.PolyCurve3D) {
+            if (cast instanceof gk.Polyline3D) {
                 if (cast.GetPoints().length !== 2) throw new ValidationError();
                 cast.ChangePoint(point - 1, point2point(to));
             } else {
@@ -58,7 +58,7 @@ abstract class ContourPointFactory extends GeometryFactory {
                 else cast.ChangePoint(cast.GetPoints().length - 1, point2point(to));
             }
             cast.Rebuild();
-        } else if (cast instanceof c3d.Arc3D) {
+        } else if (cast instanceof gk.Arc3D) {
             cast.SetLimitPoint(point, point2point(to));
         }
     }
@@ -72,9 +72,9 @@ abstract class ContourPointFactory extends GeometryFactory {
 }
 
 abstract class ModifyContourPointFactory extends ContourPointFactory implements ModifyContourPointParams {
-    protected changePoint(curve: c3d.Curve3D, info: ControlPointInfo, to: THREE.Vector3) {
-        const cast = curve.Cast<c3d.Curve3D>(curve.IsA());
-        if (!(cast instanceof c3d.PolyCurve3D)) throw new Error();
+    protected changePoint(curve: gk.Curve3D, info: ControlPointInfo, to: THREE.Vector3) {
+        const cast = curve.Cast<gk.Curve3D>(curve.IsA());
+        if (!(cast instanceof gk.PolyCurve3D)) throw new Error();
         cast.ChangePoint(info.index, point2point(to));
         cast.Rebuild();
     }
@@ -105,12 +105,12 @@ abstract class ModifyContourPointFactory extends ContourPointFactory implements 
             }
         }
 
-        const result = new c3d.Contour3D();
+        const result = new gk.Contour3D();
         for (const segment of segments) {
             result.AddCurveWithRuledCheck(segment, 1e-5, true);
         }
 
-        return new c3d.SpaceInstance(result);
+        return new gk.SpaceInstance(result);
     }
 
     protected abstract computeDestination(info: ControlPointInfo): THREE.Vector3;
@@ -202,7 +202,7 @@ export class RotateContourPointFactory extends ModifyContourPointFactory impleme
 }
 
 export class RemoveContourPointFactory extends ContourPointFactory {
-    async calculate(): Promise<c3d.SpaceInstance[]> {
+    async calculate(): Promise<gk.SpaceInstance[]> {
         const { contour, controlPoints } = this;
 
         controlPoints.sort();
@@ -231,16 +231,16 @@ export class RemoveContourPointFactory extends ContourPointFactory {
         }
 
         if (contour.GetSegmentsCount() === 0) return [];
-        else return [new c3d.SpaceInstance(contour)];
+        else return [new gk.SpaceInstance(contour)];
     }
 
-    protected removeLimitPoint(point: 1 | 2, curve: c3d.Curve3D, info: ControlPointInfo, before: c3d.Curve3D, after: c3d.Curve3D) {
+    protected removeLimitPoint(point: 1 | 2, curve: gk.Curve3D, info: ControlPointInfo, before: gk.Curve3D, after: gk.Curve3D) {
         const { contour } = this;
-        const cast = curve.Cast<c3d.Curve3D>(curve.IsA());
-        if (cast instanceof c3d.PolyCurve3D) {
+        const cast = curve.Cast<gk.Curve3D>(curve.IsA());
+        if (cast instanceof gk.PolyCurve3D) {
             const points = cast.GetPoints();
             const polyCurveWithOnly2Points = points.length === 2;
-            if (cast instanceof c3d.Polyline3D || polyCurveWithOnly2Points) {
+            if (cast instanceof gk.Polyline3D || polyCurveWithOnly2Points) {
                 if (points.length !== 2) throw new ValidationError();
                 contour.DeleteSegment(info.segmentIndex);
                 if (point === 1) {
@@ -261,7 +261,7 @@ export class RemoveContourPointFactory extends ContourPointFactory {
                 }
             }
             cast.Rebuild();
-        } else if (cast instanceof c3d.Arc3D){
+        } else if (cast instanceof gk.Arc3D){
             contour.DeleteSegment(info.segmentIndex);
             if (point === 1) {
                 const to = point2point(cast.GetLimitPoint(2));
@@ -273,9 +273,9 @@ export class RemoveContourPointFactory extends ContourPointFactory {
         }
     }
 
-    protected removePoint(curve: c3d.Curve3D, info: ControlPointInfo) {
-        const cast = curve.Cast<c3d.Curve3D>(curve.IsA());
-        if (!(cast instanceof c3d.PolyCurve3D)) throw new Error();
+    protected removePoint(curve: gk.Curve3D, info: ControlPointInfo) {
+        const cast = curve.Cast<gk.Curve3D>(curve.IsA());
+        if (!(cast instanceof gk.PolyCurve3D)) throw new Error();
         cast.RemovePoint(info.index);
         cast.Rebuild();
     }

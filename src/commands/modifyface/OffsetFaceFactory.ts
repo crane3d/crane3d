@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
@@ -17,7 +17,7 @@ export interface OffsetFaceParams {
 }
 
 export class OffsetFaceFactory extends ModifyFaceFactory implements OffsetFaceParams {
-    operationType = c3d.ModifyingType.Offset;
+    operationType = gk.ModifyingType.Offset;
     get distance() { return this.direction.x }
     set distance(d: number) { this.direction = new THREE.Vector3(d, 0, 0) }
     
@@ -38,10 +38,10 @@ export class OffsetFaceFactory extends ModifyFaceFactory implements OffsetFacePa
 
         let transformed = false;
         if (direction.manhattanLength() > 0) {
-            const params = new c3d.ModifyValues();
-            params.way = c3d.ModifyingType.Offset;
+            const params = new gk.ModifyValues();
+            params.way = gk.ModifyingType.Offset;
             params.direction = vec2vec(direction);
-            solid = await c3d.ActionDirect.FaceModifiedSolid_async(solid, c3d.CopyMode.Copy, params, facesModel, this.names);
+            solid = await gk.ActionDirect.FaceModifiedSolid_async(solid, gk.CopyMode.Copy, params, facesModel, this.names);
             transformed = true;
         }
         if (angle !== 0) {
@@ -58,21 +58,21 @@ export class OffsetFaceFactory extends ModifyFaceFactory implements OffsetFacePa
             }
 
             if (smoothlyJoinedFaces.length > 0) {
-                const params = new c3d.ModifyValues();
-                params.way = c3d.ModifyingType.Purify;
-                const names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.FaceModifiedSolid, this.db.version), c3d.ESides.SideNone, 0);
-                solid = c3d.ActionDirect.FaceModifiedSolid(solid, c3d.CopyMode.Copy, params, smoothlyJoinedFaces, names);
+                const params = new gk.ModifyValues();
+                params.way = gk.ModifyingType.Purify;
+                const names = new gk.SNameMaker(composeMainName(gk.CreatorType.FaceModifiedSolid, this.db.version), gk.ESides.SideNone, 0);
+                solid = gk.ActionDirect.FaceModifiedSolid(solid, gk.CopyMode.Copy, params, smoothlyJoinedFaces, names);
             }
 
-            const names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.DraftSolid, this.db.version), c3d.ESides.SideNone, 0);
-            solid = await c3d.ActionSolid.DraftSolid_async(solid, c3d.CopyMode.Copy, placement, angle, slopes, c3d.FacePropagation.All, false, names);
+            const names = new gk.SNameMaker(composeMainName(gk.CreatorType.DraftSolid, this.db.version), gk.ESides.SideNone, 0);
+            solid = await gk.ActionSolid.DraftSolid_async(solid, gk.CopyMode.Copy, placement, angle, slopes, gk.FacePropagation.All, false, names);
             transformed = true;
 
             {
                 const shell = solid.GetShell()!;
                 for (const creator of creators) {
-                    if (creator.IsA() === c3d.CreatorType.FilletSolid) {
-                        const { success } = creator.CreateShell(shell, c3d.CopyMode.Same);
+                    if (creator.IsA() === gk.CreatorType.FilletSolid) {
+                        const { success } = creator.CreateShell(shell, gk.CopyMode.Same);
                         if (success) {
                             solid.AddCreator(creator, true);
                         }
@@ -105,7 +105,7 @@ export class OffsetOrThickFaceFactory extends GeometryFactory implements OffsetO
     @delegate.default(0) angle!: number;
     @delegate.get degrees!: number;
 
-    private thickened?: { solid: c3d.Solid, sign: boolean, faces: c3d.Face[] };
+    private thickened?: { solid: gk.Solid, sign: boolean, faces: gk.Face[] };
 
     async calculate() {
         const { newBody, distance } = this;
@@ -173,15 +173,15 @@ export class MultiOffsetFactory extends MultiGeometryFactory<OffsetOrThickFaceFa
 }
 
 export class FaceCollector {
-    private readonly _smoothlyJoinedFaces: c3d.Face[];
-    private readonly _slopes: c3d.Face[];
+    private readonly _smoothlyJoinedFaces: gk.Face[];
+    private readonly _slopes: gk.Face[];
 
-    get smoothlyJoinedFaces(): c3d.Face[] { return this._smoothlyJoinedFaces }
-    get slopes(): c3d.Face[] { return this._slopes }
+    get smoothlyJoinedFaces(): gk.Face[] { return this._smoothlyJoinedFaces }
+    get slopes(): gk.Face[] { return this._slopes }
 
-    constructor(private readonly solid: c3d.Solid, private readonly reference: c3d.Face) {
+    constructor(private readonly solid: gk.Solid, private readonly reference: gk.Face) {
         // From the reference face, find smoothly faces (which may be fillets), and non-smoothly joined, which we want to slope
-        const smoothlyJoinedFaces = new Map<bigint, c3d.Face>();
+        const smoothlyJoinedFaces = new Map<bigint, gk.Face>();
         const slopes = [];
 
         const outers = reference.GetOuterEdges();
@@ -222,17 +222,17 @@ export class FaceCollector {
         this._slopes = slopes;
     }
 
-    placement(top: boolean): c3d.Placement3D {
+    placement(top: boolean): gk.Placement3D {
         const { reference, slopes } = this;
         const placement = reference.GetSurfacePlacement(); // world coordinates with Z along normal
         if (top) return placement;
 
         const control = reference.GetControlPlacement(); // Y is normal
-        const bbox = new c3d.Cube();
+        const bbox = new gk.Cube();
         for (const face of slopes) face.AddYourGabaritTo(bbox);
         const rect = bbox.ProjectionRect(control); // convert bbox world coordinates into normal coordinates
 
-        const v = control.GetVectorFrom(rect.GetLeft(), 0, 0, c3d.LocalSystemType3D.CartesianSystem);
+        const v = control.GetVectorFrom(rect.GetLeft(), 0, 0, gk.LocalSystemType3D.CartesianSystem);
         placement.Move(v);
         return placement;
     }

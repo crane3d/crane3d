@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { EditorSignals } from "../../editor/EditorSignals";
 import { AbstractDialog } from "../../command/AbstractDialog";
 import { MultilineParams } from './MultilineFactory';
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 
 export class MultilineDialog extends AbstractDialog<MultilineParams> {
     name = "Multiline";
@@ -28,9 +28,9 @@ export class MultilineDialog extends AbstractDialog<MultilineParams> {
                         <label for="begTipType">Beginning Tip</label>
 
                         <div class="fields">
-                            <input type="radio" hidden name="begTipType" id="begTipType_arc" value={c3d.MLTipType.ArcTip} checked={begTipType === c3d.MLTipType.ArcTip} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="begTipType" id="begTipType_arc" value={gk.MLTipType.ArcTip} checked={begTipType === gk.MLTipType.ArcTip} onClick={this.onChange}></input>
                             <label class="btn" for="begTipType_arc">Arc</label>
-                            <input type="radio" hidden name="begTipType" id="begTipType_linear" value={c3d.MLTipType.LinearTip} checked={begTipType === c3d.MLTipType.LinearTip} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="begTipType" id="begTipType_linear" value={gk.MLTipType.LinearTip} checked={begTipType === gk.MLTipType.LinearTip} onClick={this.onChange}></input>
                             <label class="btn" for="begTipType_linear">Linear</label>
                         </div>
                     </li>
@@ -38,9 +38,9 @@ export class MultilineDialog extends AbstractDialog<MultilineParams> {
                         <label for="endTipType">End Tip</label>
 
                         <div class="fields">
-                            <input type="radio" hidden name="endTipType" id="endTipType_arc" value={c3d.MLTipType.ArcTip} checked={endTipType === c3d.MLTipType.ArcTip} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="endTipType" id="endTipType_arc" value={gk.MLTipType.ArcTip} checked={endTipType === gk.MLTipType.ArcTip} onClick={this.onChange}></input>
                             <label class="btn" for="endTipType_arc">Arc</label>
-                            <input type="radio" hidden name="endTipType" id="endTipType_linear" value={c3d.MLTipType.LinearTip} checked={endTipType === c3d.MLTipType.LinearTip} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="endTipType" id="endTipType_linear" value={gk.MLTipType.LinearTip} checked={endTipType === gk.MLTipType.LinearTip} onClick={this.onChange}></input>
                             <label class="btn" for="endTipType_linear">Linear</label>
                         </div>
                     </li>

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { composeMainName, point2point, vec2vec } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
@@ -18,10 +18,10 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
         this.angle = THREE.MathUtils.degToRad(degrees);
     }
 
-    private names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.DraftSolid, this.db.version), c3d.ESides.SideNone, 0);
+    private names = new gk.SNameMaker(composeMainName(gk.CreatorType.DraftSolid, this.db.version), gk.ESides.SideNone, 0);
 
     private _solid!: visual.Solid;
-    private solidModel!: c3d.Solid;
+    private solidModel!: gk.Solid;
     get solid() { return this._solid }
     set solid(obj: visual.Solid) {
         this._solid = obj;
@@ -29,7 +29,7 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
     }
 
     private _faces = new Array<visual.Face>();
-    protected facesModel!: c3d.Face[];
+    protected facesModel!: gk.Face[];
     get faces() { return this._faces }
     protected faceTopologyIds: number[] = [];
     set faces(faces: visual.Face[]) {
@@ -59,14 +59,14 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
                 if (!cloned.ok) throw new Error(cloned.error.message);
                 return new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
-            return resRef as unknown as c3d.Solid;
+            return resRef as unknown as gk.Solid;
         }
 
         z.crossVectors(axis, normal);
         x.crossVectors(z, axis);
-        const placement = new c3d.Placement3D(point2point(pivot), vec2vec(z, 1), vec2vec(x, 1), false);
+        const placement = new gk.Placement3D(point2point(pivot), vec2vec(z, 1), vec2vec(x, 1), false);
 
-        return await c3d.ActionSolid.DraftSolid_async(solid, c3d.CopyMode.Copy, placement, angle, faces, c3d.FacePropagation.All, false, names);
+        return await gk.ActionSolid.DraftSolid_async(solid, gk.CopyMode.Copy, placement, angle, faces, gk.FacePropagation.All, false, names);
     }
 
     protected get originalItem() { return this.solid }

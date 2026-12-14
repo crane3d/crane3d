@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { GeometryFactory } from '../../command/GeometryFactory';
 import { curve3d2curve2d, normalizePlacement } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
@@ -8,20 +8,20 @@ export class RegionFactory extends GeometryFactory {
 
     async calculate() {
         const curves = [];
-        let hint = new c3d.Placement3D();
+        let hint = new gk.Placement3D();
         for (const contour of this.contours) {
             const inst = this.db.lookup(contour);
             const item = inst.GetSpaceItem()!;
 
-            const curve = item.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+            const curve = item.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
             const { curve: curve2d, placement } = curve3d2curve2d(curve, hint)!;
             hint = placement;
             normalizePlacement(curve2d, placement, new Set([hint]));
             curves.push(curve2d);
         }
 
-        const { contours } = c3d.ContourGraph.OuterContoursBuilder(curves);
-        const regions = c3d.ActionRegion.GetCorrectRegions(contours, false);
-        return [...regions].map(r => new c3d.PlaneInstance(r, hint));
+        const { contours } = gk.ContourGraph.OuterContoursBuilder(curves);
+        const regions = gk.ActionRegion.GetCorrectRegions(contours, false);
+        return [...regions].map(r => new gk.PlaneInstance(r, hint));
     }
 }

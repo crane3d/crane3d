@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
 import { TemporaryObject } from "../../editor/DatabaseLike";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, Mat4 } from '../../kernel/index';
 import { identityMatrix, X } from "../../util/Constants";
 import { composeMainName, deunit, mat2mat, point2point, unit, vec2vec } from "../../util/Conversion";
@@ -9,7 +9,7 @@ import * as visual from '../../visual_model/VisualModel';
 
 abstract class TranslateFactory extends GeometryFactory {
     _items!: visual.Item[];
-    private models!: c3d.Item[];
+    private models!: gk.Item[];
 
     get items() { return this._items }
     set items(items: visual.Item[]) {
@@ -21,8 +21,8 @@ abstract class TranslateFactory extends GeometryFactory {
         this.models = models;
     }
 
-    private _names?: c3d.SNameMaker;
-    private get names() { return this._names ??= new c3d.SNameMaker(composeMainName(c3d.CreatorType.TransformedSolid, this.db.version), c3d.ESides.SideNone, 0); }
+    private _names?: gk.SNameMaker;
+    private get names() { return this._names ??= new gk.SNameMaker(composeMainName(gk.CreatorType.TransformedSolid, this.db.version), gk.ESides.SideNone, 0); }
 
     protected readonly _matrix = new THREE.Matrix4();
     get matrix(): THREE.Matrix4 {
@@ -79,16 +79,16 @@ abstract class TranslateFactory extends GeometryFactory {
                     if (!res.ok) throw new Error(res.error.message);
                     return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
                 });
-                result.push(transformedRef as unknown as c3d.Item);
+                result.push(transformedRef as unknown as gk.Item);
                 continue;
             }
             const mat = mat2mat(matrix);
             let transformed;
-            if (model instanceof c3d.Solid) {
-                const transform = new c3d.TransformValues(mat);
-                transformed = c3d.ActionDirect.TransformedSolid(model, c3d.CopyMode.Copy, transform, this.names);
-            } else if (model instanceof c3d.SpaceInstance) {
-                transformed = model.Duplicate().Cast<c3d.SpaceInstance>(c3d.SpaceType.SpaceInstance);
+            if (model instanceof gk.Solid) {
+                const transform = new gk.TransformValues(mat);
+                transformed = gk.ActionDirect.TransformedSolid(model, gk.CopyMode.Copy, transform, this.names);
+            } else if (model instanceof gk.SpaceInstance) {
+                transformed = model.Duplicate().Cast<gk.SpaceInstance>(gk.SpaceType.SpaceInstance);
                 transformed.Transform(mat);
             } else throw new Error("invalid precondition");
             result.push(transformed);
@@ -113,7 +113,7 @@ abstract class TranslateFactory extends GeometryFactory {
         this.reset();
     }
 
-    protected abstract get transform(): c3d.TransformValues
+    protected abstract get transform(): gk.TransformValues
 
     get originalItem() { return this.items }
 
@@ -150,12 +150,12 @@ export class MoveItemFactory extends TranslateFactory implements MoveFactoryLike
         return new THREE.Matrix4().makeTranslation(this.move.x, this.move.y, this.move.z);
     }
 
-    protected get transform(): c3d.TransformValues {
+    protected get transform(): gk.TransformValues {
         const { move } = this;
 
         if (move.manhattanLength() < 10e-6) throw new NoOpError();
 
-        const params = new c3d.TransformValues();
+        const params = new gk.TransformValues();
         params.Move(vec2vec(move));
         return params;
     }
@@ -207,18 +207,18 @@ export class RotateItemFactory extends TranslateFactory implements RotateFactory
         return Promise.all(result);
     }
 
-    protected get transform(): c3d.TransformValues {
+    protected get transform(): gk.TransformValues {
         const { axis, angle, pivot: point } = this;
 
         if (angle === 0) throw new NoOpError();
 
-        const mat = new c3d.Matrix3D();
+        const mat = new gk.Matrix3D();
         const p = point2point(point);
         const v = vec2vec(axis, 1);
-        const axi = new c3d.Axis3D(p, v);
+        const axi = new gk.Axis3D(p, v);
         const rotation = mat.Rotate(axi, angle);
 
-        return new c3d.TransformValues(rotation);
+        return new gk.TransformValues(rotation);
     }
 }
 
@@ -238,9 +238,9 @@ export class BasicScaleFactory extends TranslateFactory implements ScaleParams {
         const t2 = new THREE.Matrix4().makeTranslation(pv.x, pv.y, pv.z);
         return t2.multiply(sc).multiply(t1);
     }
-    protected get transform(): c3d.TransformValues {
+    protected get transform(): gk.TransformValues {
         const { scale, pivot } = this;
-        return new c3d.TransformValues(scale.x, scale.y, scale.z, point2point(pivot));
+        return new gk.TransformValues(scale.x, scale.y, scale.z, point2point(pivot));
     }
 }
 
@@ -305,7 +305,7 @@ export class FreestyleScaleFactory extends TranslateFactory implements Freestyle
         _matrix.premultiply(translateTo);
     }
 
-    protected get transform(): c3d.TransformValues {
+    protected get transform(): gk.TransformValues {
         throw new Error("Method not implemented.");
     }
 }

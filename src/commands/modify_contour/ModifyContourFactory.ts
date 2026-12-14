@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { GeometryFactory } from "../../command/GeometryFactory";
 import { CornerAngle, inst2curve, normalizeCurve } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
@@ -43,7 +43,7 @@ export class ModifyContourFactory extends GeometryFactory implements ModifyConto
         return result;
     }
 
-    set contour(contour: visual.SpaceInstance<visual.Curve3D> | c3d.Contour3D) {
+    set contour(contour: visual.SpaceInstance<visual.Curve3D> | gk.Contour3D) {
         this.segments.contour = contour;
         this.fillets.contour = contour;
         this.points.contour = contour;
@@ -64,4 +64,5 @@ export class ModifyContourFactory extends GeometryFactory implements ModifyConto
     set originalItem(original: visual.SpaceInstance<visual.Curve3D>) { this._original = original }
     get originalItem() { return this._original }
 }
+
 

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { AbstractFactory } from "../../command/AbstractFactory";
 import { NoOpError } from '../../command/GeometryFactory';
 import { TemporaryObject } from "../../editor/DatabaseLike";
@@ -76,7 +76,7 @@ abstract class TranslateFactory extends EmptyFactory {
         return this.items;
     }
 
-    protected abstract get transform(): c3d.TransformValues
+    protected abstract get transform(): gk.TransformValues
 
     get originalItem() { return this.items }
 }
@@ -85,12 +85,12 @@ export class MoveEmptyFactory extends TranslateFactory implements MoveParams {
     move = new THREE.Vector3();
     pivot!: THREE.Vector3;
 
-    protected get transform(): c3d.TransformValues {
+    protected get transform(): gk.TransformValues {
         const { move } = this;
 
         if (move.manhattanLength() < 10e-6) throw new NoOpError();
 
-        const params = new c3d.TransformValues();
+        const params = new gk.TransformValues();
         params.Move(vec2vec(move));
         return params;
     }
@@ -99,9 +99,9 @@ export class MoveEmptyFactory extends TranslateFactory implements MoveParams {
 export class ScaleEmptyFactory extends TranslateFactory implements ScaleParams {
     pivot = new THREE.Vector3();
     scale = new THREE.Vector3(1, 1, 1);
-    protected get transform(): c3d.TransformValues {
+    protected get transform(): gk.TransformValues {
         const { scale, pivot } = this;
-        return new c3d.TransformValues(scale.x, scale.y, scale.z, point2point(pivot));
+        return new gk.TransformValues(scale.x, scale.y, scale.z, point2point(pivot));
     }
 }
 
@@ -128,18 +128,18 @@ export class RotateEmptyFactory extends TranslateFactory implements RotateParams
         return await Promise.all(result);
     }
 
-    protected get transform(): c3d.TransformValues {
+    protected get transform(): gk.TransformValues {
         const { axis, angle, pivot: point } = this;
 
         if (angle === 0) throw new NoOpError();
 
-        const mat = new c3d.Matrix3D();
+        const mat = new gk.Matrix3D();
         const p = point2point(point);
         const v = vec2vec(axis, 1);
-        const axi = new c3d.Axis3D(p, v);
+        const axi = new gk.Axis3D(p, v);
         const rotation = mat.Rotate(axi, angle);
 
-        return new c3d.TransformValues(rotation);
+        return new gk.TransformValues(rotation);
     }
 }
 

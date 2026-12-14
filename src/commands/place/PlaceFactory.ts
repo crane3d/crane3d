@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { GeometryFactory } from "../../command/GeometryFactory";
 import { TemporaryObject } from "../../editor/DatabaseLike";
 import { composeMainName, mat2mat, unit } from "../../util/Conversion";
@@ -38,7 +38,7 @@ export default class PlaceFactory extends GeometryFactory implements PlaceParams
 
     _items!: visual.Item[];
     dups!: visual.Item[];
-    private models!: c3d.Item[];
+    private models!: gk.Item[];
     get items() { return this._items }
     set items(items: visual.Item[]) {
         this._items = items;
@@ -112,12 +112,12 @@ export default class PlaceFactory extends GeometryFactory implements PlaceParams
         return await Promise.all(result);
     }
 
-    calculate(): Promise<c3d.Item[]> {
+    calculate(): Promise<gk.Item[]> {
         const { models } = this;
         const mat = mat2mat(this.mat());
         const result = [];
         for (const model of models) {
-            const transformed = model.Duplicate().Cast<c3d.SpaceInstance>(model.IsA());
+            const transformed = model.Duplicate().Cast<gk.SpaceInstance>(model.IsA());
             transformed.Transform(mat);
             result.push(transformed);
         }

@@ -1,21 +1,21 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
 import { GeometryFactory } from '../../command/GeometryFactory';
 import { curve3d2curve2d, unit } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 
 export interface MultilineParams {
-    begTipType: c3d.MLTipType;
-    endTipType: c3d.MLTipType;
+    begTipType: gk.MLTipType;
+    endTipType: gk.MLTipType;
     radius: number;
 }
 
 export default class MultilineFactory extends GeometryFactory implements MultilineParams {
     private _curve!: visual.SpaceInstance<visual.Curve3D>;
     private _curveHandle?: HandleRef;
-    private model!: c3d.Contour;
-    private placement!: c3d.Placement3D;
-    private surface?: c3d.Surface;
+    private model!: gk.Contour;
+    private placement!: gk.Placement3D;
+    private surface?: gk.Surface;
 
     set curve(curve: visual.SpaceInstance<visual.Curve3D>) {
         this._curve = curve;
@@ -25,15 +25,15 @@ export default class MultilineFactory extends GeometryFactory implements Multili
             return;
         }
         const item = inst.GetSpaceItem()!;
-        const curve3d = item.Cast<c3d.Curve3D>(item.IsA());
-        const { curve: curve2d, placement, surface } = curve3d2curve2d(curve3d, new c3d.Placement3D())!;
-        this.model = new c3d.Contour([curve2d], false);
+        const curve3d = item.Cast<gk.Curve3D>(item.IsA());
+        const { curve: curve2d, placement, surface } = curve3d2curve2d(curve3d, new gk.Placement3D())!;
+        this.model = new gk.Contour([curve2d], false);
         this.placement = placement;
         this.surface = surface;
     }
 
-    begTipType = c3d.MLTipType.ArcTip;
-    endTipType = c3d.MLTipType.ArcTip;
+    begTipType = gk.MLTipType.ArcTip;
+    endTipType = gk.MLTipType.ArcTip;
     radius = 0.1;
 
     async calculate() {
@@ -129,28 +129,28 @@ export default class MultilineFactory extends GeometryFactory implements Multili
                 }
                 return new HandleRef(splineRes.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
-            return ref as unknown as c3d.SpaceInstance;
+            return ref as unknown as gk.SpaceInstance;
         }
 
         const { model, placement, begTipType, endTipType, radius } = this;
 
-        const vertInfo = new c3d.VertexOfMultilineInfo();
-        const begTip = new c3d.MLTipParams(begTipType, unit(radius));
-        const endTip = new c3d.MLTipParams(endTipType, unit(radius));
+        const vertInfo = new gk.VertexOfMultilineInfo();
+        const begTip = new gk.MLTipParams(begTipType, unit(radius));
+        const endTip = new gk.MLTipParams(endTipType, unit(radius));
 
-        const multiline = new c3d.Multiline(model, vertInfo, [-unit(radius), unit(radius)], begTip, endTip, true, false);
+        const multiline = new gk.Multiline(model, vertInfo, [-unit(radius), unit(radius)], begTip, endTip, true, false);
 
         const begTipCurve = multiline.GetBegTipCurve()!;
         const endTipCurve = multiline.GetEndTipCurve()!;
         const contour1 = multiline.GetCurve(0)!;
         const contour2 = multiline.GetCurve(multiline.GetCurvesCount() - 1)!;
-        const outContour = new c3d.Contour([], false);
+        const outContour = new gk.Contour([], false);
         outContour.AddCurveWithRuledCheck(begTipCurve, 1e-6);
         outContour.AddCurveWithRuledCheck(contour1, 1e-6);
         outContour.AddCurveWithRuledCheck(endTipCurve, 1e-6);
         outContour.AddCurveWithRuledCheck(contour2, 1e-6);
 
-        return new c3d.SpaceInstance(new c3d.PlaneCurve(placement, outContour, false));
+        return new gk.SpaceInstance(new gk.PlaneCurve(placement, outContour, false));
     }
 
     get originalItem() {

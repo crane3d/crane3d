@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { GeometryFactory } from '../../command/GeometryFactory';
 import { unit } from "../../util/Conversion";
-import type * as c3d from '../../kernel/kernel';
+import type * as gk from '../../kernel/kernel';
 
 export interface SpiralParams {
     p1: THREE.Vector3;
@@ -59,6 +59,6 @@ export class SpiralFactory extends GeometryFactory implements SpiralParams {
             if (!res.ok) throw new Error(res.error.message);
             return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
-        return ref as unknown as c3d.SpaceInstance;
+        return ref as unknown as gk.SpaceInstance;
     }
 }

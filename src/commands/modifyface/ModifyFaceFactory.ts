@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
 import { composeMainName, decomposeMainName, vec2vec } from '../../util/Conversion';
@@ -12,15 +12,15 @@ export interface FilletFaceParams {
 }
 
 export abstract class ModifyFaceFactory extends GeometryFactory {
-    protected abstract operationType: c3d.ModifyingType;
+    protected abstract operationType: gk.ModifyingType;
     direction = new THREE.Vector3();
 
-    protected names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.FaceModifiedSolid, this.db.version), c3d.ESides.SideNone, 0);
+    protected names = new gk.SNameMaker(composeMainName(gk.CreatorType.FaceModifiedSolid, this.db.version), gk.ESides.SideNone, 0);
 
     private _solid!: visual.Solid;
-    protected solidModel!: c3d.Solid;
+    protected solidModel!: gk.Solid;
     get solid(): visual.Solid { return this._solid }
-    set solid(solid: visual.Solid | c3d.Solid) {
+    set solid(solid: visual.Solid | gk.Solid) {
         if (solid instanceof visual.Solid) {
             this._solid = solid;
             this.solidModel = this.db.lookup(solid);
@@ -30,10 +30,10 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
     }
 
     private _faces = new Array<visual.Face>();
-    protected facesModel!: c3d.Face[];
+    protected facesModel!: gk.Face[];
     protected faceTopologyIds: number[] = [];
     get faces(): visual.Face[] { return this._faces }
-    set faces(faces: visual.Face[] | c3d.Face[]) {
+    set faces(faces: visual.Face[] | gk.Face[]) {
         if (faces.length === 0) {
             this._faces = [];
             this.facesModel = [];
@@ -55,11 +55,11 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
             }
             this.facesModel = facesModel;
         } else {
-            this.facesModel = faces as c3d.Face[];
+            this.facesModel = faces as gk.Face[];
         }
     }
 
-    async calculate(): Promise<c3d.Solid> {
+    async calculate(): Promise<gk.Solid> {
         const { solidModel, facesModel, direction } = this;
         if ((solidModel as unknown) instanceof HandleRef) {
             const solidRef = solidModel as unknown as HandleRef;
@@ -67,13 +67,13 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
             const faceIds = this.faceTopologyIds;
             const opType = this.operationType;
 
-            if (opType === c3d.ModifyingType.Purify || opType === c3d.ModifyingType.Remove) {
+            if (opType === gk.ModifyingType.Purify || opType === gk.ModifyingType.Remove) {
                 const resRef = await getKernelQueue().enqueue(() => {
                     const res = kernel.solids.removeFillet({ handle: solidRef.raw, faceIds });
                     if (!res.ok) throw new Error(res.error.message);
                     return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
                 });
-                return resRef as unknown as c3d.Solid;
+                return resRef as unknown as gk.Solid;
             }
 
             if (direction.manhattanLength() < 1e-4) {
@@ -92,7 +92,7 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
                 for (const fid of faceIds) {
                     const fInfo = kernel.queries.getFaceInfo(currentHandle, fid);
                     let dist = direction.x;
-                    if (opType === c3d.ModifyingType.Action && fInfo.ok) {
+                    if (opType === gk.ModifyingType.Action && fInfo.ok) {
                         const n = fInfo.value.normalAtCentroid;
                         dist = direction.x * n[0] + direction.y * n[1] + direction.z * n[2];
                     }
@@ -104,20 +104,20 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
                 }
                 return new HandleRef(currentHandle, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
-            return resRef as unknown as c3d.Solid;
+            return resRef as unknown as gk.Solid;
         }
         if (direction.manhattanLength() < 10e-4) {
-            if (this.operationType === c3d.ModifyingType.Action ||
-                this.operationType === c3d.ModifyingType.Offset ||
-                this.operationType === c3d.ModifyingType.Fillet) {
+            if (this.operationType === gk.ModifyingType.Action ||
+                this.operationType === gk.ModifyingType.Offset ||
+                this.operationType === gk.ModifyingType.Fillet) {
                 throw new NoOpError();
             }
         }
 
-        const params = new c3d.ModifyValues();
+        const params = new gk.ModifyValues();
         params.way = this.operationType;
         params.direction = vec2vec(direction);
-        const result = await c3d.ActionDirect.FaceModifiedSolid_async(solidModel, c3d.CopyMode.Copy, params, facesModel, this.names);
+        const result = await gk.ActionDirect.FaceModifiedSolid_async(solidModel, gk.CopyMode.Copy, params, facesModel, this.names);
         return result;
     }
 
@@ -126,16 +126,16 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
 }
 
 export class RemoveFaceFactory extends ModifyFaceFactory {
-    operationType = c3d.ModifyingType.Remove;
+    operationType = gk.ModifyingType.Remove;
 }
 
 export class CreateFaceFactory extends ModifyFaceFactory {
-    operationType = c3d.ModifyingType.Create;
+    operationType = gk.ModifyingType.Create;
     get originalItem() { return [] }
 }
 
 export class ActionFaceFactory extends ModifyFaceFactory implements MoveParams {
-    operationType = c3d.ModifyingType.Action;
+    operationType = gk.ModifyingType.Action;
     pivot = new THREE.Vector3();
     set move(direction: THREE.Vector3) {
         this.direction = direction;
@@ -143,56 +143,56 @@ export class ActionFaceFactory extends ModifyFaceFactory implements MoveParams {
 }
 
 export class FilletFaceFactory extends ModifyFaceFactory implements FilletFaceParams {
-    areFilletOrChamferFaces(faces: visual.Face[] | c3d.Face[]): boolean {
+    areFilletOrChamferFaces(faces: visual.Face[] | gk.Face[]): boolean {
         const models = this.models(faces);
-        return c3d.Action.FindFilletFaces(models, 10e-3).length == models.length;
+        return gk.Action.FindFilletFaces(models, 10e-3).length == models.length;
     }
 
-    areFilletFaces(faces: visual.Face[] | c3d.Face[]): boolean {
+    areFilletFaces(faces: visual.Face[] | gk.Face[]): boolean {
         const models = this.models(faces);
         for (const model of models) {
             const [type] = decomposeMainName(model.GetMainName());
-            if (type != c3d.CreatorType.FilletSolid) return false;
+            if (type != gk.CreatorType.FilletSolid) return false;
         }
         return this.areFilletOrChamferFaces(faces);
     }
 
-    private models(faces: visual.Face[] | c3d.Face[]): c3d.Face[] {
+    private models(faces: visual.Face[] | gk.Face[]): gk.Face[] {
         if (faces.length === 0) return [];
         if (faces[0] instanceof visual.Face) {
             return faces.map(f => this.db.lookupTopologyItem(f as visual.Face));
         } else {
-            return faces as c3d.Face[];
+            return faces as gk.Face[];
         }
     }
 
-    operationType = c3d.ModifyingType.Fillet;
+    operationType = gk.ModifyingType.Fillet;
     set distance(d: number) { this.direction = new THREE.Vector3(d, 0, 0) }
 }
 
 export class SuppleFaceFactory extends ModifyFaceFactory {
-    operationType = c3d.ModifyingType.Supple;
+    operationType = gk.ModifyingType.Supple;
 }
 
 export class PurifyFaceFactory extends ModifyFaceFactory {
-    operationType = c3d.ModifyingType.Purify;
+    operationType = gk.ModifyingType.Purify;
 }
 
 export class MergerFaceFactory extends ModifyFaceFactory {
-    operationType = c3d.ModifyingType.Merger;
+    operationType = gk.ModifyingType.Merger;
 }
 
 export class UnitedFaceFactory extends ModifyFaceFactory {
-    operationType = c3d.ModifyingType.United;
+    operationType = gk.ModifyingType.United;
 }
 
 export class ModifyEdgeFactory extends GeometryFactory {
     direction = new THREE.Vector3();
 
-    protected names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.FaceModifiedSolid, this.db.version), c3d.ESides.SideNone, 0);
+    protected names = new gk.SNameMaker(composeMainName(gk.CreatorType.FaceModifiedSolid, this.db.version), gk.ESides.SideNone, 0);
 
     private _solid!: visual.Solid;
-    protected solidModel!: c3d.Solid;
+    protected solidModel!: gk.Solid;
     get solid() { return this._solid }
     set solid(obj: visual.Solid) {
         this._solid = obj;
@@ -200,7 +200,7 @@ export class ModifyEdgeFactory extends GeometryFactory {
     }
 
     private _edges = new Array<visual.CurveEdge>();
-    protected edgesModel!: c3d.CurveEdge[];
+    protected edgesModel!: gk.CurveEdge[];
     get edges() { return this._edges }
     set edges(edges: visual.CurveEdge[]) {
         this._edges = edges;
@@ -216,10 +216,10 @@ export class ModifyEdgeFactory extends GeometryFactory {
     async calculate() {
         const { solidModel, edgesModel, direction } = this;
 
-        const params = new c3d.ModifyValues();
-        params.way = c3d.ModifyingType.Merger;
-        params.direction = new c3d.Vector3D(1, 0, 0);
-        const result = await c3d.ActionDirect.EdgeModifiedSolid_async(solidModel, c3d.CopyMode.Copy, params, edgesModel, this.names);
+        const params = new gk.ModifyValues();
+        params.way = gk.ModifyingType.Merger;
+        params.direction = new gk.Vector3D(1, 0, 0);
+        const result = await gk.ActionDirect.EdgeModifiedSolid_async(solidModel, gk.CopyMode.Copy, params, edgesModel, this.names);
         return result;
     }
 

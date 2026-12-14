@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { EditorLike, Mode } from "../../command/AbstractGizmo";
 import { CompositeGizmo } from "../../command/CompositeGizmo";
 import { AbstractAxisGizmo, AngleGizmo, AxisHelper, CompositeHelper, lineGeometry, MagnitudeStateMachine, NumberHelper, sphereGeometry } from "../../command/MiniGizmos";
@@ -52,7 +52,7 @@ export class OffsetFaceGizmo extends CompositeGizmo<OffsetFaceParams> {
         return OffsetFaceGizmo.placement(face, point);
     }
 
-    static placement(face: c3d.Face, hint?: THREE.Vector3): { point: THREE.Vector3, normal: THREE.Vector3 } {
+    static placement(face: gk.Face, hint?: THREE.Vector3): { point: THREE.Vector3, normal: THREE.Vector3 } {
         if (hint !== undefined) {
             const { u, v, normal } = face.NearPointProjection(point2point(hint));
             const { faceU, faceV } = face.GetFaceParam(u, v);

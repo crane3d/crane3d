@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import { X, Y, Z } from "../../util/Constants";
 import { inst2curve, point2point, vec2vec } from "../../util/Conversion";
@@ -14,7 +14,7 @@ import { BasicScaleFactory, FreestyleScaleFactory } from "./TranslateItemFactory
 export class ProjectCurveFactory extends GeometryFactory {
     origin!: THREE.Vector3;
     normal!: THREE.Vector3;
-    private _curves!: c3d.Curve3D[];
+    private _curves!: gk.Curve3D[];
     set curves(curves: visual.SpaceInstance<visual.Curve3D>[]) {
         const result = [];
         for (const curve of curves) {
@@ -28,12 +28,12 @@ export class ProjectCurveFactory extends GeometryFactory {
         const { origin, normal, _curves: curves } = this;
         const result = [];
         for (const curve of curves) {
-            const placement = new c3d.Placement3D(point2point(origin), vec2vec(normal), false);
+            const placement = new gk.Placement3D(point2point(origin), vec2vec(normal), false);
             const projected = curve.GetProjection(placement);
             if (projected === null)
                 throw new ValidationError();
-            const planar = new c3d.PlaneCurve(placement, projected, true);
-            result.push(new c3d.SpaceInstance(planar));
+            const planar = new gk.PlaneCurve(placement, projected, true);
+            result.push(new gk.SpaceInstance(planar));
         }
         return result;
     }

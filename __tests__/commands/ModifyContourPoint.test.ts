@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { CenterPointArcFactory } from "../../src/commands/arc/ArcFactory";
 import { CenterCircleFactory } from "../../src/commands/circle/CircleFactory";
 import CurveFactory from "../../src/commands/curve/CurveFactory";
@@ -65,7 +65,7 @@ describe(MoveContourPointFactory, () => {
     describe('Polyline3D', () => {
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Polyline3D;
+            makeCurve.type = gk.SpaceType.Polyline3D;
 
             makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 0));
@@ -168,7 +168,7 @@ describe(MoveContourPointFactory, () => {
     describe('triangle', () => {
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Polyline3D;
+            makeCurve.type = gk.SpaceType.Polyline3D;
 
             makeCurve.points.push(new THREE.Vector3());
             makeCurve.points.push(new THREE.Vector3(1, 1, 0));
@@ -194,7 +194,7 @@ describe(MoveContourPointFactory, () => {
             changePoint.move = new THREE.Vector3(-1, -1, 0);
             const result = await changePoint.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(3);
             expect(model.IsClosed()).toBe(true);
 
@@ -232,7 +232,7 @@ describe(MoveContourPointFactory, () => {
             expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-2, 0, 0));
             expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 1, 0));
 
-            const model = inst2curve(db.lookup(curve)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(curve)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(2);
         });
 
@@ -244,7 +244,7 @@ describe(MoveContourPointFactory, () => {
             changePoint.move = new THREE.Vector3(-1, 0, 0);
             const result = await changePoint.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(2);
             expect(model.IsClosed()).toBe(false);
 
@@ -260,14 +260,14 @@ describe(MoveContourPointFactory, () => {
     describe('Open polyCurve', () => {
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Hermit3D;
+            makeCurve.type = gk.SpaceType.Hermit3D;
 
             makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 0));
             makeCurve.points.push(new THREE.Vector3(2, 2, 0));
             curve = await makeCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(curve)) as c3d.Polyline3D;
+            const model = inst2curve(db.lookup(curve)) as gk.Polyline3D;
             expect(model.IsClosed()).toBe(false);
 
             bbox.setFromObject(curve);
@@ -315,7 +315,7 @@ describe(MoveContourPointFactory, () => {
     describe('Closed polyCurve', () => {
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Hermit3D;
+            makeCurve.type = gk.SpaceType.Hermit3D;
 
             makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 0));
@@ -323,7 +323,7 @@ describe(MoveContourPointFactory, () => {
             makeCurve.closed = true;
             curve = await makeCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(curve)) as c3d.Polyline3D;
+            const model = inst2curve(db.lookup(curve)) as gk.Polyline3D;
             expect(model.IsClosed()).toBe(true);
 
             expect(curve.underlying.points.length).toBe(3);
@@ -354,14 +354,14 @@ describe(MoveContourPointFactory, () => {
     describe('Line:Polycurve', () => {
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Hermit3D;
+            makeCurve.type = gk.SpaceType.Hermit3D;
             makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 0));
             makeCurve.points.push(new THREE.Vector3(2, 2, 0));
             const hermit = await makeCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
 
             const makeLine = new CurveFactory(db, materials, signals);
-            makeLine.type = c3d.SpaceType.Polyline3D;
+            makeLine.type = gk.SpaceType.Polyline3D;
             makeLine.points.push(new THREE.Vector3(2, 2, 0));
             makeLine.points.push(new THREE.Vector3(3, 3, 0));
             const line = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
@@ -372,7 +372,7 @@ describe(MoveContourPointFactory, () => {
             const contours = await makeContour.commit() as visual.SpaceInstance<visual.Curve3D>[];
             curve = contours[0];
 
-            const model = inst2curve(db.lookup(curve)) as c3d.Polyline3D;
+            const model = inst2curve(db.lookup(curve)) as gk.Polyline3D;
             expect(model.IsClosed()).toBe(false);
 
             bbox.setFromObject(curve);
@@ -390,7 +390,7 @@ describe(MoveContourPointFactory, () => {
             changePoint.move = new THREE.Vector3(-2, -2, 0);
             const result = await changePoint.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Polyline3D;
+            const model = inst2curve(db.lookup(result)) as gk.Polyline3D;
             expect(model.IsClosed()).toBe(false);
 
             bbox.setFromObject(result);
@@ -426,13 +426,13 @@ describe(MoveContourPointFactory, () => {
     describe('Polycurve:Line', () => {
         beforeEach(async () => {
             const makeLine = new CurveFactory(db, materials, signals);
-            makeLine.type = c3d.SpaceType.Polyline3D;
+            makeLine.type = gk.SpaceType.Polyline3D;
             makeLine.points.push(new THREE.Vector3(2, 2, 0));
             makeLine.points.push(new THREE.Vector3(3, 3, 0));
             const line = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
 
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Hermit3D;
+            makeCurve.type = gk.SpaceType.Hermit3D;
             makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 0));
             makeCurve.points.push(new THREE.Vector3(2, 2, 0));
@@ -444,7 +444,7 @@ describe(MoveContourPointFactory, () => {
             const contours = await makeContour.commit() as visual.SpaceInstance<visual.Curve3D>[];
             curve = contours[0];
 
-            const model = inst2curve(db.lookup(curve)) as c3d.Polyline3D;
+            const model = inst2curve(db.lookup(curve)) as gk.Polyline3D;
             expect(model.IsClosed()).toBe(false);
 
             bbox.setFromObject(curve);
@@ -462,7 +462,7 @@ describe(MoveContourPointFactory, () => {
             changePoint.move = new THREE.Vector3(-2, -2, 0);
             const result = await changePoint.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Polyline3D;
+            const model = inst2curve(db.lookup(result)) as gk.Polyline3D;
             expect(model.IsClosed()).toBe(false);
 
             bbox.setFromObject(result);
@@ -506,7 +506,7 @@ describe(RemoveContourPointFactory, () => {
     describe('Polyline3D', () => {
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Polyline3D;
+            makeCurve.type = gk.SpaceType.Polyline3D;
 
             makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 0));
@@ -613,14 +613,14 @@ describe(RemoveContourPointFactory, () => {
     describe('Line:Polycurve', () => {
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Hermit3D;
+            makeCurve.type = gk.SpaceType.Hermit3D;
             makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 0));
             makeCurve.points.push(new THREE.Vector3(2, 2, 0));
             const hermit = await makeCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
 
             const makeLine = new CurveFactory(db, materials, signals);
-            makeLine.type = c3d.SpaceType.Polyline3D;
+            makeLine.type = gk.SpaceType.Polyline3D;
             makeLine.points.push(new THREE.Vector3(2, 2, 0));
             makeLine.points.push(new THREE.Vector3(3, 3, 0));
             const line = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
@@ -631,7 +631,7 @@ describe(RemoveContourPointFactory, () => {
             const contours = await makeContour.commit() as visual.SpaceInstance<visual.Curve3D>[];
             curve = contours[0];
 
-            const model = inst2curve(db.lookup(curve)) as c3d.Polyline3D;
+            const model = inst2curve(db.lookup(curve)) as gk.Polyline3D;
             expect(model.IsClosed()).toBe(false);
 
             bbox.setFromObject(curve);
@@ -680,7 +680,7 @@ describe(RemoveContourPointFactory, () => {
             changePoint.originalItem = curve;
             const result = await changePoint.commit() as visual.SpaceInstance<visual.Curve3D>[];
 
-            const model = inst2curve(db.lookup(result[0])) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result[0])) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(1);
 
             bbox.setFromObject(result[0]);
@@ -717,7 +717,7 @@ describe(RemoveContourPointFactory, () => {
             expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-2, 0, 0));
             expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 1, 0));
 
-            const model = inst2curve(db.lookup(curve)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(curve)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(2);
         });
 
@@ -748,7 +748,7 @@ describe(ScaleContourPointFactory, () => {
     describe('Polyline3D', () => {
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Polyline3D;
+            makeCurve.type = gk.SpaceType.Polyline3D;
 
             makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 1));
@@ -810,7 +810,7 @@ describe(RotateContourPointFactory, () => {
     describe('Polyline3D', () => {
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Polyline3D;
+            makeCurve.type = gk.SpaceType.Polyline3D;
 
             makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 1));
@@ -874,7 +874,7 @@ describe(FreestyleScaleContourPointFactory, () => {
     describe('Polyline3D', () => {
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Polyline3D;
+            makeCurve.type = gk.SpaceType.Polyline3D;
 
             makeCurve.points.push(new THREE.Vector3(0, 0, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 0));

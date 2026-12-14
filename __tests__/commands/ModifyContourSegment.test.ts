@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { CenterPointArcFactory, ThreePointArcFactory } from "../../src/commands/arc/ArcFactory";
 import JoinCurvesFactory from "../../src/commands/curve/JoinCurvesFactory";
 import LineFactory from '../../src/commands/line/LineFactory';
@@ -74,7 +74,7 @@ describe('A triangle', () => {
         expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(0, 0, 0));
         expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 1, 0));
 
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
     });
 
@@ -84,7 +84,7 @@ describe('A triangle', () => {
         modifyContour.segment = 1;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
         expect(model.IsClosed()).toBe(true);
 
@@ -101,7 +101,7 @@ describe('A triangle', () => {
         modifyContour.segment = 0;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
         expect(model.IsClosed()).toBe(true);
 
@@ -113,7 +113,7 @@ describe('A triangle', () => {
     });
 
     it('ContourRebuilder first line', () => {
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         const before_extended = model.GetSegments()[2];
         const active_new = model.GetSegments()[0];
         const after_extended = model.GetSegments()[1];
@@ -132,7 +132,7 @@ describe('A triangle', () => {
         modifyContour.segment = 2;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
         expect(model.IsClosed()).toBe(true);
 
@@ -169,7 +169,7 @@ describe('A triangle', () => {
             expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(0, 0.14, 0));
             expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 1, 0));
 
-            const model = inst2curve(db.lookup(filleted)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(filleted)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(4);
         })
 
@@ -179,7 +179,7 @@ describe('A triangle', () => {
             modifyContour.segment = 1;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(4);
 
             bbox.setFromObject(result);
@@ -195,7 +195,7 @@ describe('A triangle', () => {
             modifyContour.segment = 0;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(4);
 
             bbox.setFromObject(result);
@@ -211,7 +211,7 @@ describe('A triangle', () => {
             modifyContour.segment = 2;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(4);
 
             bbox.setFromObject(result);
@@ -222,7 +222,7 @@ describe('A triangle', () => {
         });
 
         it('ContourRebuilder index=2', () => {
-            const model = inst2curve(db.lookup(filleted)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(filleted)) as gk.Contour3D;
             const segments = model.GetSegments();
             const before_extended = segments[1];
             const active_new = segments[2];
@@ -244,7 +244,7 @@ describe('A triangle', () => {
             modifyContour.segment = 3;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(4);
 
             bbox.setFromObject(result);
@@ -260,7 +260,7 @@ describe('A triangle', () => {
             modifyContour.segment = 3;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(3);
 
             bbox.setFromObject(result);
@@ -292,7 +292,7 @@ describe('A triangle', () => {
             expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(0, 0.14, 0));
             expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 1, 0));
 
-            const model = inst2curve(db.lookup(filleted)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(filleted)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(5);
         })
 
@@ -302,7 +302,7 @@ describe('A triangle', () => {
             modifyContour.segment = 1;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(5);
 
             bbox.setFromObject(result);
@@ -318,7 +318,7 @@ describe('A triangle', () => {
             modifyContour.segment = 0;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(5);
 
             bbox.setFromObject(result);
@@ -334,7 +334,7 @@ describe('A triangle', () => {
             modifyContour.segment = 3;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(5);
 
             bbox.setFromObject(result);
@@ -366,12 +366,12 @@ describe('A triangle', () => {
             expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(0, 0.14, 0));
             expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(0.858, 1, 0));
 
-            const model = inst2curve(db.lookup(filleted)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(filleted)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(6);
         })
 
         it('ContourRebuilder index=0', () => {
-            const model = inst2curve(db.lookup(filleted)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(filleted)) as gk.Contour3D;
             const segments = model.GetSegments();
             const before_extended = segments[0];
             const active_new = segments[2];
@@ -389,7 +389,7 @@ describe('A triangle', () => {
         })
 
         it('ContourRebuilder index=5', () => {
-            const model = inst2curve(db.lookup(filleted)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(filleted)) as gk.Contour3D;
             const segments = model.GetSegments();
             const before_extended = segments[0];
             const active_new = segments[2];
@@ -426,8 +426,8 @@ describe('A rectangle', () => {
         makeRectangle.p2 = new THREE.Vector3(1, 1, 0);
         contour = await makeRectangle.commit() as visual.SpaceInstance<visual.Curve3D>;
         const model = db.lookup(contour);
-        const polyline = inst2curve(model) as c3d.Polyline3D;
-        contour = await db.addItem(new c3d.SpaceInstance(await polyline2contour(polyline)));
+        const polyline = inst2curve(model) as gk.Polyline3D;
+        contour = await db.addItem(new gk.SpaceInstance(await polyline2contour(polyline)));
 
         const bbox = new THREE.Box3().setFromObject(contour);
         const center = new THREE.Vector3();
@@ -449,7 +449,7 @@ describe('A rectangle', () => {
         modifyContour.segment = 3;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(4);
 
         bbox.setFromObject(result);
@@ -484,7 +484,7 @@ describe('A rectangle', () => {
             expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-1, -1, 0));
             expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 1, 0));
 
-            const model = inst2curve(db.lookup(filleted)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(filleted)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(5);
         })
 
@@ -494,7 +494,7 @@ describe('A rectangle', () => {
             modifyContour.segment = 4;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(5);
 
             bbox.setFromObject(result);
@@ -510,7 +510,7 @@ describe('A rectangle', () => {
             modifyContour.segment = 1;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(5);
 
             bbox.setFromObject(result);
@@ -547,7 +547,7 @@ describe('A rectangle', () => {
             expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-1, -1, 0));
             expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 1, 0));
 
-            const model = inst2curve(db.lookup(filleted)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(filleted)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(6);
         });
 
@@ -557,7 +557,7 @@ describe('A rectangle', () => {
             modifyContour.segment = 5;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(6);
 
             bbox.setFromObject(result);
@@ -619,7 +619,7 @@ describe('Two intersecting lines', () => {
         modifyContour.segment = 0;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(2);
         expect(model.IsClosed()).toBe(false);
 
@@ -636,7 +636,7 @@ describe('Two intersecting lines', () => {
         modifyContour.segment = 1;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(2);
         expect(model.IsClosed()).toBe(false);
 
@@ -648,7 +648,7 @@ describe('Two intersecting lines', () => {
     });
 
     it('ContourRebuilder second line', () => {
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         const before_extended = model.GetSegments()[0];
         const active_new = model.GetSegments()[1];
         const result = { before_extended, active_new, after_extended: undefined, radius: 0 } as unknown as OffsetResult;
@@ -682,7 +682,7 @@ describe('Two intersecting lines', () => {
             expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(0, 0, 0));
             expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(0.85, 1, 0));
 
-            const model = inst2curve(db.lookup(filleted)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(filleted)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(3);
         });
 
@@ -692,7 +692,7 @@ describe('Two intersecting lines', () => {
             modifyContour.segment = 0;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(3);
             expect(model.IsClosed()).toBe(false);
 
@@ -709,7 +709,7 @@ describe('Two intersecting lines', () => {
             modifyContour.segment = 2;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(3);
             expect(model.IsClosed()).toBe(false);
 
@@ -769,7 +769,7 @@ describe('A trapezoid', () => {
         expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(0, 0, 0));
         expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(2, 1, 0));
 
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(4);
     });
 
@@ -779,7 +779,7 @@ describe('A trapezoid', () => {
         modifyContour.segment = 2;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(4);
         expect(model.IsClosed()).toBe(true);
 
@@ -823,7 +823,7 @@ describe('Arc:Line:Arc', () => {
         expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-2, 0, 0));
         expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(3, 1, 0));
 
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
     });
 
@@ -833,7 +833,7 @@ describe('Arc:Line:Arc', () => {
         modifyContour.segment = 1;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
         expect(model.IsClosed()).toBe(false);
 
@@ -850,7 +850,7 @@ describe('Arc:Line:Arc', () => {
         modifyContour.segment = 0;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
         expect(model.IsClosed()).toBe(false);
 
@@ -867,7 +867,7 @@ describe('Arc:Line:Arc', () => {
         modifyContour.segment = 2;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
         expect(model.IsClosed()).toBe(false);
 
@@ -911,7 +911,7 @@ describe('Line:Arc:Line', () => {
         expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-2, 0, 0));
         expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(2, 1, 0));
 
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
     });
 
@@ -921,7 +921,7 @@ describe('Line:Arc:Line', () => {
         modifyContour.segment = 1;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
         expect(model.IsClosed()).toBe(false);
 
@@ -938,7 +938,7 @@ describe('Line:Arc:Line', () => {
         modifyContour.segment = 0;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
         expect(model.IsClosed()).toBe(false);
 
@@ -955,7 +955,7 @@ describe('Line:Arc:Line', () => {
         modifyContour.segment = 2;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
         expect(model.IsClosed()).toBe(false);
 
@@ -982,7 +982,7 @@ describe('Line:Arc:Line', () => {
             expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-2, 0, 0));
             expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(2, 1, 0));
 
-            const model = inst2curve(db.lookup(filleted)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(filleted)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(4);
         })
 
@@ -992,7 +992,7 @@ describe('Line:Arc:Line', () => {
             modifyContour.segment = 2;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(4);
             expect(model.IsClosed()).toBe(false);
     
@@ -1021,7 +1021,7 @@ describe('Line:Arc:Line', () => {
             expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-2, 0, 0));
             expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(2, 1, 0));
 
-            const model = inst2curve(db.lookup(filleted)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(filleted)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(5);
         })
 
@@ -1031,7 +1031,7 @@ describe('Line:Arc:Line', () => {
             modifyContour.segment = 3;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(5);
             expect(model.IsClosed()).toBe(false);
     
@@ -1048,7 +1048,7 @@ describe('Line:Arc:Line', () => {
             modifyContour.segment = 1;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(5);
             expect(model.IsClosed()).toBe(false);
     
@@ -1065,7 +1065,7 @@ describe('Line:Arc:Line', () => {
             modifyContour.segment = 4;
             const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-            const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+            const model = inst2curve(db.lookup(result)) as gk.Contour3D;
             expect(model.GetSegmentsCount()).toBe(5);
             expect(model.IsClosed()).toBe(false);
     
@@ -1109,7 +1109,7 @@ describe('Line:Line:Arc', () => {
         expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-3, 0, 0));
         expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 3, 0));
 
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
     });
 
@@ -1119,7 +1119,7 @@ describe('Line:Line:Arc', () => {
         modifyContour.segment = 1;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
         expect(model.IsClosed()).toBe(false);
 
@@ -1162,7 +1162,7 @@ describe('Arc:Line:Line', () => {
         expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-1, 0, 0));
         expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(3, 3, 0));
 
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
     });
 
@@ -1172,7 +1172,7 @@ describe('Arc:Line:Line', () => {
         modifyContour.segment = 1;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(3);
         expect(model.IsClosed()).toBe(false);
 
@@ -1209,7 +1209,7 @@ describe('A half moon (Arc:Line[closed] beforeIsAfter)', () => {
         expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-1, 0, 0));
         expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 1, 0));
 
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(2);
     });
 
@@ -1219,7 +1219,7 @@ describe('A half moon (Arc:Line[closed] beforeIsAfter)', () => {
         modifyContour.segment = 1;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(2);
         expect(model.IsClosed()).toBe(true);
 
@@ -1236,7 +1236,7 @@ describe('A half moon (Arc:Line[closed] beforeIsAfter)', () => {
         modifyContour.segment = 0;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(2);
         expect(model.IsClosed()).toBe(true);
 
@@ -1248,7 +1248,7 @@ describe('A half moon (Arc:Line[closed] beforeIsAfter)', () => {
     })
 
     it('ContourRebuilder the arc', () => {
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         const before_extended = model.GetSegments()[1];
         const active_new = model.GetSegments()[0];
         const after_extended = model.GetSegments()[1];
@@ -1286,7 +1286,7 @@ describe('A half moon in the other direction (Line:Arc[closed])', () => {
         expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-1, 0, 0));
         expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 1, 0));
 
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(2);
     });
 
@@ -1296,7 +1296,7 @@ describe('A half moon in the other direction (Line:Arc[closed])', () => {
         modifyContour.segment = 0;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(2);
         expect(model.IsClosed()).toBe(true);
 
@@ -1346,7 +1346,7 @@ describe('Line:Arc:Line:Arc[closed]', () => {
         expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-2, -2, 0));
         expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(2, 1, 0));
 
-        const model = inst2curve(db.lookup(contour)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(contour)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(4);
         expect(model.IsClosed()).toBe(true);
     });
@@ -1357,7 +1357,7 @@ describe('Line:Arc:Line:Arc[closed]', () => {
         modifyContour.segment = 2;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(4);
         expect(model.IsClosed()).toBe(true);
 
@@ -1374,7 +1374,7 @@ describe('Line:Arc:Line:Arc[closed]', () => {
         modifyContour.segment = 3;
         const result = await modifyContour.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(result)) as c3d.Contour3D;
+        const model = inst2curve(db.lookup(result)) as gk.Contour3D;
         expect(model.GetSegmentsCount()).toBe(4);
         expect(model.IsClosed()).toBe(true);
 

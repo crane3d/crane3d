@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { ProxyCamera } from '../components/viewport/ProxyCamera';
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import { getKernel } from '../kernel';
 import { HandleRef } from '../kernel/index';
 import { RefCounter } from '../util/Util';
@@ -38,13 +38,13 @@ export class Memento {
 
 export class GeometryMemento {
     constructor(
-        readonly geometryModel: ReadonlyMap<c3d.SimpleName, { view: visual.Item, model: c3d.Item }>,
-        readonly version2id: ReadonlyMap<c3d.SimpleName, c3d.SimpleName>,
-        readonly id2version: ReadonlyMap<c3d.SimpleName, c3d.SimpleName>,
+        readonly geometryModel: ReadonlyMap<gk.SimpleName, { view: visual.Item, model: gk.Item }>,
+        readonly version2id: ReadonlyMap<gk.SimpleName, gk.SimpleName>,
+        readonly id2version: ReadonlyMap<gk.SimpleName, gk.SimpleName>,
         readonly topologyModel: ReadonlyMap<string, TopologyData>,
         readonly controlPointModel: ReadonlyMap<string, ControlPointData>,
-        readonly automatics: ReadonlySet<c3d.SimpleName>,
-        readonly handleModel: ReadonlyMap<c3d.SimpleName, HandleRef> = new Map(),
+        readonly automatics: ReadonlySet<gk.SimpleName>,
+        readonly handleModel: ReadonlyMap<gk.SimpleName, HandleRef> = new Map(),
     ) { }
 
     private _disposed = false;
@@ -92,14 +92,14 @@ export class GeometryMemento {
         if (handleRefs.length > 0 || this.geometryModel.size === 0) {
             return this.serializeKernelHandles(handleRefs);
         }
-        const { memory } = await c3d.Writer.WriteItems_async(this.model);
+        const { memory } = await gk.Writer.WriteItems_async(this.model);
         return memory;
     }
 
-    get model(): c3d.Model {
+    get model(): gk.Model {
         const { geometryModel } = this;
 
-        const everything = new c3d.Model();
+        const everything = new gk.Model();
         for (const [id, { model }] of geometryModel.entries()) {
             if (this.automatics.has(id)) continue;
             everything.AddItem(model, id);
@@ -154,12 +154,12 @@ export class MaterialMemento {
 
 export class SelectionMemento {
     constructor(
-        readonly selectedSolidIds: ReadonlySet<c3d.SimpleName>,
-        readonly parentsWithSelectedChildren: RefCounter<c3d.SimpleName>,
+        readonly selectedSolidIds: ReadonlySet<gk.SimpleName>,
+        readonly parentsWithSelectedChildren: RefCounter<gk.SimpleName>,
         readonly selectedEdgeIds: ReadonlySet<string>,
         readonly selectedFaceIds: ReadonlySet<string>,
-        readonly selectedCurveIds: ReadonlySet<c3d.SimpleName>,
-        readonly selectedRegionIds: ReadonlySet<c3d.SimpleName>,
+        readonly selectedCurveIds: ReadonlySet<gk.SimpleName>,
+        readonly selectedRegionIds: ReadonlySet<gk.SimpleName>,
         readonly selectedControlPointIds: ReadonlySet<string>,
         readonly selectedGroupIds: ReadonlySet<GroupId>,
         readonly selectedEmptyIds: ReadonlySet<EmptyId>,
@@ -193,24 +193,24 @@ export class ViewportMemento {
 
 export class SnapMemento {
     constructor(
-        readonly id2snaps: ReadonlyMap<DisablableType, ReadonlyMap<c3d.SimpleName, ReadonlySet<PointSnap>>>,
-        readonly hidden: ReadonlyMap<c3d.SimpleName, ReadonlySet<PointSnap>>
+        readonly id2snaps: ReadonlyMap<DisablableType, ReadonlyMap<gk.SimpleName, ReadonlySet<PointSnap>>>,
+        readonly hidden: ReadonlyMap<gk.SimpleName, ReadonlySet<PointSnap>>
     ) { }
 }
 
 export class CrossPointMemento {
     constructor(
-        readonly curve2touched: ReadonlyMap<c3d.SimpleName, ReadonlySet<c3d.SimpleName>>,
-        readonly id2cross: ReadonlyMap<c3d.SimpleName, ReadonlySet<CrossPoint>>,
-        readonly id2curve: ReadonlyMap<c3d.SimpleName, c3d.Curve3D>,
+        readonly curve2touched: ReadonlyMap<gk.SimpleName, ReadonlySet<gk.SimpleName>>,
+        readonly id2cross: ReadonlyMap<gk.SimpleName, ReadonlySet<CrossPoint>>,
+        readonly id2curve: ReadonlyMap<gk.SimpleName, gk.Curve3D>,
         readonly crosses: ReadonlySet<CrossPoint>,
     ) { }
 }
 
 export class CurveMemento {
     constructor(
-        readonly curve2info: ReadonlyMap<c3d.SimpleName, CurveInfo>,
-        readonly placements: ReadonlySet<c3d.Placement3D>,
+        readonly curve2info: ReadonlyMap<gk.SimpleName, CurveInfo>,
+        readonly placements: ReadonlySet<gk.Placement3D>,
     ) { }
 }
 

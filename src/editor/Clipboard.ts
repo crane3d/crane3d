@@ -1,11 +1,11 @@
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import { getKernel } from '../kernel';
 import { HandleRef } from '../kernel/smlib/handle-ref';
 import * as cmd from "../command/Command";
 
 interface ClipboardItem {
     name: string;
-    items: Array<c3d.Item | HandleRef>;
+    items: Array<gk.Item | HandleRef>;
     smbPayloads?: Uint8Array[];
 }
 
@@ -20,7 +20,7 @@ export class Clipboard {
         const solidViews = [...selection.selected.solids];
         const curveViews = [...selection.selected.curves];
 
-        const items: Array<c3d.Item | HandleRef> = [];
+        const items: Array<gk.Item | HandleRef> = [];
         const smbPayloads: Uint8Array[] = [];
         const kernel = getKernel();
 
@@ -90,9 +90,9 @@ export class PasteCommand extends cmd.CommandLike {
                 const cloned = kernel.lifecycle.cloneHandle(item.raw);
                 if (!cloned.ok) throw new Error(cloned.error.message);
                 const ref = new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); });
-                promises.push(this.editor.db.addItem(ref as unknown as c3d.Item));
+                promises.push(this.editor.db.addItem(ref as unknown as gk.Item));
             } else {
-                const dup = item.Duplicate().Cast<c3d.Item>(item.IsA());
+                const dup = item.Duplicate().Cast<gk.Item>(item.IsA());
                 promises.push(this.editor.db.addItem(dup));
             }
         }

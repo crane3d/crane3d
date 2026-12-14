@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { DatabaseLike } from "../../editor/DatabaseLike";
 import { PlaneDatabase } from "../../editor/PlaneDatabase";
 import { ConstructionPlaneSnap, FaceConstructionPlaneSnap } from "../../editor/snaps/ConstructionPlaneSnap";
@@ -30,7 +30,7 @@ export class ConstructionPlaneGenerator {
         const model = db.lookup(to);
         const placement = model.GetPlacement();
         const normal = vec2vec(placement.GetAxisZ(), 1);
-        const cube = new c3d.Cube();
+        const cube = new gk.Cube();
         model.AddYourGabaritTo(cube);
         const min = point2point(cube.pmin), max = point2point(cube.pmax);
         const target = min.add(max).multiplyScalar(0.5);

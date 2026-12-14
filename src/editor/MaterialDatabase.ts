@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import controlPointIcon from '../components/viewport/img/control-point.svg';
 import { face_unhighlighted_matcap, region_unhighlighted } from "../visual_model/RenderedSceneBuilder";
 import { BetterRaycastingPointsMaterial } from "../visual_model/VisualModelRaycasting";
@@ -8,10 +8,10 @@ import { EditorSignals } from "./EditorSignals";
 import { MaterialMemento, MementoOriginator } from "./History";
 
 export default interface MaterialDatabase extends MementoOriginator<MaterialMemento> {
-    line(o?: c3d.SpaceInstance): LineMaterial;
+    line(o?: gk.SpaceInstance): LineMaterial;
     lineDashed(): LineMaterial;
-    point(o?: c3d.Item): THREE.Material;
-    surface(o?: c3d.Item): THREE.Material;
+    point(o?: gk.Item): THREE.Material;
+    surface(o?: gk.Item): THREE.Material;
     region(): THREE.Material;
     controlPoint(): BetterRaycastingPointsMaterial;
     mesh(): THREE.Material;
@@ -43,7 +43,7 @@ export class BasicMaterialDatabase implements MaterialDatabase, MementoOriginato
         signals.renderPrepared.add(({ resolution }) => this.setResolution(resolution));
     }
 
-    line(o?: c3d.SpaceInstance): LineMaterial {
+    line(o?: gk.SpaceInstance): LineMaterial {
         if (o === undefined) return line;
         if (o.GetStyle() === 0) return line;
         if (o.GetStyle() === 1) return previewLine;
@@ -63,11 +63,11 @@ export class BasicMaterialDatabase implements MaterialDatabase, MementoOriginato
         controlPoint.resolution.copy(size);
     }
 
-    point(o?: c3d.Item): THREE.Material {
+    point(o?: gk.Item): THREE.Material {
         return point;
     }
 
-    surface(o?: c3d.Item) {
+    surface(o?: gk.Item) {
         return surface;
     }
 
@@ -109,7 +109,7 @@ export class BasicMaterialDatabase implements MaterialDatabase, MementoOriginato
 }
 
 export class CurvePreviewMaterialDatabase extends BasicMaterialDatabase {
-    line(o?: c3d.SpaceInstance): LineMaterial {
+    line(o?: gk.SpaceInstance): LineMaterial {
         return previewLine;
     }
 }

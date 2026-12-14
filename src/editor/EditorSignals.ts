@@ -1,5 +1,5 @@
 import signals from "signals";
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import { AbstractDialog } from "../command/AbstractDialog";
 import Command from '../command/Command';
 import { PointPickerModel } from "../command/point-picker/PointPickerModel";
@@ -62,7 +62,7 @@ export class EditorSignals {
     historyAdded: signals.Signal = new signals.Signal();
     backupLoaded: signals.Signal = new signals.Signal();
     contoursChanged: signals.Signal<visual.SpaceInstance<visual.Curve3D>> = new signals.Signal();
-    creatorChanged: signals.Signal<{ creator: c3d.Creator, item: visual.Item }> = new signals.Signal();
+    creatorChanged: signals.Signal<{ creator: gk.Creator, item: visual.Item }> = new signals.Signal();
     dialogAdded: signals.Signal<AbstractDialog<any>> = new signals.Signal();
     dialogRemoved: signals.Signal = new signals.Signal();
     viewportActivated: signals.Signal<Viewport> = new signals.Signal();

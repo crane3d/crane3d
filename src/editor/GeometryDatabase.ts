@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import { getKernel, HandleRef } from '../kernel/index';
 import { Measure } from "../components/stats/Measure";
 import { unit } from '../util/Conversion';
@@ -17,9 +17,9 @@ import { SolidCopier, SolidCopierPool } from './SolidCopier';
 const mesh_precision_distance: [number, number][] = [[unit(0.05), 1000], [unit(0.0009), 1]];
 const other_precision_distance: [number, number][] = [[unit(0.0005), 1]];
 const temporary_precision_distance: [number, number][] = [[unit(0.003), 1]];
-let _formNote: c3d.FormNote | undefined;
-function getFormNote(): c3d.FormNote {
-    return _formNote ??= new c3d.FormNote(true, true, false, false, false);
+let _formNote: gk.FormNote | undefined;
+function getFormNote(): gk.FormNote {
+    return _formNote ??= new gk.FormNote(true, true, false, false, false);
 }
 
 type Builder = build.SpaceInstanceBuilder<visual.Curve3D | visual.Surface> | build.PlaneInstanceBuilder<visual.Region> | build.SolidBuilder;
@@ -30,12 +30,12 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
     readonly temporaryObjects = new THREE.Scene();
     readonly phantomObjects = new THREE.Scene();
 
-    private readonly geometryModel = new Map<c3d.SimpleName, { view: visual.Item, model: c3d.Item }>();
-    private readonly handleModel = new Map<c3d.SimpleName, HandleRef>();
+    private readonly geometryModel = new Map<gk.SimpleName, { view: visual.Item, model: gk.Item }>();
+    private readonly handleModel = new Map<gk.SimpleName, HandleRef>();
     private readonly kernelMeshCreator = new CachedSerialMeshCreator();
-    private readonly version2id = new Map<c3d.SimpleName, c3d.SimpleName>();
-    private readonly id2version = new Map<c3d.SimpleName, c3d.SimpleName>();
-    private readonly automatics = new Set<c3d.SimpleName>();
+    private readonly version2id = new Map<gk.SimpleName, gk.SimpleName>();
+    private readonly id2version = new Map<gk.SimpleName, gk.SimpleName>();
+    private readonly automatics = new Set<gk.SimpleName>();
     private readonly topologyModel = new Map<string, TopologyData>();
     private readonly controlPointModel = new Map<string, ControlPointData>();
 
@@ -51,12 +51,12 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
 
     get version() { return this.positiveCounter }
 
-    async addItem(model: c3d.Solid, agent?: Agent, name?: c3d.SimpleName): Promise<visual.Solid>;
-    async addItem(model: c3d.SpaceInstance, agent?: Agent, name?: c3d.SimpleName): Promise<visual.SpaceInstance<visual.Curve3D>>;
-    async addItem(model: c3d.PlaneInstance, agent?: Agent, name?: c3d.SimpleName): Promise<visual.PlaneInstance<visual.Region>>;
-    async addItem(model: HandleRef, agent?: Agent, name?: c3d.SimpleName): Promise<visual.Solid>;
-    async addItem(model: c3d.Item | HandleRef, agent?: Agent, name?: c3d.SimpleName): Promise<visual.Item>;
-    async addItem(model: c3d.Item | HandleRef, agent: Agent = 'user', name?: c3d.SimpleName): Promise<visual.Item> {
+    async addItem(model: gk.Solid, agent?: Agent, name?: gk.SimpleName): Promise<visual.Solid>;
+    async addItem(model: gk.SpaceInstance, agent?: Agent, name?: gk.SimpleName): Promise<visual.SpaceInstance<visual.Curve3D>>;
+    async addItem(model: gk.PlaneInstance, agent?: Agent, name?: gk.SimpleName): Promise<visual.PlaneInstance<visual.Region>>;
+    async addItem(model: HandleRef, agent?: Agent, name?: gk.SimpleName): Promise<visual.Solid>;
+    async addItem(model: gk.Item | HandleRef, agent?: Agent, name?: gk.SimpleName): Promise<visual.Item>;
+    async addItem(model: gk.Item | HandleRef, agent: Agent = 'user', name?: gk.SimpleName): Promise<visual.Item> {
         return this.queue.enqueue(async () => {
             const result = await this.insertItem(model, agent, name);
             this.version2id.set(result.simpleName, result.simpleName);
@@ -66,12 +66,12 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         });
     }
 
-    async replaceItem(from: visual.Solid, model: c3d.Solid, agent?: Agent): Promise<visual.Solid>;
-    async replaceItem<T extends visual.SpaceItem>(from: visual.SpaceInstance<T>, model: c3d.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
-    async replaceItem<T extends visual.PlaneItem>(from: visual.PlaneInstance<T>, model: c3d.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
+    async replaceItem(from: visual.Solid, model: gk.Solid, agent?: Agent): Promise<visual.Solid>;
+    async replaceItem<T extends visual.SpaceItem>(from: visual.SpaceInstance<T>, model: gk.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
+    async replaceItem<T extends visual.PlaneItem>(from: visual.PlaneInstance<T>, model: gk.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
     async replaceItem(from: visual.Solid, model: HandleRef, agent?: Agent): Promise<visual.Solid>;
-    async replaceItem(from: visual.Item, model: c3d.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
-    async replaceItem(from: visual.Item, model: c3d.Item | HandleRef): Promise<visual.Item> {
+    async replaceItem(from: visual.Item, model: gk.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
+    async replaceItem(from: visual.Item, model: gk.Item | HandleRef): Promise<visual.Item> {
         return this.queue.enqueue(async () => {
             const agent = 'user';
             const name = this.version2id.get(from.simpleName)!;
@@ -101,7 +101,7 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         });
     }
 
-    private async insertItem(model: c3d.Item | HandleRef, agent: Agent, name?: c3d.SimpleName): Promise<visual.Item> {
+    private async insertItem(model: gk.Item | HandleRef, agent: Agent, name?: gk.SimpleName): Promise<visual.Item> {
         if (name === undefined) name = this.positiveCounter++;
         else (this.positiveCounter = Math.max(this.positiveCounter, name + 1));
 
@@ -136,7 +136,7 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
             view.userData.simpleName = name;
             model.retain();
             this.handleModel.set(name, model);
-            this.geometryModel.set(name, { view, model: model as unknown as c3d.Item });
+            this.geometryModel.set(name, { view, model: model as unknown as gk.Item });
             if (agent === 'automatic') this.automatics.add(name);
             return view;
         }
@@ -151,8 +151,8 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         return view;
     }
 
-    private precisionAndDistanceFor(item: c3d.Item, mode: 'real' | 'temporary' = 'real'): [number, number][] {
-        if (item.IsA() === c3d.SpaceType.Solid) {
+    private precisionAndDistanceFor(item: gk.Item, mode: 'real' | 'temporary' = 'real'): [number, number][] {
+        if (item.IsA() === gk.SpaceType.Solid) {
             return mode === 'real' ? mesh_precision_distance : temporary_precision_distance;
         } else {
             return other_precision_distance;
@@ -163,25 +163,25 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         return fast();
     }
 
-    async addPhantom(object: c3d.Item | HandleRef, materials?: MaterialOverride): Promise<TemporaryObject> {
+    async addPhantom(object: gk.Item | HandleRef, materials?: MaterialOverride): Promise<TemporaryObject> {
         return this._addTemporaryItem(object, undefined, materials, this.phantomObjects);
     }
 
-    async replaceWithTemporaryItem(from: visual.Item, to: c3d.Item | HandleRef,): Promise<TemporaryObject> {
+    async replaceWithTemporaryItem(from: visual.Item, to: gk.Item | HandleRef,): Promise<TemporaryObject> {
         const temp = await this._addTemporaryItem(to, from);
         const view = temp.underlying as visual.Item;
         this.signals.temporaryObjectAdded.dispatch({ view, ancestor: from });
         return temp;
     }
 
-    async addTemporaryItem(model: c3d.Item | HandleRef): Promise<TemporaryObject> {
+    async addTemporaryItem(model: gk.Item | HandleRef): Promise<TemporaryObject> {
         const temp = await this._addTemporaryItem(model);
         const view = temp.underlying as visual.Item;
         this.signals.temporaryObjectAdded.dispatch({ view });
         return temp;
     }
 
-    private async _addTemporaryItem(model: c3d.Item | HandleRef, ancestor?: visual.Item, materials?: MaterialOverride, into = this.temporaryObjects): Promise<TemporaryObject> {
+    private async _addTemporaryItem(model: gk.Item | HandleRef, ancestor?: visual.Item, materials?: MaterialOverride, into = this.temporaryObjects): Promise<TemporaryObject> {
         const { signals } = this;
         const tempId = this.negativeCounter--;
         let view: visual.Item;
@@ -266,17 +266,17 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         this.automatics.delete(simpleName);
     }
 
-    lookupItemById(id: c3d.SimpleName): { view: visual.Item, model: c3d.Item } {
+    lookupItemById(id: gk.SimpleName): { view: visual.Item, model: gk.Item } {
         const result = this.geometryModel.get(id)
         if (result === undefined) throw new Error(`invalid precondition: object ${id} missing from geometry model`);
         return result;
     }
 
-    lookup(object: visual.Solid): c3d.Solid;
-    lookup(object: visual.SpaceInstance<visual.Curve3D>): c3d.SpaceInstance;
-    lookup(object: visual.PlaneInstance<visual.Region>): c3d.PlaneInstance;
-    lookup(object: visual.Item): c3d.Item;
-    lookup(object: visual.Item): c3d.Item {
+    lookup(object: visual.Solid): gk.Solid;
+    lookup(object: visual.SpaceInstance<visual.Curve3D>): gk.SpaceInstance;
+    lookup(object: visual.PlaneInstance<visual.Region>): gk.PlaneInstance;
+    lookup(object: visual.Item): gk.Item;
+    lookup(object: visual.Item): gk.Item {
         return this.lookupItemById(object.simpleName).model;
     }
 
@@ -284,7 +284,7 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         return this.handleModel.get(object.simpleName);
     }
 
-    lookupHandleById(id: c3d.SimpleName): HandleRef | undefined {
+    lookupHandleById(id: gk.SimpleName): HandleRef | undefined {
         return this.handleModel.get(id);
     }
 
@@ -298,19 +298,19 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         return result;
     }
 
-    lookupTopologyItem(object: visual.Face): c3d.Face;
-    lookupTopologyItem(object: visual.CurveEdge): c3d.CurveEdge;
-    lookupTopologyItem(object: visual.Edge | visual.Face): c3d.TopologyItem {
+    lookupTopologyItem(object: visual.Face): gk.Face;
+    lookupTopologyItem(object: visual.CurveEdge): gk.CurveEdge;
+    lookupTopologyItem(object: visual.Edge | visual.Face): gk.TopologyItem {
         return this.lookupTopologyItemById(object.simpleName).model;
     }
 
-    find<T extends visual.PlaneInstance<visual.Region>>(klass: GConstructor<T>, includeAutomatics?: boolean): { view: T, model: c3d.PlaneInstance }[];
-    find<T extends visual.SpaceInstance<visual.Curve3D>>(klass: GConstructor<T>, includeAutomatics?: boolean): { view: T, model: c3d.SpaceInstance }[];
-    find<T extends visual.Solid>(klass: GConstructor<T>, includeAutomatics?: boolean): { view: T, model: c3d.Solid }[];
-    find<T extends visual.Solid>(klass: undefined, includeAutomatics?: boolean): { view: T, model: c3d.Solid }[];
-    find<T extends visual.Item>(klass?: GConstructor<T>, includeAutomatics?: boolean): { view: T, model: c3d.Item }[] {
+    find<T extends visual.PlaneInstance<visual.Region>>(klass: GConstructor<T>, includeAutomatics?: boolean): { view: T, model: gk.PlaneInstance }[];
+    find<T extends visual.SpaceInstance<visual.Curve3D>>(klass: GConstructor<T>, includeAutomatics?: boolean): { view: T, model: gk.SpaceInstance }[];
+    find<T extends visual.Solid>(klass: GConstructor<T>, includeAutomatics?: boolean): { view: T, model: gk.Solid }[];
+    find<T extends visual.Solid>(klass: undefined, includeAutomatics?: boolean): { view: T, model: gk.Solid }[];
+    find<T extends visual.Item>(klass?: GConstructor<T>, includeAutomatics?: boolean): { view: T, model: gk.Item }[] {
         const automatics = this.automatics;
-        const result: { view: visual.Item, model: c3d.Item }[] = [];
+        const result: { view: visual.Item, model: gk.Item }[] = [];
         if (klass === undefined) {
             for (const [id, { view, model }] of this.geometryModel.entries()) {
                 if (!includeAutomatics && automatics.has(id)) continue;
@@ -322,10 +322,10 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
                 if (view instanceof klass) result.push({ view, model });
             }
         }
-        return result as { view: T, model: c3d.Item }[];
+        return result as { view: T, model: gk.Item }[];
     }
 
-    findAll(includeAutomatics?: boolean): { view: visual.Item, model: c3d.Solid }[] {
+    findAll(includeAutomatics?: boolean): { view: visual.Item, model: gk.Solid }[] {
         return this.find(undefined, includeAutomatics);
     }
 
@@ -352,12 +352,12 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
                 }
             }
             const model = this.lookup(item);
-            const dup = model.Duplicate().Cast<c3d.Item>(model.IsA());
+            const dup = model.Duplicate().Cast<gk.Item>(model.IsA());
             return this.addItem(dup); // FIXME: we shouldn't duplicate the geometry
         } else if (item instanceof visual.TopologyItem) {
             const edge = this.lookupTopologyItem(item);
             const curve = edge.MakeCurve()!;
-            return this.addItem(new c3d.SpaceInstance(curve));
+            return this.addItem(new gk.SpaceInstance(curve));
         } else throw new Error("unsupported duplication");
     }
 
@@ -365,20 +365,20 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         return [...this.geometryModel.values()];
     }
 
-    private async meshes(obj: c3d.Item, id: c3d.SimpleName, precision_distance: [number, number][], includeMetadata: boolean, materials?: MaterialOverride): Promise<build.Builder<visual.SpaceInstance<visual.Curve3D | visual.Surface> | visual.Solid | visual.PlaneInstance<visual.Region>>> {
+    private async meshes(obj: gk.Item, id: gk.SimpleName, precision_distance: [number, number][], includeMetadata: boolean, materials?: MaterialOverride): Promise<build.Builder<visual.SpaceInstance<visual.Curve3D | visual.Surface> | visual.Solid | visual.PlaneInstance<visual.Region>>> {
         let builder;
         switch (obj.IsA()) {
-            case c3d.SpaceType.SpaceInstance:
+            case gk.SpaceType.SpaceInstance:
                 builder = new build.SpaceInstanceBuilder<visual.Curve3D | visual.Surface>();
                 break;
-            case c3d.SpaceType.PlaneInstance:
+            case gk.SpaceType.PlaneInstance:
                 builder = new build.PlaneInstanceBuilder<visual.Region>();
                 break;
-            case c3d.SpaceType.Solid:
+            case gk.SpaceType.Solid:
                 builder = new build.SolidBuilder();
                 break;
             default:
-                throw new Error(`type ${c3d.SpaceType[obj.IsA()]} not yet supported`);
+                throw new Error(`type ${gk.SpaceType[obj.IsA()]} not yet supported`);
         }
 
         const promises = [];
@@ -390,20 +390,20 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         return builder;
     }
 
-    private async object2mesh(builder: Builder, obj: c3d.Item, id: c3d.SimpleName, sag: number, distance: number, includeMetadata: boolean, materials?: MaterialOverride): Promise<void> {
-        const stepData = new c3d.StepData(c3d.StepType.SpaceStep, sag);
+    private async object2mesh(builder: Builder, obj: gk.Item, id: gk.SimpleName, sag: number, distance: number, includeMetadata: boolean, materials?: MaterialOverride): Promise<void> {
+        const stepData = new gk.StepData(gk.StepType.SpaceStep, sag);
         const stats = Measure.get("create-mesh");
         stats.begin();
-        const item = await this.meshCreator.create(obj, stepData, getFormNote(), obj.IsA() === c3d.SpaceType.Solid, includeMetadata);
+        const item = await this.meshCreator.create(obj, stepData, getFormNote(), obj.IsA() === gk.SpaceType.Solid, includeMetadata);
         stats.end();
 
         switch (obj.IsA()) {
-            case c3d.SpaceType.SpaceInstance: {
-                const instance = obj as c3d.SpaceInstance;
+            case gk.SpaceType.SpaceInstance: {
+                const instance = obj as gk.SpaceInstance;
                 const underlying = instance.GetSpaceItem();
                 if (underlying === null) throw new Error("invalid precondition");
                 switch (underlying.Family()) {
-                    case c3d.SpaceType.Curve3D:
+                    case gk.SpaceType.Curve3D:
                         builder = builder as build.SpaceInstanceBuilder<visual.Curve3D>;
                         if (item.edges.length === 0) throw new Error(`invalid precondition: no edges`);
 
@@ -419,7 +419,7 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
                         const curve = visual.Curve3D.build(segments, points);
                         builder.add(curve, distance);
                         break;
-                    case c3d.SpaceType.Surface:
+                    case gk.SpaceType.Surface:
                         builder = builder as build.SpaceInstanceBuilder<visual.Surface>;
                         if (item.faces.length != 1) throw new Error("Invalid precondition");
                         const grid = item.faces[0];
@@ -431,7 +431,7 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
                 }
                 break;
             }
-            case c3d.SpaceType.PlaneInstance: {
+            case gk.SpaceType.PlaneInstance: {
                 const instance = builder as build.PlaneInstanceBuilder<visual.Region>;
                 if (item.faces.length != 1) throw new Error("Invalid precondition: grid with length: " + item.faces.length);
                 const grid = item.faces[0];
@@ -439,14 +439,14 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
                 instance.add(grid, material);
                 break;
             }
-            // case c3d.SpaceType.Point3D: {
+            // case gk.SpaceType.Point3D: {
             //     const apexes = mesh.GetApexes();
             //     const geometry = new THREE.BufferGeometry();
             //     geometry.setAttribute('position', new THREE.Float32BufferAttribute(apexes, 3));
             //     const points = new THREE.Points(geometry, this.materials.point(obj));
             //     return points;
             // }
-            case c3d.SpaceType.Solid: {
+            case gk.SpaceType.Solid: {
                 const solid = builder as build.SolidBuilder;
                 const edges = new build.CurveEdgeGroupBuilder();
                 const lineMaterial = materials?.line ?? this.materials.line();
@@ -489,15 +489,15 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         })
     }
 
-    lookupId(version: c3d.SimpleName): number | undefined {
+    lookupId(version: gk.SimpleName): number | undefined {
         return this.version2id.get(version);
     }
 
-    lookupById(name: c3d.SimpleName): { view: visual.Item; model: c3d.Item; } {
+    lookupById(name: gk.SimpleName): { view: visual.Item; model: gk.Item; } {
         return this.lookupItemById(this.id2version.get(name)!);
     }
 
-    pool(solid: c3d.Solid, size: number): SolidCopierPool {
+    pool(solid: gk.Solid, size: number): SolidCopierPool {
         return this.copier.pool(solid, size);
     }
 
@@ -569,24 +569,24 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
                 const res = kernel.io.deserializeFromSmb(slice);
                 if (!res.ok) throw new Error(`Failed to deserialize SMLib entity ${i}: ${res.error.message}`);
                 const ref = new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
-                const view = await this.addItem(ref as unknown as c3d.Item, 'user');
+                const view = await this.addItem(ref as unknown as gk.Item, 'user');
                 items.push(view);
             }
             return items;
         }
-        const everything = await c3d.Writer.ReadItems_async(data);
+        const everything = await gk.Writer.ReadItems_async(data);
         return this.load(everything);
     }
 
-    async load(model: c3d.Model, preserveNames = false): Promise<visual.Item[]> {
+    async load(model: gk.Model, preserveNames = false): Promise<visual.Item[]> {
         const promises: Promise<visual.Item>[] = [];
-        const loadItems = (stack: c3d.Item[]) => {
+        const loadItems = (stack: gk.Item[]) => {
             while (stack.length > 0) {
                 const item = stack.shift()!;
-                const cast = item.Cast<c3d.Item>(item.IsA());
-                if (cast instanceof c3d.Assembly) {
+                const cast = item.Cast<gk.Item>(item.IsA());
+                if (cast instanceof gk.Assembly) {
                     stack.push(...cast.GetItems());
-                } else if (cast instanceof c3d.Instance) {
+                } else if (cast instanceof gk.Instance) {
                     stack.push(cast.GetItem()!);
                 } else {
                     const name = preserveNames ? item.GetItemName() : undefined;

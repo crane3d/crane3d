@@ -451,4 +451,48 @@ describe('Untested SMLib KernelResult methods', () => {
             }
         });
     });
+
+    describe('kernel.solids.imprintBrep', () => {
+        test('imprints a sheet tool onto a single face of a unit box (6 -> 7 faces, volume preserved)', () => {
+            const created: RawHandle[] = [];
+            try {
+                const box = kernel.primitives.createBox({ center: [0.5, 0.5, 0.5], size: [1, 1, 1] });
+                expect(box.ok).toBe(true);
+                if (!box.ok) return;
+                created.push(box.value);
+
+                const line = kernel.curves.createLine({ start: [-2, -2, -0.05], end: [2, 2, -0.05] });
+                expect(line.ok).toBe(true);
+                if (!line.ok) return;
+                created.push(line.value);
+
+                const sheet = kernel.solids.extrude({
+                    profileHandle: line.value,
+                    direction: [0, 0, 1],
+                    distance: 0.1,
+                    capEnds: false,
+                });
+                expect(sheet.ok).toBe(true);
+                if (!sheet.ok) return;
+                created.push(sheet.value.handle);
+
+                expect(kernel.solids.imprintBrep).toBeDefined();
+                const imprinted = kernel.solids.imprintBrep!({ target: box.value, tool: sheet.value.handle });
+                expect(imprinted.ok).toBe(true);
+                if (!imprinted.ok) return;
+                created.push(imprinted.value.handle);
+
+                const props = kernel.queries.computeMassProperties(imprinted.value.handle);
+                expect(props.ok).toBe(true);
+                if (props.ok) {
+                    expect(props.value.faceCount).toBe(7);
+                    expect(props.value.volume).toBeCloseTo(1.0, 4);
+                    expect(props.value.surfaceArea).toBeCloseTo(6.0, 4);
+                    expect(props.value.isClosed).toBe(true);
+                }
+            } finally {
+                disposeAll(created);
+            }
+        });
+    });
 });

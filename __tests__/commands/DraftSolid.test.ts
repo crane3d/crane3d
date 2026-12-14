@@ -39,7 +39,8 @@ describe('commit', () => {
         expect(db.items.length).toBe(1);
         expect(solid).toHaveCentroidNear(new THREE.Vector3(0.5, 0.5, 0.5))
 
-        const face = solid.faces.get(5);
+        // In SMLib box face ordering, index 2 is the -X face (x = 0, normal = (-1, 0, 0)).
+        const face = solid.faces.get(2);
         draftSolid.solid = solid;
         draftSolid.faces = [face];
         draftSolid.degrees = 45;

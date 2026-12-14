@@ -174,22 +174,115 @@ endif()
 # ------------------------------------------------------------------------------
 if(BUILD_NAPI_ADDON)
     set(NODE_INCLUDE_DIR "")
+    set(NODE_IMPORT_LIB "")
     if(DEFINED CMAKE_JS_INC AND NOT "${CMAKE_JS_INC}" STREQUAL "")
         set(NODE_INCLUDE_DIR ${CMAKE_JS_INC})
+        if(DEFINED CMAKE_JS_LIB AND NOT "${CMAKE_JS_LIB}" STREQUAL "")
+            set(NODE_IMPORT_LIB ${CMAKE_JS_LIB})
+        endif()
     else()
         execute_process(
-            COMMAND node -p "const path=require('path'); path.resolve(path.dirname(process.execPath), '..', 'include', 'node')"
+            COMMAND node -e [[
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const cp = require('child_process');
+
+const nodeVer = process.versions.node;
+const arch = process.arch;
+const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+
+let electronVer = '';
+try {
+  electronVer = require('./node_modules/electron/package.json').version;
+} catch {}
+
+function candidateRoots() {
+  const roots = [
+    path.resolve(path.dirname(process.execPath), '..'),
+    path.join(localAppData, 'node-gyp', 'Cache', nodeVer),
+    path.join(os.homedir(), '.node-gyp', nodeVer),
+    path.join(os.homedir(), '.cmake-js', `node-${arch}`, `v${nodeVer}`),
+  ];
+  if (electronVer) {
+    roots.push(path.join(os.homedir(), '.electron-gyp', electronVer));
+    roots.push(path.join(os.homedir(), '.cmake-js', `electron-${arch}`, `v${electronVer}`));
+  }
+  return roots;
+}
+
+function findHeadersAndLib() {
+  for (const root of candidateRoots()) {
+    const inc = path.join(root, 'include', 'node');
+    if (fs.existsSync(path.join(inc, 'node_api.h'))) {
+      let lib = '';
+      if (process.platform === 'win32') {
+        const libCandidates = [
+          path.join(root, arch, 'node.lib'),
+          path.join(root, `win-${arch}`, 'node.lib'),
+          path.join(path.dirname(process.execPath), 'node.lib'),
+        ];
+        lib = libCandidates.find((p) => fs.existsSync(p)) || '';
+      }
+      return { inc, lib };
+    }
+  }
+  if (fs.existsSync('/usr/include/node/node_api.h')) {
+    return { inc: '/usr/include/node', lib: '' };
+  }
+  return null;
+}
+
+let found = findHeadersAndLib();
+if (!found || (process.platform === 'win32' && !found.lib)) {
+  const nodeGypBin = path.resolve('node_modules', 'node-gyp', 'bin', 'node-gyp.js');
+  if (fs.existsSync(nodeGypBin)) {
+    try {
+      cp.execFileSync(process.execPath, [nodeGypBin, 'install', `--target=${nodeVer}`, `--arch=${arch}`], {
+        stdio: 'ignore',
+      });
+      found = findHeadersAndLib();
+    } catch {}
+  }
+}
+
+if (found) {
+  process.stdout.write(`${found.inc.replace(/\\/g, '/')};${found.lib.replace(/\\/g, '/')}`);
+}
+]]
             WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
-            OUTPUT_VARIABLE DETECTED_NODE_INC
+            OUTPUT_VARIABLE NODE_DETECT_RESULT
             OUTPUT_STRIP_TRAILING_WHITESPACE
         )
-        if(EXISTS "${DETECTED_NODE_INC}/node_api.h")
-            set(NODE_INCLUDE_DIR "${DETECTED_NODE_INC}")
-        elseif(EXISTS "/usr/include/node/node_api.h")
-            set(NODE_INCLUDE_DIR "/usr/include/node")
-        else()
-            message(FATAL_ERROR "Could not locate node_api.h. Set CMAKE_JS_INC or ensure node headers are installed.")
+        if(NOT "${NODE_DETECT_RESULT}" STREQUAL "")
+            list(LENGTH NODE_DETECT_RESULT NODE_DETECT_LEN)
+            if(NODE_DETECT_LEN GREATER_EQUAL 1)
+                list(GET NODE_DETECT_RESULT 0 DETECTED_NODE_INC)
+                if(EXISTS "${DETECTED_NODE_INC}/node_api.h")
+                    set(NODE_INCLUDE_DIR "${DETECTED_NODE_INC}")
+                endif()
+            endif()
+            if(NODE_DETECT_LEN GREATER_EQUAL 2)
+                list(GET NODE_DETECT_RESULT 1 DETECTED_NODE_LIB)
+                if(NOT "${DETECTED_NODE_LIB}" STREQUAL "" AND EXISTS "${DETECTED_NODE_LIB}")
+                    set(NODE_IMPORT_LIB "${DETECTED_NODE_LIB}")
+                endif()
+            endif()
         endif()
+
+        if("${NODE_INCLUDE_DIR}" STREQUAL "")
+            message(FATAL_ERROR
+                "Could not locate node_api.h.\n"
+                "Run 'npx node-gyp install' or set CMAKE_JS_INC (and CMAKE_JS_LIB on Windows)."
+            )
+        endif()
+    endif()
+
+    if(WIN32 AND "${NODE_IMPORT_LIB}" STREQUAL "")
+        message(FATAL_ERROR
+            "Located node_api.h at ${NODE_INCLUDE_DIR}, but could not locate node.lib required on Windows.\n"
+            "Run 'npx node-gyp install' or pass -DCMAKE_JS_LIB=<path/to/node.lib>."
+        )
     endif()
 
     execute_process(
@@ -224,8 +317,8 @@ if(BUILD_NAPI_ADDON)
     )
     target_link_libraries(smlib PRIVATE SM_API)
 
-    if(DEFINED CMAKE_JS_LIB AND NOT "${CMAKE_JS_LIB}" STREQUAL "")
-        target_link_libraries(smlib PRIVATE ${CMAKE_JS_LIB})
+    if(NOT "${NODE_IMPORT_LIB}" STREQUAL "")
+        target_link_libraries(smlib PRIVATE ${NODE_IMPORT_LIB})
     endif()
 
     if(APPLE)

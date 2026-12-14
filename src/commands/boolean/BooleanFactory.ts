@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type RawHandle } from '../../kernel/index';
 import { delegate, derive } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
 import { MultiGeometryFactory } from "../../command/MultiFactory";
@@ -176,7 +176,7 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
             const kernel = getKernel();
 
             const resRef = await getKernelQueue().enqueue(() => {
-                const tempHandles: number[] = [];
+                const tempHandles: RawHandle[] = [];
                 try {
                     const rawTools = toolRefs.map(t => {
                         if (!hasMove) return t.raw;

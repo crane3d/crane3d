@@ -20,6 +20,15 @@
 
 ## Detailed Development Log
 
+### 2026-12-14 — Array and Moving Boolean TypeScript Fixes
+
+- **Changes**:
+  - Guarded the optional `lookupHandle` callback and narrowed array inputs directly with `instanceof HandleRef`. SMLib arrays now return `HandleRef[]` with their actual type.
+  - Typed temporary moving-boolean handles as `RawHandle[]` to match the SMLib transform and disposal APIs.
+- **Verification**:
+  - `yarn exec tsc --noEmit` succeeds after reproducing the six reported errors.
+  - ESLint passes for both factories. All 22 tests in the Array and Boolean suites pass.
+
 ### 2026-12-14 — Test Completion Plan P0 (Batch 4: `MirrorCurve` C++ Support, `SymmetryFactory`/`ProjectCurveFactory` SMLib Migration, `Mirror`/`OffsetFace`/`Scale` Green)
 
 - **Changes**:

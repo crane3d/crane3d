@@ -74,12 +74,11 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
     async calculate() {
         const { _solid, _curve, start } = this;
         const item = _solid?.model ?? _curve?.model
-            ?? (_solid?.view !== undefined ? this.db.lookupHandle(_solid.view) : undefined)
-            ?? (_curve?.view !== undefined ? this.db.lookupHandle(_curve.view) : undefined);
+            ?? (_solid?.view !== undefined ? this.db.lookupHandle?.(_solid.view) : undefined)
+            ?? (_curve?.view !== undefined ? this.db.lookupHandle?.(_curve.view) : undefined);
         if (item === undefined) throw new Error("invalid precondition");
 
-        if ((item as unknown) instanceof HandleRef) {
-            const ref = item as unknown as HandleRef;
+        if (item instanceof HandleRef) {
             const kernel = getKernel();
             const matrices: THREE.Matrix4[] = [];
             const d1 = (this.dir1 ?? new THREE.Vector3(1, 0, 0)).clone().normalize();
@@ -115,11 +114,11 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
                 const out: HandleRef[] = [];
                 for (const m of sliced) {
                     const mat4 = Array.from(m.elements) as unknown as Mat4;
-                    const res = kernel.lifecycle.transformHandle(ref.raw, mat4);
+                    const res = kernel.lifecycle.transformHandle(item.raw, mat4);
                     if (!res.ok) throw new Error(res.error.message);
                     out.push(new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); }));
                 }
-                return out as unknown as gk.Item[];
+                return out;
             });
         }
         const { params } = this;

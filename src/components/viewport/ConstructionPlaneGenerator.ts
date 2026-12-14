@@ -1,11 +1,11 @@
-import * as gk from '../../kernel/kernel';
+import * as THREE from 'three';
+import { getKernel } from '../../kernel';
 import { DatabaseLike } from "../../editor/DatabaseLike";
 import { PlaneDatabase } from "../../editor/PlaneDatabase";
 import { ConstructionPlaneSnap, FaceConstructionPlaneSnap } from "../../editor/snaps/ConstructionPlaneSnap";
 import { FaceSnap } from "../../editor/snaps/Snaps";
 import { SnapManager } from "../../editor/snaps/SnapManager";
 import { HasSelection } from '../../selection/SelectionDatabase';
-import { point2point, vec2vec } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 import { NavigationTarget } from './ViewportGeometryNavigator';
 import { Orientation } from "./ViewportNavigator";
@@ -27,43 +27,82 @@ export class ConstructionPlaneGenerator {
 
     constructionPlaneForRegion(to: visual.PlaneInstance<visual.Region>): NavigationTarget {
         const { db, planes } = this;
-        const model = db.lookup(to);
-        const placement = model.GetPlacement();
-        const normal = vec2vec(placement.GetAxisZ(), 1);
-        const cube = new gk.Cube();
-        model.AddYourGabaritTo(cube);
-        const min = point2point(cube.pmin), max = point2point(cube.pmax);
-        const target = min.add(max).multiplyScalar(0.5);
+        const handle = db.lookupHandle?.(to);
+        let normal = new THREE.Vector3(0, 0, 1);
+        let target = new THREE.Vector3();
+        if (handle) {
+            const kernel = getKernel();
+            const bboxRes = kernel.queries.getBoundingBox(handle.raw);
+            if (bboxRes.ok) {
+                const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
+                const min = new THREE.Vector3(minX, minY, minZ);
+                const max = new THREE.Vector3(maxX, maxY, maxZ);
+                target = min.add(max).multiplyScalar(0.5);
+            }
+            const faceRes = kernel.queries.getFaceInfo(handle.raw, 0);
+            if (faceRes.ok) {
+                normal = new THREE.Vector3(...faceRes.value.normalAtCentroid).normalize();
+            }
+        }
         const cplane = planes.temp(new ConstructionPlaneSnap(normal, target));
-        return { tag: 'region', target: to, cplane }
+        return { tag: 'region', target: to, cplane };
     }
 
     constructionPlaneForFace(to: visual.Face): NavigationTarget {
         const { db, planes, snaps } = this;
-        const model = db.lookupTopologyItem(to);
-        const placement = model.GetControlPlacement();
-        model.OrientPlacement(placement);
-        placement.Normalize(); // FIXME: for some reason necessary with curved faces
-        const normal = vec2vec(placement.GetAxisY(), 1);
-        const target = point2point(model.Point(0.5, 0.5));
+        const handle = db.lookupHandle?.(to.parentItem);
+        let normal = new THREE.Vector3(0, 0, 1);
+        let target = new THREE.Vector3();
+        if (handle) {
+            const info = getKernel().queries.getFaceInfo(handle.raw, to.index);
+            if (info.ok) {
+                normal = new THREE.Vector3(...info.value.normalAtCentroid).normalize();
+                target = new THREE.Vector3(...info.value.centroid);
+            }
+        }
         const faceSnap = snaps.identityMap.lookup(to) as FaceSnap;
         const cplane = planes.temp(new FaceConstructionPlaneSnap(normal, target, undefined, faceSnap));
-        return { tag: 'face', targets: new Set([to]), cplane }
+        return { tag: 'face', targets: new Set([to]), cplane };
     }
 
     constructionPlaneForFaceAndEdge(faceView: visual.Face, edgeView: visual.CurveEdge): NavigationTarget {
         const { db, planes, snaps } = this;
-        const faceModel = db.lookupTopologyItem(faceView);
-        const edgeModel = db.lookupTopologyItem(edgeView);
-        const placement = faceModel.GetControlPlacement();
-        faceModel.OrientPlacement(placement);
-        placement.Normalize(); // FIXME: for some reason necessary with curved faces
-        const normal = vec2vec(placement.GetAxisY(), 1);
-        const target = point2point(faceModel.Point(0.5, 0.5));
+        const faceHandle = db.lookupHandle?.(faceView.parentItem);
+        const edgeHandle = db.lookupHandle?.(edgeView.parentItem);
+        let normal = new THREE.Vector3(0, 0, 1);
+        let target = new THREE.Vector3();
+        let x = new THREE.Vector3(1, 0, 0);
+        const kernel = getKernel();
+        if (faceHandle) {
+            const faceInfo = kernel.queries.getFaceInfo(faceHandle.raw, faceView.index);
+            if (faceInfo.ok) {
+                normal = new THREE.Vector3(...faceInfo.value.normalAtCentroid).normalize();
+                target = new THREE.Vector3(...faceInfo.value.centroid);
+            }
+        }
+        if (edgeHandle) {
+            const edgeInfo = kernel.queries.getEdgeInfo(edgeHandle.raw, edgeView.index);
+            if (edgeInfo.ok) {
+                const start = new THREE.Vector3(...edgeInfo.value.startPoint);
+                const end = new THREE.Vector3(...edgeInfo.value.endPoint);
+                const dir = end.sub(start);
+                if (dir.lengthSq() > 1e-12) {
+                    x = dir.normalize();
+                } else {
+                    const closest = kernel.queries.closestPointOnCurve({
+                        handle: edgeHandle.raw,
+                        edgeId: edgeView.index,
+                        point: edgeInfo.value.startPoint,
+                    });
+                    if (closest.ok && closest.value.tangent) {
+                        x = new THREE.Vector3(...closest.value.tangent).normalize();
+                    }
+                }
+            }
+        }
         const faceSnap = snaps.identityMap.lookup(faceView) as FaceSnap;
-        const x = vec2vec(edgeModel.GetBegTangent(), 1);
         const cplane = planes.temp(new FaceConstructionPlaneSnap(normal, target, x, faceSnap));
-        return { tag: 'face', targets: new Set([faceView, edgeView]), cplane }
+        return { tag: 'face', targets: new Set([faceView, edgeView]), cplane };
     }
 
     constructionPlaneForOrientation(to: Orientation): NavigationTarget {

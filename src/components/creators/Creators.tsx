@@ -15,50 +15,13 @@ export class Model {
 
     constructor(private readonly editor: EditorLike) { }
 
-    get creators() {
-        const { editor: { db }, solid } = this;
-        if (solid === undefined) return [];
-
-        const result: gk.Creator[] = [];
-        const model = db.lookup(solid);
-        for (let i = 0, l = model.GetCreatorsCount(); i < l; i++) {
-            const creator = model.GetCreator(i)!;
-            result.push(creator.Cast<gk.Creator>(creator.IsA()));
-        }
-
-        return result;
+    get creators(): gk.Creator[] {
+        // SMLib direct-modeling BRep solids do not maintain a legacy C3D creator tree.
+        return [];
     }
 
-    hoverCreator(creator: gk.Creator, e: MouseEvent) {
-        const { solid, editor: { db, selection: { hovered } } } = this;
-        if (solid === undefined) throw new Error("invalid precondition");
-
-        const model = db.lookup(solid);
-        const name = creator.GetYourNameMaker();
-        const result: (visual.Face | visual.CurveEdge)[] = [];
-
-        for (const topo of model.GetItems()) {
-            if (name.IsChild(topo)) {
-                if (topo.IsA() === gk.TopologyType.Face) {
-                    const index = model.GetFaceIndex((topo as gk.KernelCompatObject).Cast<gk.Face>(gk.TopologyType.Face));
-                    const { views } = db.lookupTopologyItemById(visual.Face.simpleName(solid.simpleName, index))
-                    const view = views.values().next().value as visual.Face;
-                    hovered.addFace(view);
-                    result.push(view);
-                } else if (topo.IsA() === gk.TopologyType.CurveEdge) {
-                    const index = model.GetEdgeIndex((topo as gk.KernelCompatObject).Cast<gk.CurveEdge>(gk.TopologyType.CurveEdge));
-                    const id = visual.CurveEdge.simpleName(solid.simpleName, index);
-                    if (db.hasTopologyItem(id)) {
-                        const { views } = db.lookupTopologyItemById(id)
-                        const view = views.values().next().value as visual.CurveEdge;
-                        hovered.addEdge(view);
-                        result.push(view);
-                    }
-                }
-            }
-        }
-        this.editor.changeSelection.onBoxHover(new Set(result), this.keypress.event2modifier(e));
-        return result;
+    hoverCreator(_creator: gk.Creator, _e: MouseEvent) {
+        return [] as (visual.Face | visual.CurveEdge)[];
     }
 
     async startRebuild(index: number) {
@@ -110,8 +73,7 @@ export default (editor: Editor) => {
 
             const result = <ol class="h-[42px] absolute bottom-0 w-full pl-2 py-0.5 flex flex-row justify-start space-x-0.5 items-center overflow-x-auto">
                 {creators.map((creator, index) => {
-                    const Z = `plasticity-creator-${_.dasherize(gk.CreatorType[creator.IsA()])}`;
-                    // @ts-expect-error("not sure how to type this")
+                    const Z = `plasticity-creator-unknown`;
                     return <li><Z creator={creator} index={index} item={solid} model={model}></Z></li>
                 })}
             </ol>;
@@ -150,8 +112,8 @@ export default (editor: Editor) => {
         render() {
             render(
                 <button class="p-2 shadow-lg first:rounded-l last:rounded-r bg-neutral-800 group hover:bg-neutral-700" onPointerEnter={this.pointerEnter} onPointerLeave={this.pointerLeave} onPointerDown={this.pointerDown} tabIndex={-1}>
-                    <plasticity-icon name={_.dasherize(gk.CreatorType[this.creator.IsA()])}></plasticity-icon>
-                    <plasticity-tooltip placement="top">{gk.CreatorType[this.creator.IsA()]}</plasticity-tooltip>
+                    <plasticity-icon name="unknown"></plasticity-icon>
+                    <plasticity-tooltip placement="top">Feature</plasticity-tooltip>
                 </button>
                 , this);
         }

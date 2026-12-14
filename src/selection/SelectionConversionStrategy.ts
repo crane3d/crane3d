@@ -1,4 +1,5 @@
 import * as cmd from "../command/Command";
+import { getKernel } from "../kernel";
 import { DatabaseLike } from "../editor/DatabaseLike";
 import * as visual from '../visual_model/VisualModel';
 import { ChangeSelectionModifier } from './ChangeSelectionExecutor';
@@ -64,24 +65,19 @@ export class SelectionConversionStrategy {
     edge2face(view: visual.CurveEdge) {
         const { selection: { selected }, db } = this;
         const parentView = view.parentItem;
-        const parentModel = db.lookup(parentView);
-        const parentId = view.parentItem.simpleName;
-        const model = db.lookupTopologyItem(view);
-        const plus = model.GetFacePlus();
-        if (plus !== null) {
-            const index = parentModel.GetFaceIndex(plus);
-            const id = visual.Face.simpleName(parentId, index);
-            const info = db.lookupTopologyItemById(id);
-            const faceView = [...info.views][0] as visual.Face;
-            selected.addFace(faceView);
-        }
-        const minus = model.GetFaceMinus();
-        if (minus !== null) {
-            const index = parentModel.GetFaceIndex(minus);
-            const id = visual.Face.simpleName(parentId, index);
-            const info = db.lookupTopologyItemById(id);
-            const faceView = [...info.views][0] as visual.Face;
-            selected.addFace(faceView);
+        const parentId = parentView.simpleName;
+        const handle = db.lookupHandle?.(parentView);
+        if (handle) {
+            const edgeInfo = getKernel().queries.getEdgeInfo(handle.raw, view.index);
+            if (edgeInfo.ok) {
+                for (const faceId of edgeInfo.value.adjacentFaceIds) {
+                    const id = visual.Face.simpleName(parentId, faceId);
+                    if (!db.hasTopologyItem(id)) continue;
+                    const info = db.lookupTopologyItemById(id);
+                    const faceView = [...info.views][0] as visual.Face;
+                    if (faceView) selected.addFace(faceView);
+                }
+            }
         }
         selected.removeEdge(view);
     }
@@ -97,15 +93,15 @@ export class SelectionConversionStrategy {
     private face2edge(view: visual.Face) {
         const { selection: { selected }, db } = this;
         const parentView = view.parentItem;
-        const parentModel = db.lookup(parentView);
-        const parentId = view.parentItem.simpleName;
-        const model = db.lookupTopologyItem(view);
-        for (const edgeModel of model.GetOuterEdges()) {
-            const index = parentModel.GetEdgeIndex(edgeModel);
-            const id = visual.CurveEdge.simpleName(parentId, index);
-            const info = db.lookupTopologyItemById(id);
-            const edgeView = [...info.views][0] as visual.CurveEdge;
-            selected.addEdge(edgeView);
+        const handle = db.lookupHandle?.(parentView);
+        if (handle) {
+            const kernel = getKernel();
+            for (const edgeView of parentView.edges) {
+                const edgeInfo = kernel.queries.getEdgeInfo(handle.raw, edgeView.index);
+                if (edgeInfo.ok && edgeInfo.value.adjacentFaceIds.includes(view.index)) {
+                    selected.addEdge(edgeView);
+                }
+            }
         }
         selected.removeFace(view);
     }

@@ -1,55 +1,39 @@
+import { getKernel } from "../kernel";
 import { DatabaseLike } from "../editor/DatabaseLike";
 import { Intersectable } from "../visual_model/Intersectable";
 import * as visual from '../visual_model/VisualModel';
-import * as gk from '../kernel/kernel';
 
 export class SelectionExtensionStrategy {
     constructor(protected readonly db: DatabaseLike) { }
 
-    extendEdge(edge: visual.CurveEdge, hint: ReadonlySet<Intersectable>) {
-        const model = this.db.lookupTopologyItem(edge);
+    extendEdge(edge: visual.CurveEdge, hint: ReadonlySet<Intersectable>): visual.CurveEdge[] {
         const parentItem = edge.parentItem;
         const simpleName = parentItem.simpleName;
-        const parent = this.db.lookup(parentItem);
-        const plus = model.GetFacePlus();
-        if (plus === null)
-            return this.findLoop(model, parent, simpleName, false);
-        const minus = model.GetFaceMinus()!;
-        if (minus === null)
-            return this.findLoop(model, parent, simpleName, true);
+        const handle = this.db.lookupHandle?.(parentItem);
+        if (!handle) return [];
 
-        const indexPlus = parent.GetFaceIndex(plus);
-        const namePlus = visual.Face.simpleName(simpleName, indexPlus);
-        let views = this.db.lookupTopologyItemById(namePlus).views;
-        for (const view of views) {
-            if (hint.has(view))
-                return this.findLoop(model, parent, simpleName, true);
+        const kernel = getKernel();
+        const edgeInfo = kernel.queries.getEdgeInfo(handle.raw, edge.index);
+        if (!edgeInfo.ok || edgeInfo.value.adjacentFaceIds.length === 0) return [];
+
+        let chosenFaceId = edgeInfo.value.adjacentFaceIds[0];
+        for (const faceId of edgeInfo.value.adjacentFaceIds) {
+            const name = visual.Face.simpleName(simpleName, faceId);
+            if (!this.db.hasTopologyItem(name)) continue;
+            const views = this.db.lookupTopologyItemById(name).views;
+            for (const view of views) {
+                if (hint.has(view)) {
+                    chosenFaceId = faceId;
+                    break;
+                }
+            }
         }
 
-        const indexMinus = parent.GetFaceIndex(minus);
-        const nameMinus = visual.Face.simpleName(simpleName, indexMinus);
-        views = this.db.lookupTopologyItemById(nameMinus).views;
-        for (const view of views) {
-            if (hint.has(view))
-                return this.findLoop(model, parent, simpleName, false);
-        }
-
-        return this.findLoop(model, parent, simpleName, true);
-    }
-
-    private findLoop(model: gk.CurveEdge, parent: gk.Solid, simpleName: gk.SimpleName, side: boolean): visual.CurveEdge[] {
-        const { success, findLoop } = side ? model.FindOrientedEdgePlus() : model.FindOrientedEdgeMinus();
-        if (!success)
-            return [];
-        const edges = findLoop.GetEdges();
-        const result = [];
-        for (const edge of edges) {
-            const index = parent.GetEdgeIndex(edge);
-            const id = visual.CurveEdge.simpleName(simpleName, index);
-            if (this.db.hasTopologyItem(id)) {
-                const views = this.db.lookupTopologyItemById(id).views;
-                const view = [...views][0] as visual.CurveEdge;
-                result.push(view);
+        const result: visual.CurveEdge[] = [];
+        for (const edgeView of parentItem.edges) {
+            const info = kernel.queries.getEdgeInfo(handle.raw, edgeView.index);
+            if (info.ok && info.value.adjacentFaceIds.includes(chosenFaceId)) {
+                result.push(edgeView);
             }
         }
         return result;

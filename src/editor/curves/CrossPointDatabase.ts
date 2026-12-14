@@ -1,12 +1,97 @@
+import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
-import { point2point } from '../../util/Conversion';
+import { getKernel } from '../../kernel';
+import { HandleRef } from '../../kernel/smlib/handle-ref';
 import { CrossPointMemento, MementoOriginator } from '../History';
 import { Transaction } from './ContourManager';
+
+export interface InfiniteLineCurve {
+    readonly kind: 'line';
+    readonly origin: THREE.Vector3;
+    readonly direction: THREE.Vector3;
+}
+
+export type CrossableCurve = HandleRef | InfiniteLineCurve;
+
+function isInfiniteLine(c: CrossableCurve): c is InfiniteLineCurve {
+    return !(c instanceof HandleRef) && (c as InfiniteLineCurve)?.kind === 'line';
+}
+
+function intersectInfiniteLines(
+    a: InfiniteLineCurve,
+    b: InfiniteLineCurve,
+    tol = 1e-3,
+): { point: THREE.Vector3; tA: number; tB: number } | undefined {
+    const d1 = a.direction;
+    const d2 = b.direction;
+    const w = new THREE.Vector3().subVectors(a.origin, b.origin);
+    const bDot = d1.dot(d2);
+    const denom = 1 - bDot * bDot;
+    if (denom < 1e-10) return undefined; // parallel or collinear
+
+    const d = d1.dot(w);
+    const e = d2.dot(w);
+    const tA = (bDot * e - d) / denom;
+    const tB = (e - bDot * d) / denom;
+
+    const p1 = a.origin.clone().addScaledVector(d1, tA);
+    const p2 = b.origin.clone().addScaledVector(d2, tB);
+    if (p1.distanceTo(p2) > tol) return undefined;
+
+    return { point: p1.add(p2).multiplyScalar(0.5), tA, tB };
+}
+
+function intersectLineWithHandle(
+    line: InfiniteLineCurve,
+    curve: HandleRef,
+    tol = 1e-3,
+): Array<{ point: THREE.Vector3; tLine: number; tCurve: number }> {
+    const kernel = getKernel();
+    const bboxRes = kernel.queries.getBoundingBox(curve.raw);
+    let center = line.origin.clone();
+    let halfLen = 1000;
+    if (bboxRes.ok) {
+        const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
+        const min = new THREE.Vector3(minX, minY, minZ);
+        const max = new THREE.Vector3(maxX, maxY, maxZ);
+        const boxCenter = min.clone().add(max).multiplyScalar(0.5);
+        const diag = min.distanceTo(max);
+        const proj = boxCenter.clone().sub(line.origin).dot(line.direction);
+        center = line.origin.clone().addScaledVector(line.direction, proj);
+        halfLen = Math.max(1000, diag * 5 + 10);
+    }
+
+    const start = center.clone().addScaledVector(line.direction, -halfLen);
+    const end = center.clone().addScaledVector(line.direction, halfLen);
+    const segRes = kernel.curves.createLine({
+        start: [start.x, start.y, start.z],
+        end: [end.x, end.y, end.z],
+    });
+    if (!segRes.ok) return [];
+
+    try {
+        const intRes = kernel.queries.intersectCurves({
+            curveA: segRes.value,
+            curveB: curve.raw,
+            tolerance: tol,
+        });
+        if (!intRes.ok) return [];
+        const results: Array<{ point: THREE.Vector3; tLine: number; tCurve: number }> = [];
+        for (const hit of intRes.value) {
+            const pt = new THREE.Vector3(hit.point[0], hit.point[1], hit.point[2]);
+            const tLine = pt.clone().sub(line.origin).dot(line.direction);
+            results.push({ point: pt, tLine, tCurve: hit.paramB });
+        }
+        return results;
+    } finally {
+        kernel.lifecycle.disposeHandle(segRes.value);
+    }
+}
 
 export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> {
     private readonly curve2touched = new Map<gk.SimpleName, ReadonlySet<gk.SimpleName>>();
     private readonly id2cross = new Map<gk.SimpleName, ReadonlySet<CrossPoint>>();
-    private readonly id2curve = new Map<gk.SimpleName, gk.Curve3D>();
+    private readonly id2curve = new Map<gk.SimpleName, CrossableCurve>();
     private readonly _crosses: Set<CrossPoint> = new Set();
     get crosses(): ReadonlySet<CrossPoint> { return this._crosses }
 
@@ -16,7 +101,7 @@ export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> 
         }
     }
 
-    add(id: gk.SimpleName, curve: gk.Curve3D) {
+    add(id: gk.SimpleName, curve: CrossableCurve) {
         const { curve2touched, _crosses: allCrosses, id2cross } = this;
         const { crosses: newCrosses, touched } = this.calculate(id, curve);
 
@@ -39,28 +124,68 @@ export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> 
             const orig2 = new Set(id2cross.get(cross.on2.id));
             orig2.add(cross);
             id2cross.set(cross.on2.id, orig2);
-            
+
             allCrosses.add(cross);
         }
         return newCrosses;
     }
 
-    private calculate(name: gk.SimpleName, curve: gk.Curve3D): { crosses: Set<CrossPoint>, touched: Set<gk.SimpleName> } {
+    private calculate(name: gk.SimpleName, curve: CrossableCurve): { crosses: Set<CrossPoint>, touched: Set<gk.SimpleName> } {
         const { allCurves } = this;
         const touched = new Set<gk.SimpleName>();
-
         const crosses = new Set<CrossPoint>();
+        const kernel = getKernel();
+
         for (const { id: otherName, curve: other } of allCurves) {
-            const { count, result1, result2 } = gk.ActionPoint.CurveCurveIntersection3D(curve, other, 10e-3,)
-            if (count > 0) {
-                touched.add(otherName);
-                for (let i = 0; i < count; i++) {
-                    const position = curve.PointOn(result1[i]);
-                    const cross = new CrossPoint(
-                        point2point(position),
-                        new PointOnCurve(name, result1[i], curve.GetTMin(), curve.GetTMax()),
-                        new PointOnCurve(otherName, result2[i], other.GetTMin(), other.GetTMax()));
-                    crosses.add(cross);
+            if (isInfiniteLine(curve) && isInfiniteLine(other)) {
+                const hit = intersectInfiniteLines(curve, other, 1e-3);
+                if (hit) {
+                    touched.add(otherName);
+                    crosses.add(new CrossPoint(
+                        hit.point,
+                        new PointOnCurve(name, hit.tA, -Infinity, Infinity),
+                        new PointOnCurve(otherName, hit.tB, -Infinity, Infinity),
+                    ));
+                }
+            } else if (isInfiniteLine(curve) && other instanceof HandleRef) {
+                const hits = intersectLineWithHandle(curve, other, 1e-3);
+                if (hits.length > 0) {
+                    touched.add(otherName);
+                    for (const hit of hits) {
+                        crosses.add(new CrossPoint(
+                            hit.point,
+                            new PointOnCurve(name, hit.tLine, -Infinity, Infinity),
+                            new PointOnCurve(otherName, hit.tCurve, 0, 1),
+                        ));
+                    }
+                }
+            } else if (curve instanceof HandleRef && isInfiniteLine(other)) {
+                const hits = intersectLineWithHandle(other, curve, 1e-3);
+                if (hits.length > 0) {
+                    touched.add(otherName);
+                    for (const hit of hits) {
+                        crosses.add(new CrossPoint(
+                            hit.point,
+                            new PointOnCurve(name, hit.tCurve, 0, 1),
+                            new PointOnCurve(otherName, hit.tLine, -Infinity, Infinity),
+                        ));
+                    }
+                }
+            } else if (curve instanceof HandleRef && other instanceof HandleRef) {
+                const intRes = kernel.queries.intersectCurves({
+                    curveA: curve.raw,
+                    curveB: other.raw,
+                    tolerance: 1e-3,
+                });
+                if (intRes.ok && intRes.value.length > 0) {
+                    touched.add(otherName);
+                    for (const hit of intRes.value) {
+                        crosses.add(new CrossPoint(
+                            new THREE.Vector3(hit.point[0], hit.point[1], hit.point[2]),
+                            new PointOnCurve(name, hit.paramA, 0, 1),
+                            new PointOnCurve(otherName, hit.paramB, 0, 1),
+                        ));
+                    }
                 }
             }
         }
@@ -74,7 +199,7 @@ export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> 
     remove(id: gk.SimpleName) {
         const data = this.cascade(id);
 
-        const readd = new Map<gk.SimpleName, gk.Curve3D>();
+        const readd = new Map<gk.SimpleName, CrossableCurve>();
         for (const touchee of data.dirty) {
             readd.set(touchee, this.id2curve.get(touchee)!);
             this.removeInfo(touchee);
@@ -117,7 +242,7 @@ export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> 
         curve2touched.delete(id);
         const invalidatedCrosses = id2cross.get(id)!;
         if (invalidatedCrosses === undefined) return;
-        
+
         for (const cross of invalidatedCrosses) {
             crosses.delete(cross);
         }

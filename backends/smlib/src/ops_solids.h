@@ -4,6 +4,7 @@
 #include "error_mapper.h"
 #include "topology_id.h"
 
+#include <cstdint>
 #include <vector>
 
 class SmBrep;
@@ -71,6 +72,99 @@ bool MirrorBrepOp(
     const SmBrep* source,
     const Vec3& planeOrigin,
     const Vec3& planeNormal,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+// Phase 3 (T3.1 / T3.2 / T3.3) advanced solid & region operators
+
+bool FilletEdgesOp(
+    const SmBrep* source,
+    const std::vector<uint32_t>& edgeIds,
+    double radius,
+    uint32_t crossSectionType,
+    uint32_t continuity,
+    double thumbweight,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool ChamferEdgesOp(
+    const SmBrep* source,
+    const std::vector<uint32_t>& edgeIds,
+    double distance,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool LoftCurvesOp(
+    const std::vector<std::vector<const SmCurve*>>& profiles,
+    uint32_t degree,
+    bool capEnds,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool PipeSweepOp(
+    const SmCurve* pathCurve,
+    double radius,
+    bool capEnds,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool CurveSweepOp(
+    const std::vector<const SmCurve*>& profileCurves,
+    const SmCurve* pathCurve,
+    bool capEnds,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool ShellSolidOp(
+    const SmBrep* source,
+    const std::vector<uint32_t>& openFaceIds,
+    double thickness,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool OffsetBrepOp(
+    const SmBrep* source,
+    double distance,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool CreatePlanarRegionOp(
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    const std::vector<const SmCurve*>& outerLoopCurves,
+    const std::vector<std::vector<const SmCurve*>>& innerHoleLoops,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool RemoveFilletOp(
+    const SmBrep* source,
+    const std::vector<uint32_t>& faceIds,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool DraftExtrudeOp(
+    const std::vector<const SmCurve*>& profileCurves,
+    double height,
+    double draftAngleDeg,
+    bool capEnds,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool PushPullPlanarFaceOp(
+    const SmBrep* source,
+    uint32_t faceId,
+    double distance,
     SolidOpResult& outResult,
     MappedError& outError
 );

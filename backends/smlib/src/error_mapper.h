@@ -2,7 +2,9 @@
 
 #include <SmApiTypes.h>
 
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace crane::smlib {
 
@@ -10,6 +12,7 @@ struct MappedError {
     std::string code;
     std::string message;
     int smStatus = 0;
+    std::vector<uint32_t> failingTopologyIds;
 };
 
 MappedError MapSmStatus(

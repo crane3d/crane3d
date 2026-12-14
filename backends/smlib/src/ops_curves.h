@@ -94,6 +94,18 @@ bool CreateInterpolatedSplineCurve(
     MappedError& outError
 );
 
+bool CreateSpiralCurve(
+    const Vec3& origin,
+    const Vec3& axis,
+    const Vec3& startPoint,
+    double turns,
+    double height,
+    double radiusEnd,
+    bool hasRadiusEnd,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
 bool OffsetCurveOp(
     const SmCurve* source,
     double distance,

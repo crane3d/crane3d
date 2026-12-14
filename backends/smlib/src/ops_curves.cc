@@ -870,4 +870,69 @@ bool EvaluateCurveOp(
     return true;
 }
 
+
+bool CreateSpiralCurve(
+    const Vec3& origin,
+    const Vec3& axis,
+    const Vec3& startPoint,
+    double turns,
+    double height,
+    double radiusEnd,
+    bool hasRadiusEnd,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    outCurve = nullptr;
+    if (!IsFiniteVec3(origin) || !IsFiniteVec3(axis) || !IsFiniteVec3(startPoint) ||
+        !std::isfinite(turns) || !std::isfinite(height) ||
+        (hasRadiusEnd && (!std::isfinite(radiusEnd) || radiusEnd < 0.0))) {
+        outError = {"INVALID_INPUT", "createSpiral: parameters must be finite", 0};
+        return false;
+    }
+    if (std::abs(turns) < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createSpiral: turns must be non-zero", 0};
+        return false;
+    }
+    Vec3 zAxis;
+    if (!Normalize(axis, zAxis)) {
+        outError = {"INVALID_INPUT", "createSpiral: axis must be non-zero", 0};
+        return false;
+    }
+    // Project (startPoint - origin) perpendicular to zAxis to determine initial radial vector
+    Vec3 rel = {startPoint[0] - origin[0], startPoint[1] - origin[1], startPoint[2] - origin[2]};
+    double axialOffset = rel[0] * zAxis[0] + rel[1] * zAxis[1] + rel[2] * zAxis[2];
+    Vec3 radial = {
+        rel[0] - axialOffset * zAxis[0],
+        rel[1] - axialOffset * zAxis[1],
+        rel[2] - axialOffset * zAxis[2],
+    };
+    double r0 = std::sqrt(radial[0] * radial[0] + radial[1] * radial[1] + radial[2] * radial[2]);
+    if (r0 < 1.0e-9) {
+        outError = {"INVALID_INPUT", "createSpiral: startPoint lies on axis (zero radius)", 0};
+        return false;
+    }
+    Vec3 xAxis = {radial[0] / r0, radial[1] / r0, radial[2] / r0};
+    Vec3 yAxis = Cross(zAxis, xAxis);
+    double r1 = hasRadiusEnd ? radiusEnd : r0;
+
+    int stepsPerTurn = 32;
+    int totalSteps = std::max(16, std::min(2048, static_cast<int>(std::ceil(std::abs(turns) * stepsPerTurn))));
+    std::vector<Vec3> pts;
+    pts.reserve(static_cast<size_t>(totalSteps) + 1);
+    for (int i = 0; i <= totalSteps; ++i) {
+        double u = static_cast<double>(i) / static_cast<double>(totalSteps);
+        double theta = u * turns * 2.0 * kPi;
+        double r = r0 + (r1 - r0) * u;
+        double h = axialOffset + height * u;
+        double c = std::cos(theta);
+        double s = std::sin(theta);
+        pts.push_back({
+            origin[0] + r * (c * xAxis[0] + s * yAxis[0]) + h * zAxis[0],
+            origin[1] + r * (c * xAxis[1] + s * yAxis[1]) + h * zAxis[1],
+            origin[2] + r * (c * xAxis[2] + s * yAxis[2]) + h * zAxis[2],
+        });
+    }
+    return CreateInterpolatedSplineCurve(pts, false, outCurve, outError);
+}
+
 }  // namespace crane::smlib

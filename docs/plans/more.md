@@ -229,6 +229,38 @@ Three.js 显示
 - **验收标准**：拔模、槽口、镜像/对称、阵列、移动/旋转/缩放/放置命令全部去除 Three.js 几何计算。
 
 ### Phase 4：全量验收与架构守卫（P3）
-- **静态门禁**：运行 `node tools/audit-three-geometry.cjs`，确认全部 49 个建模 Factory 与 73 个几何建模命令中 **Three.js 几何计算违规项清零**（仅允许视口/Gizmo 显示定位）。
+- **静态门禁**：运行 `node tools/audit-three-geometry.cjs --strict`，强制满足第九章定义的**最终检验标准**（几何建模 Factory 层 `three` 引用清零、几何建模 Command 层 Three.js 几何计算清零/引用清零、公共求交层清零）。
 - **自动化测试**：全量 Jest 单元测试（含 SMLib 原生绑定与 Mock 测试）100% 通过。
 - **端到端交互验证**：在 Electron 应用中逐类验证曲线绘制、捕捉交点、实体拉伸/切割/拔模/槽口/镜像、轮廓倒角/段偏移、阵列与放置操作，确认几何精度与交互流畅度无回退。
+
+---
+
+## 九、`src/commands/` 彻底去除 Three.js 引用的可行性结论与最终检验标准
+
+对 `src/commands/` 目录中全部 **74 个**包含 `import ... from 'three'` 的文件进行逐类核查后，结论为：**按“几何建模逻辑”口径可以彻底清零 `three` 引用，但不能对整个 `src/commands/` 目录做无差别清零**——因为该目录下混放了 4 类本身属于 Three.js 渲染/交互职责边界的文件：
+
+| 类别 | 文件数 | 典型文件 | 为何保留 `three` 引用 |
+|---|---:|---|---|
+| 3D 视口操控手柄（`*Gizmo.ts`） | 19 | `MoveGizmo.ts`, `ExtrudeGizmo.ts`, `FilletGizmo.ts` 等 | 继承 `THREE.Object3D`，负责渲染 `THREE.Mesh/Line` 与鼠标拖拽交互，属显示层职责 |
+| 材质编辑模块（`material/`） | 2 | `SetMaterialCommand.ts`, `MaterialDialog.tsx` | 直接编辑 WebGL 渲染材质（`THREE.MeshPhysicalMaterial` / `THREE.Color`），非几何建模 |
+| 网格导出工厂 | 1 | `src/commands/export/ExportFactory.ts` | 基于 `THREE.BufferGeometry` 导出 OBJ/STL/GLTF 网格 |
+| 空对象/参考图变换工厂 | 1 | `src/commands/translate/TranslateEmptyFactory.ts` | 操作视口参考图（`THREE.Object3D`），无 SMLib 几何实体 |
+
+除上述 **23 个**纯渲染/交互/导出文件外，其余 **51 个几何建模文件（32 个几何建模 Factory + 19 个几何建模 Command）**中引用 `three` 的原因只有两类，均可彻底清除：
+1. **几何计算与参数类型**（全部 32 个几何建模 Factory + 19 个 Command）：迁移至第七章列出的 SMLib 封装接口，统一使用内核无关的 `Vec3` / `Mat4` / `HandleRef`。
+2. **4 处预览材质常量与 10 处 Gizmo 朝向赋值**：
+   - `BooleanFactory.ts`、`MirrorFactory.ts`、`DraftSolidFactory.ts`、`TranslateItemFactory.ts` 中定义的 `THREE.MeshBasicMaterial` 预览材质常量，抽离至 `editor.materials` / `src/visual_model/`。
+   - `ExtrudeCommand.ts`、`LoftCommand.ts`、`PipeCommand.ts`、`RevolutionCommand.ts`、`ShellCommand.ts`、`CylinderCommand.ts` 等命令中调用的 `gizmo.quaternion.setFromUnitVectors(...)`，下沉封装为各 `*Gizmo.ts` 的语义方法（如 `gizmo.alignToAxis(dir: Vec3)`）。
+
+### 最终检验标准（计划完成门禁）
+
+本迁移计划以以下 4 项作为**最终验收标准**，全部满足方可视为完成：
+
+1. **几何建模 Factory 层 `three` 引用清零（硬指标）**
+   - `src/commands/` 下所有几何建模 `*Factory.ts`（白名单仅排除 `ExportFactory.ts` 与 `TranslateEmptyFactory.ts`）中，**`import ... from 'three'` 数量 = 0**，全部几何建模逻辑仅通过 `src/kernel` 的 SMLib 封装接口完成。
+2. **几何建模 Command 层 `three` 引用清零（硬指标）**
+   - `src/commands/` 下全部 73 个几何建模命令所在文件（白名单仅排除 `SetMaterialCommand.ts`）中，将 Gizmo 朝向对齐下沉至 `*Gizmo.ts`、边界坐标统一转为 `Vec3` 后，**`import ... from 'three'` 数量 = 0**（不再存在任何 Three.js 几何计算或 `THREE.*` 直接引用）。
+3. **静态审计脚本零违规**
+   - 运行 `node tools/audit-three-geometry.cjs --strict` 退出码为 `0`：白名单（`*Gizmo.ts`、`material/`、`ExportFactory.ts`、`TranslateEmptyFactory.ts`）之外的 `src/commands/` 文件 `three` 导入为 0，且 `CrossPointDatabase.ts` 等公共捕捉求交模块 Three.js 几何计算为 0。
+4. **编译、单测与 Electron 实操验证通过**
+   - `npx tsc --noEmit` 0 错误、全量 Jest 单元测试 100% 通过、Electron 实际建模交互验证无回退。

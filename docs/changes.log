@@ -20,6 +20,11 @@
 
 ## Detailed Development Log
 
+### 2026-12-14 — Remove Obsolete Windows Build Artifacts
+
+- Removed the legacy `c3d.node`, `c3d.dll`, `vccorlib140.dll`, and `vcomp140.dll` binaries from `build/Release`. Git now ignores the generated Electron Forge `.forge-meta` file.
+- With the obsolete files removed, all 23 tests in the SMLib analytical primitives and kernel methods suites pass.
+
 ### 2026-12-14 — Array and Moving Boolean TypeScript Fixes
 
 - **Changes**:

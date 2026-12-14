@@ -1,15 +1,16 @@
 import * as THREE from "three";
-import { getKernel } from '../../kernel';
+import * as gk from '../../kernel/kernel';
 import CommandRegistry from '../../components/atom/CommandRegistry';
-import { CrossPoint, CrossPointDatabase, PointOnCurve } from '../../editor/curves/CrossPointDatabase';
+import { CrossPoint, CrossPointDatabase } from '../../editor/curves/CrossPointDatabase';
 import { DatabaseLike } from "../../editor/DatabaseLike";
 import { EditorSignals } from '../../editor/EditorSignals';
 import { ConstructionPlane } from "../../editor/snaps/ConstructionPlaneSnap";
-import { AxisAxisCrossPointSnap, CurveEdgeSnap, CurveEndPointSnap, CurvePointSnap, CurveSnap, FaceCenterPointSnap, FaceSnap } from "../../editor/snaps/Snaps";
+import { AxisAxisCrossPointSnap, AxisCurveCrossPointSnap, CurveEdgeSnap, CurveEndPointSnap, CurvePointSnap, CurveSnap, FaceCenterPointSnap, FaceSnap } from "../../editor/snaps/Snaps";
 import { AxisSnap, LineAxisSnap, PointAxisSnap } from "../../editor/snaps/AxisSnap";
 import { PlaneSnap } from "../../editor/snaps/PlaneSnap";
 import { PointSnap } from "../../editor/snaps/PointSnap";
 import { ChoosableSnap, RaycastableSnap, OrRestriction, Restriction, Snap } from "../../editor/snaps/Snap";
+import { inst2curve } from '../../util/Conversion';
 import * as visual from "../../visual_model/VisualModel";
 import { PointResult, SnapCollection } from './PointPicker';
 import { X, Y, Z } from "../../util/Constants";
@@ -30,20 +31,20 @@ export class PointPickerModel {
     private restrictionPoint?: THREE.Vector3;
     private restrictionPlane?: PlaneSnap;
 
-    private readonly axes = new Map<number, AxisSnap>();
+    private readonly originalCrosses: CrossPointDatabase;
+    private crosses: CrossPointDatabase;
 
     constructor(
         private readonly db: DatabaseLike,
-        _originalCrosses: CrossPointDatabase,
+        originalCrosses: CrossPointDatabase,
         private readonly registry: CommandRegistry,
         private readonly signals: EditorSignals
     ) {
-        this.resetAxes();
-    }
-
-    private resetAxes() {
-        this.axes.clear();
-        for (const axis of XYZ) this.axes.set(-this.axes.size - 1, axis);
+        this.originalCrosses = new CrossPointDatabase(originalCrosses);
+        this.addAxisCrosses(AxisSnap.X, this.originalCrosses);
+        this.addAxisCrosses(AxisSnap.Y, this.originalCrosses);
+        this.addAxisCrosses(AxisSnap.Z, this.originalCrosses);
+        this.crosses = new CrossPointDatabase(this.originalCrosses);
     }
 
     restrictionSnapsFor(): RaycastableSnap[] {
@@ -82,7 +83,7 @@ export class PointPickerModel {
     private makeSnapsForPickedPoints(): void {
         const { pickedPointSnaps, straightSnaps, facePreferenceMode } = this;
 
-        this.resetAxes();
+        this.crosses = new CrossPointDatabase(this.originalCrosses);
 
         const results = new SnapCollection();
         if (pickedPointSnaps.length > 0) {
@@ -164,25 +165,31 @@ export class PointPickerModel {
         this.otherAddedSnaps.update();
     }
 
+    private counter = -1; // counter descends from -1 to avoid conflicting with objects in the geometry database
+    private readonly cross2axis = new Map<gk.SimpleName, AxisSnap>();
+    private addAxisCrosses(axis: AxisSnap, into = this.crosses): Set<CrossPoint> {
+        const counter = this.counter--;
+        const crosses = into.add(counter, { kind: 'line', origin: axis.o.clone(), direction: axis.n.clone().normalize() });
+        this.cross2axis.set(counter, axis);
+        return crosses;
+    }
+
     private addAxis(axis: PointAxisSnap, into: SnapCollection, other: Snap[]) {
-        into.push(axis);
-        other.push(axis);
-        // Negative IDs keep temporary axes separate from database geometry.
-        const id = -this.axes.size - 1;
-        for (const [otherId, previous] of this.axes) {
-            const result = getKernel().queries.intersectAxes(
-                axis.o.toArray(), axis.n.toArray(), previous.o.toArray(), previous.n.toArray());
-            if (!result.ok) throw new Error(result.error.message);
-            if (!result.value) continue;
-            const { point, paramA, paramB } = result.value;
-            const position = new THREE.Vector3(...point);
-            if (position.manhattanDistanceTo(axis.o) < 10e-3) continue;
-            const cross = new CrossPoint(position,
-                new PointOnCurve(id, paramA, -Infinity, Infinity),
-                new PointOnCurve(otherId, paramB, -Infinity, Infinity));
-            into.push(new AxisAxisCrossPointSnap(cross, axis, previous));
+        into.push(axis); other.push(axis);
+        const crosses = this.addAxisCrosses(axis);
+        for (const cross of crosses) {
+            if (cross.position.manhattanDistanceTo(axis.o) < 10e-3)
+                continue;
+            const antecedentAxis = this.cross2axis.get(cross.on2.id);
+            if (antecedentAxis !== undefined) {
+                into.push(new AxisAxisCrossPointSnap(cross, axis, antecedentAxis));
+            } else {
+                const { view, model } = this.db.lookupItemById(cross.on2.id);
+                const curve = this.db.lookupHandle?.(view) ?? inst2curve(model)!;
+                const curveSnap = new CurveSnap(view as visual.SpaceInstance<visual.Curve3D>, curve);
+                into.push(new AxisCurveCrossPointSnap(cross, axis, curveSnap));
+            }
         }
-        this.axes.set(id, axis);
     }
 
     addAxesAt(point: THREE.Vector3, orientation = new THREE.Quaternion(), axisSnaps: Iterable<AxisSnap> = this.straightSnaps, into: SnapCollection = this.otherAddedSnaps, other: Snap[] = []) {

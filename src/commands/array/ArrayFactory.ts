@@ -3,7 +3,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Mat4 } from '../../kernel/index';
 import { derive } from "../../command/FactoryBuilder";
 import { GeometryFactory } from '../../command/GeometryFactory';
-import { point2point, unit, vec2vec } from "../../util/Conversion";
+import { unit } from "../../util/Conversion";
 import * as visual from "../../visual_model/VisualModel";
 
 const maxItems = 1_000;
@@ -66,11 +66,6 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
     center = new THREE.Vector3();
     isAlongAxis = false;
 
-    protected get params() {
-        const { isPolar, dir1, step1, num1, dir2, step2, num2, center, isAlongAxis } = this;
-        return new gk.DuplicationMeshValues(isPolar, vec2vec(dir1, 1), unit(step1), num1, vec2vec(dir2, 1), step2, num2, point2point(center), isAlongAxis);
-    }
-
     async calculate() {
         const { _solid, _curve, start } = this;
         const item = _solid?.model ?? _curve?.model
@@ -78,7 +73,8 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
             ?? (_curve?.view !== undefined ? this.db.lookupHandle?.(_curve.view) : undefined);
         if (item === undefined) throw new Error("invalid precondition");
 
-        if (item instanceof HandleRef) {
+        if ((item as unknown) instanceof HandleRef) {
+            const ref = item as unknown as HandleRef;
             const kernel = getKernel();
             const matrices: THREE.Matrix4[] = [];
             const d1 = (this.dir1 ?? new THREE.Vector3(1, 0, 0)).clone().normalize();
@@ -114,28 +110,14 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
                 const out: HandleRef[] = [];
                 for (const m of sliced) {
                     const mat4 = Array.from(m.elements) as unknown as Mat4;
-                    const res = kernel.lifecycle.transformHandle(item.raw, mat4);
+                    const res = kernel.lifecycle.transformHandle(ref.raw, mat4);
                     if (!res.ok) throw new Error(res.error.message);
                     out.push(new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); }));
                 }
-                return out;
+                return out as unknown as gk.Item[];
             });
         }
-        const { params } = this;
-        const result = [];
-        let matrices = params.GenerateTransformMatrices();
-        matrices = matrices.slice(start, maxItems); // NOTE: a bit paranoid about users making a mistake
-        let normalize = matrices[0];
-        normalize = normalize.Div(new gk.Matrix3D());
-        const normalized = item.Duplicate().Cast<gk.Item>(item.IsA());
-        normalized.Transform(normalize);
-        for (const matrix of matrices) {
-            const dup = normalized.Duplicate().Cast<gk.Item>(normalized.IsA());
-            dup.Transform(matrix);
-            if (dup instanceof gk.Curve3D) result.push(new gk.SpaceInstance(dup));
-            else result.push(dup);
-        }
-        return result;
+        throw new Error("SMLib handle required for ArrayFactory");
     }
 
     get originalItem() {
@@ -192,8 +174,4 @@ export class RectangularArrayFactory extends AbstractArrayFactory {
         this.step1 = this.num1 === 1 ? distance1 : distance1 / (this.num1 - 1);
     }
 
-    protected get params() {
-        const { isPolar, dir1, step1, num1, dir2, step2, num2, center, isAlongAxis } = this;
-        return new gk.DuplicationMeshValues(isPolar, vec2vec(dir1, 1), unit(step1), num1, vec2vec(dir2, 1), unit(step2), Math.max(num2, 1), point2point(center), isAlongAxis);
-    }
 }

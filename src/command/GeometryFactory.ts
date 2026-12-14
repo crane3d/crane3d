@@ -155,22 +155,7 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
         try {
             const unarray = await this.calculate();
             geometries = toArray(unarray);
-            let detached: (gk.Item | HandleRef)[] = [];
-            const hasLegacySolid = geometries.some(item => !(item instanceof HandleRef) && item instanceof gk.Solid);
-            if (hasLegacySolid) {
-                const names = new gk.SNameMaker(gk.CreatorType.DetachSolid, gk.ESides.SideNone, 0);
-                for (const item of geometries) {
-                    if (!(item instanceof HandleRef) && item instanceof gk.Solid) {
-                        const { parts } = gk.ActionSolid.DetachParts(item, false, names);
-                        detached = detached.concat(parts);
-                        detached.push(item);
-                    } else {
-                        detached.push(item);
-                    }
-                }
-            } else {
-                detached = geometries;
-            }
+            const detached: (gk.Item | HandleRef)[] = geometries;
             const promises = [];
             const zipped = this.zip(this.originalItems, detached, this.shouldRemoveOriginalItemOnCommit);
             for (const [from, to] of zipped) {

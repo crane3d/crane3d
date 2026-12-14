@@ -15,7 +15,7 @@ on:
 
 jobs:
   build-and-lint:
-    name: Lint, Typecheck & Build (${{ matrix.os }})
+    name: Build SMLib, Lint, Typecheck, Test & Package (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -25,6 +25,10 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Initialize external/usd-brep submodule
+        shell: bash
+        run: git submodule update --init external/usd-brep
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -36,39 +40,24 @@ jobs:
         shell: bash
         run: yarn install --immutable || yarn install --no-immutable
 
+      - name: Build SMLib native addon
+        shell: bash
+        run: yarn build:smlib
+
       - name: Lint TypeScript
         run: yarn lint
 
       - name: TypeScript type check
         run: yarn exec tsc --noEmit
 
-      - name: Verify C++ codegen (when vendor/c3d exists)
+      - name: Run kernel and Phase 1 integration tests
+        run: yarn exec jest __tests__/kernel/ __tests__/visual_model/smlib-visual-pipeline.test.ts __tests__/commands/Box.test.ts __tests__/commands/Cylinder.test.ts
+
+      - name: Package application
         shell: bash
         run: |
-          if [ -d "vendor/c3d" ]; then
-            yarn generate
-          else
-            echo "Skipping C++ codegen: vendor/c3d is not present in repository."
+          if [ ! -f "build/Release/smlib.node" ]; then
+            echo "Error: build/Release/smlib.node is missing."
+            exit 1
           fi
-
-      - name: Package application (when platform prebuilt c3d binaries exist)
-        shell: bash
-        run: |
-          if [ ! -f "build/Release/c3d.node" ]; then
-            echo "Skipping electron-forge package: build/Release/c3d.node is not present."
-            exit 0
-          fi
-
-          case "${{ runner.os }}" in
-            Windows)
-              ls build/Release/*.dll >/dev/null 2>&1 || { echo "Skipping package: no Windows *.dll found."; exit 0; }
-              ;;
-            macOS)
-              ls build/Release/*.dylib >/dev/null 2>&1 || { echo "Skipping package: no macOS *.dylib found."; exit 0; }
-              ;;
-            Linux)
-              ls build/Release/*.so >/dev/null 2>&1 || { echo "Skipping package: no Linux *.so found."; exit 0; }
-              ;;
-          esac
-
           yarn package

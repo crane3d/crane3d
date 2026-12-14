@@ -1,4 +1,5 @@
 import * as c3d from '../../kernel/kernel';
+import { HandleRef } from '../../kernel/index';
 import { delegate, derive } from '../../command/FactoryBuilder';
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
 import { groupBy, MultiGeometryFactory } from '../../command/MultiFactory';
@@ -170,7 +171,7 @@ export class MaxFilletFactory extends GeometryFactory implements FilletParams {
     private updater = new FilletFactory(this.db, this.materials, this.signals, this.cache);
     readonly factories = [this.searcher, this.updater];
 
-    private max = new Max<c3d.Item | c3d.Item[]>(this.searcher);
+    private max = new Max<c3d.Item | HandleRef | (c3d.Item | HandleRef)[]>(this.searcher);
 
     calculate() {
         return this.max.exec(this.distance1, this.distance2, (d1, d2) => {

@@ -76,12 +76,9 @@ export abstract class PossiblyBooleanFactory<GF extends GeometryFactory> extends
     }
 
     async calculatePhantoms(): Promise<PhantomInfo[]> {
+        if (this.targets.length === 0 || this.newBody)
+            return [];
         const { phantoms, isOverlapping, isSurface } = await this.beforeCalculate();
-
-        if (this.targets.length === 0)
-            return [];
-        if (this.newBody)
-            return [];
         if (this.operationType === c3d.OperationType.Union)
             return [];
         if (!isOverlapping)

@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { Vector3 } from "three";
-import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef, Mat4 } from '../../kernel/index';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
-import { composeMainName, point2point } from "../../util/Conversion";
 import { MultiBooleanFactory } from "../boolean/BooleanFactory";
 import { PossiblyBooleanFactory } from "../boolean/PossiblyBooleanFactory";
 import { CenterRectangleFactory, DiagonalRectangleFactory, ThreePointRectangleFactory } from "../rect/RectangleFactory";
@@ -21,18 +20,88 @@ export interface EditBoxParams {
     height: number;
 }
 
-abstract class BoxFactory extends GeometryFactory implements BoxParams, EditBoxParams {
-    protected names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.ElementarySolid, this.db.version), c3d.ESides.SideNone, 0);
+const AXIS_ALIGN_EPS = 1e-6;
 
+function isAxisAlignedUnit(v: THREE.Vector3): boolean {
+    const ax = Math.abs(v.x);
+    const ay = Math.abs(v.y);
+    const az = Math.abs(v.z);
+    const max = Math.max(ax, ay, az);
+    const sum = ax + ay + az;
+    return max > 1 - AXIS_ALIGN_EPS && sum - max < AXIS_ALIGN_EPS;
+}
+
+async function createBoxHandleFromCorners(corners: FourCorners): Promise<HandleRef> {
+    const u = new THREE.Vector3().subVectors(corners.p2, corners.p1);
+    const v = new THREE.Vector3().subVectors(corners.p3, corners.p2);
+    const w = new THREE.Vector3().subVectors(corners.p4, corners.p3);
+
+    const width = u.length();
+    const length = v.length();
+    const height = w.length();
+
+    if (width < 1e-5 || length < 1e-5 || height < 1e-5) {
+        throw new ValidationError("invalid box dimensions");
+    }
+
+    const center = new THREE.Vector3()
+        .copy(corners.p1)
+        .addScaledVector(u, 0.5)
+        .addScaledVector(v, 0.5)
+        .addScaledVector(w, 0.5);
+
+    const ex = u.clone().divideScalar(width);
+    const ey = v.clone().divideScalar(length);
+    const ez = w.clone().divideScalar(height);
+
+    const kernel = getKernel();
+    const queue = getKernelQueue();
+
+    return queue.enqueue(() => {
+        if (isAxisAlignedUnit(ex) && isAxisAlignedUnit(ey) && isAxisAlignedUnit(ez)) {
+            const dx = Math.abs(u.x) + Math.abs(v.x) + Math.abs(w.x);
+            const dy = Math.abs(u.y) + Math.abs(v.y) + Math.abs(w.y);
+            const dz = Math.abs(u.z) + Math.abs(v.z) + Math.abs(w.z);
+            const res = kernel.primitives.createBox({
+                center: [center.x, center.y, center.z],
+                size: [dx, dy, dz],
+            });
+            if (!res.ok) throw new ValidationError(res.error.message);
+            return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+        }
+
+        // Oriented box: build centered at origin and apply rigid transform
+        const rawRes = kernel.primitives.createBox({
+            center: [0, 0, 0],
+            size: [width, length, height],
+        });
+        if (!rawRes.ok) throw new ValidationError(rawRes.error.message);
+
+        const rightHandedZ = new THREE.Vector3().crossVectors(ex, ey);
+        if (rightHandedZ.dot(ez) < 0) {
+            ez.negate();
+        }
+        const matrix = new THREE.Matrix4().makeBasis(ex, ey, ez);
+        matrix.setPosition(center);
+
+        const xformRes = kernel.lifecycle.transformHandle(
+            rawRes.value,
+            matrix.elements as unknown as Mat4,
+        );
+        kernel.lifecycle.disposeHandle(rawRes.value);
+        if (!xformRes.ok) throw new ValidationError(xformRes.error.message);
+        return new HandleRef(xformRes.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+    }, { channelId: 'preview:primitive' });
+}
+
+abstract class BoxFactory extends GeometryFactory implements BoxParams, EditBoxParams {
     abstract p1: THREE.Vector3;
     abstract p2: THREE.Vector3;
     abstract p3: THREE.Vector3;
 
-    async calculate() {
-        const { p1, p2, p3, p4 } = this.orthogonal();
-
-        const points = [point2point(p1), point2point(p2), point2point(p3), point2point(p4),]
-        return c3d.ActionSolid.ElementarySolid(points, c3d.ElementaryShellType.Block, this.names);
+    async calculate(): Promise<HandleRef> {
+        const corners = this.orthogonal();
+        return createBoxHandleFromCorners(corners);
     }
 
     private static readonly AB = new THREE.Vector3();
@@ -41,7 +110,7 @@ abstract class BoxFactory extends GeometryFactory implements BoxParams, EditBoxP
 
     static heightNormal(p1: THREE.Vector3, p2: THREE.Vector3, p3: THREE.Vector3) {
         const { AB, BC, _heightNormal } = this;
-        AB.copy(p2).sub(p1)
+        AB.copy(p2).sub(p1);
         BC.copy(p3).sub(p2);
         return _heightNormal.copy(AB).cross(BC).normalize();
     }
@@ -72,7 +141,7 @@ export class ThreePointBoxFactory extends BoxFactory {
 
     static reorientHeight(_p1: THREE.Vector3, _p2: THREE.Vector3, _p3: THREE.Vector3, upper: THREE.Vector3, _width?: number, _length?: number, _height?: number) {
         const { height } = this;
-        let { p1, p2, p3 } = this;
+        const { p1, p2, p3 } = this;
         p1.copy(_p1); p2.copy(_p2); p3.copy(_p3);
 
         if (_width !== undefined) {
@@ -89,14 +158,12 @@ export class ThreePointBoxFactory extends BoxFactory {
         if (Math.abs(h) < 10e-5) throw new ValidationError("invalid height");
 
         const p4 = heightNormal.multiplyScalar(h).add(p3);
-        if (h < 0) [p1, p2] = [p2, p1];
-
         return { p1, p2, p3, p4, h };
     }
 
     protected orthogonal(width?: number, length?: number, height?: number) {
         const { p1, p2, p3 } = ThreePointRectangleFactory.orthogonal(this.p1, this.p2, this.p3);
-        return ThreePointBoxFactory.reorientHeight(p1, p2, p3, this.p4);
+        return ThreePointBoxFactory.reorientHeight(p1, p2, p3, this.p4, width, length, height);
     }
 
     get heightNormal(): THREE.Vector3 {
@@ -136,8 +203,6 @@ abstract class DiagonalBoxFactory extends BoxFactory implements DiagonalBoxParam
     get normal() { return this._normal }
 }
 
-const X = new THREE.Vector3(1, 0, 0);
-const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
 
 export class CornerBoxFactory extends DiagonalBoxFactory {
@@ -169,17 +234,15 @@ export class CornerBoxFactory extends DiagonalBoxFactory {
         this.__length = p3.distanceTo(p2);
         const AB = p2.clone().sub(p1).normalize();
         const BC = p3.clone().sub(p2).normalize();
-        const { h } = ThreePointBoxFactory.reorientHeight(p1, p2, p3, _p3);;
+        const { h } = ThreePointBoxFactory.reorientHeight(p1, p2, p3, _p3);
         this.__height = Math.abs(h);
         this.basis.makeBasis(AB, BC, normal);
     }
 
-    async calculate() {
+    async calculate(): Promise<HandleRef> {
         const { _width, _length, _height } = this;
-        const { p1, p2, p3, p4 } = this.orthogonal(_width, _length, _height);
-
-        const points = [point2point(p1), point2point(p2), point2point(p3), point2point(p4),]
-        return c3d.ActionSolid.ElementarySolid(points, c3d.ElementaryShellType.Block, this.names);
+        const corners = this.orthogonal(_width, _length, _height);
+        return createBoxHandleFromCorners(corners);
     }
 
     get corner1() { return this.p1 }

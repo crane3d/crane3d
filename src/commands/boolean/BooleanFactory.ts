@@ -55,7 +55,10 @@ export class BooleanFactory extends GeometryFactory implements BooleanParams {
         this.tools = [solid] as visual.Solid[] | c3d.Solid[];
     }
 
-    protected readonly names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.BooleanSolid, this.db.version), c3d.ESides.SideNone, 0);
+    private _names?: c3d.SNameMaker;
+    protected get names(): c3d.SNameMaker {
+        return this._names ??= new c3d.SNameMaker(composeMainName(c3d.CreatorType.BooleanSolid, this.db.version), c3d.ESides.SideNone, 0);
+    }
     protected _isOverlapping = false;
 
     async calculate() {

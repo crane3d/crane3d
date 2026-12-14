@@ -935,4 +935,61 @@ bool CreateSpiralCurve(
     return CreateInterpolatedSplineCurve(pts, false, outCurve, outError);
 }
 
+
+bool TransformCurve(
+    const SmCurve* source,
+    const std::array<double, 16>& mat4,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    outCurve = nullptr;
+    if (source == nullptr) {
+        outError = {"INVALID_HANDLE", "transformHandle: curve handle is invalid", 0};
+        return false;
+    }
+    for (double v : mat4) {
+        if (!std::isfinite(v)) {
+            outError = {"INVALID_INPUT", "transformHandle: matrix contains non-finite values", 0};
+            return false;
+        }
+    }
+
+    double sx = std::sqrt(mat4[0] * mat4[0] + mat4[1] * mat4[1] + mat4[2] * mat4[2]);
+    double sy = std::sqrt(mat4[4] * mat4[4] + mat4[5] * mat4[5] + mat4[6] * mat4[6]);
+    double sz = std::sqrt(mat4[8] * mat4[8] + mat4[9] * mat4[9] + mat4[10] * mat4[10]);
+    if (sx < kEps || sy < kEps || sz < kEps) {
+        outError = {"INVALID_INPUT", "transformHandle: degenerate (zero-scale) matrix", 0};
+        return false;
+    }
+
+    SmBSplineCurve* cloned = nullptr;
+    if (!CloneCurveAsBSpline(source, cloned, outError)) {
+        return false;
+    }
+    ScopedCurve guard(cloned);
+
+    double rigid[16] = {
+        mat4[0] / sx, mat4[1] / sx, mat4[2] / sx, 0.0,
+        mat4[4] / sy, mat4[5] / sy, mat4[6] / sy, 0.0,
+        mat4[8] / sz, mat4[9] / sz, mat4[10] / sz, 0.0,
+        mat4[12],     mat4[13],     mat4[14],     1.0,
+    };
+
+    SmAxis2Placement placement;
+    placement.SetFrom4x4(rigid);
+
+    bool hasScale = std::abs(sx - 1.0) > 1.0e-9 ||
+                    std::abs(sy - 1.0) > 1.0e-9 ||
+                    std::abs(sz - 1.0) > 1.0e-9;
+    SmVector3d scaleVec(sx, sy, sz);
+    SmStatus st = cloned->Transform(placement, hasScale ? &scaleVec : nullptr);
+    if (st != SM_SUCCESS) {
+        outError = {"KERNEL_ERROR", "transformHandle: curve Transform failed", static_cast<int>(st)};
+        return false;
+    }
+
+    outCurve = guard.release();
+    return true;
+}
+
 }  // namespace crane::smlib

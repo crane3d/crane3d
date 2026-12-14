@@ -3,6 +3,7 @@
 #include "common.h"
 #include "error_mapper.h"
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -140,6 +141,13 @@ bool EvaluateCurveOp(
     const SmCurve* curve,
     double normalizedT,
     EvaluatedCurvePoint& outEval,
+    MappedError& outError
+);
+
+bool TransformCurve(
+    const SmCurve* source,
+    const std::array<double, 16>& mat4,
+    SmCurve*& outCurve,
     MappedError& outError
 );
 

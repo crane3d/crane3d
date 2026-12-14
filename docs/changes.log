@@ -20,6 +20,17 @@
 
 ## Detailed Development Log
 
+### 2026-12-14 — Test Completion Plan P0 (Batch 2: `Move.test.ts` Green & `ArrayFactory` Fixes)
+
+- **Changes**:
+  - Removed legacy `deunit(1)` (`0.01`) scaling from `TranslateFactory.deunitMatrix` in `src/commands/translate/TranslateItemFactory.ts` so SMLib 1:1 world-unit translations preview accurately, and removed the unused `deunit` import.
+  - Added `__tests__/commands/Move.test.ts` to `jest.ci.config.ts`.
+  - Fixed `RadialArrayFactory` off-by-one (`start = 1` → `start = 0`, returning all 12 items starting from the original position) and added `this.db.lookupHandle(...)` fallback for `HandleRef` curve/solid resolution in `src/commands/array/ArrayFactory.ts`. All 3 `Solid` tests in `Array.test.ts` now pass; the remaining 2 `Curve3D` tests are blocked by `TransformHandleFn` in `backends/smlib/src/addon.cc` only accepting BRep handles (`GetBrep`).
+- **Verification**:
+  - `yarn jest __tests__/commands/Move.test.ts __tests__/commands/Rotate.test.ts --no-coverage`: **2/2 suites passed**.
+  - `yarn jest __tests__/commands/Array.test.ts --no-coverage`: **3/5 passed** (3 Solid passed; 2 Curve3D blocked by `TransformHandleFn` curve support).
+  - `yarn ci` passes **48/48 test suites (317 passed, 2 skipped, 0 failed)** in `23.659 s`.
+
 ### 2026-12-14 — Test Completion Plan P0 (`cutBrep`/`createPlanarRegion` Tests & `TranslateEmptyFactory` Migration)
 
 - **Changes**:

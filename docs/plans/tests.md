@@ -146,13 +146,14 @@
 ### P0 执行进展（2026-12-14 已完成可立即落地的部分）
 - ✅ 已补齐 `kernel.solids.cutBrep`（平面开放壳切割 + BRep 切割体）与 `kernel.solids.createPlanarRegion`（无孔矩形 + 带圆孔扣减面积）到 `__tests__/kernel/analytical/untested-methods.test.ts`。
 - ✅ 已迁移 `TranslateEmptyFactory.ts` 至纯 `THREE.Matrix4` 并解除 `__tests__/commands/TranslateEmpty.test.ts` 全部 3 处 `.skip`。
-- ✅ 已将 `Boolean.test.ts`、`TranslateEmpty.test.ts` 纳入 `jest.ci.config.ts`；`yarn ci` 当前为 **47/47 suites passed（310 passed，2 skipped，0 failed）**。
+- ✅ 已修复 `TranslateItemFactory.deunitMatrix`（移除遗留 `deunit(1)` 缩放），并将 `Boolean.test.ts`、`TranslateEmpty.test.ts`、`Move.test.ts` 纳入 `jest.ci.config.ts`；`yarn ci` 当前为 **48/48 suites passed（317 passed，2 skipped，0 failed）**。
+- ✅ 已修复 `RadialArrayFactory`（`start = 0`）与 `ArrayFactory` `lookupHandle` 回退；`Array.test.ts` 的 3 条 Solid 用例已全部通过。
 - ⛔ 经实测，其余 13 个候选核心命令测试仍被遗留 `gk.*` / 未迁移 API 阻塞，暂不强行加入 CI：
   - `kernel.SNameMaker` 未迁移：`Mirror`、`OffsetFace`、`Slot`、`Loft`、`DraftSolid`
   - `kernel.Placement3D` 未迁移：`Extrude`、`Region`、`Revolution`、`Sweep`
   - `kernel.CartPoint3D` 未迁移：`Cut`
   - `GetSpaceItem` / `GetSurfaceCurvesData` / `IsClosed` 未迁移：`Scale`、`ModifyContourPoint`（含 `describe.skip('Arc3D')`，全部 29 条均受 `inst2curve` 阻塞）
-  - 单位换算偏差（`0.01` vs `1`）：`Move`、`Array`
+  - `TransformHandleFn` 仅支持 `GetBrep` 暂不支持 `SmCurve*` 句柄：`Array`（2 条 `Curve3D` 用例）
 
 1. 在 `__tests__/kernel/analytical/untested-methods.test.ts` 补齐 `kernel.solids.cutBrep` 与 `kernel.solids.createPlanarRegion`（带孔/无孔）。
 2. 逐个核验并将未纳入 CI 的核心命令测试接入 `jest.ci.config.ts`：`Extrude.test.ts`、`Boolean.test.ts`、`Cut.test.ts`、`Loft.test.ts`、`Sweep.test.ts`、`Revolution.test.ts`、`Mirror.test.ts`、`OffsetFace.test.ts`、`DraftSolid.test.ts`、`Region.test.ts`、`Slot.test.ts`、`Move.test.ts`、`Scale.test.ts`、`Array.test.ts`。

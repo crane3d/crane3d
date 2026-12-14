@@ -148,13 +148,13 @@
 - ✅ 已迁移 `TranslateEmptyFactory.ts` 至纯 `THREE.Matrix4` 并解除 `__tests__/commands/TranslateEmpty.test.ts` 全部 3 处 `.skip`。
 - ✅ 已修复 `TranslateItemFactory.deunitMatrix`（移除遗留 `deunit(1)` 缩放），修复 `RadialArrayFactory`（`start = 0`）与 `ArrayFactory` `lookupHandle` 回退，并在 SMLib C++（`ops_curves.h` / `ops_curves.cc` / `addon.cc`）新增 `TransformCurve`，使 `TransformHandleFn` 同时支持 `SmBrep*` 与 `SmCurve*` 句柄；补齐曲线变换分析测试（`__tests__/kernel/analytical/untested-methods.test.ts`）。
 - ✅ 已将 `LoftFactory.ts`、`DraftSolidFactory.ts`、`SlotFactory.ts` 的 `SNameMaker` 改为延迟初始化（lazy getter），解除构造函数阶段抛出的 `KernelNotMigratedError`；完善 `Loft.test.ts`（兼容二次 B 样条放样微过冲并新增双圆线性放样精确包围盒测试）。
-- ✅ 已将 `Boolean.test.ts`、`TranslateEmpty.test.ts`、`Move.test.ts`、`Array.test.ts`、`Loft.test.ts` 纳入 `jest.ci.config.ts`；`yarn ci` 当前为 **50/50 suites passed（325 passed，2 skipped，0 failed）**。
-- ⛔ 经实测，其余 11 个候选核心命令测试仍被遗留 `gk.*` / 未迁移内核功能阻塞，暂不强行加入 CI：
-  - `kernel.SNameMaker` / 遗留 C3D 调用未迁移：`Mirror`、`OffsetFace`
+- ✅ 已在 SMLib C++（`ops_curves.h` / `ops_curves.cc` / `addon.cc`）新增 `MirrorCurve`，使 `MirrorHandleFn` 同时支持 `SmBrep*` 与 `SmCurve*` 句柄（返回 `kind: "curve"`）；迁移 `SymmetryFactory`（半空间布尔裁剪 + 镜像 + 并集 + 预览）与 `ProjectCurveFactory`（平面投影采样重建）至 SMLib `HandleRef`；将 `ModifyFaceFactory`/`ModifyEdgeFactory` 的 `SNameMaker` 改为惰性初始化；补齐曲线镜像分析测试（`__tests__/kernel/analytical/untested-methods.test.ts`）。
+- ✅ 已将 `Boolean.test.ts`、`TranslateEmpty.test.ts`、`Move.test.ts`、`Array.test.ts`、`Loft.test.ts`、`Mirror.test.ts`、`OffsetFace.test.ts`、`Scale.test.ts` 纳入 `jest.ci.config.ts`；`yarn ci` 当前为 **53/53 suites passed（353 passed，2 skipped，0 failed）**。
+- ⛔ 经实测，其余 8 个候选核心命令测试仍被遗留 `gk.*` / 未迁移内核功能阻塞，暂不强行加入 CI：
   - SMLib 内核逻辑待完善：`DraftSolid`（当前 `HandleRef` 分支仅 `cloneHandle` 占位，未执行拔模）、`Slot`（当前布尔开槽方向/面数 8 vs 预期 9 待与 `SlotCommand` 对齐）
   - `kernel.Placement3D` 未迁移：`Extrude`、`Region`、`Revolution`、`Sweep`
   - `kernel.CartPoint3D` 未迁移：`Cut`
-  - `GetSpaceItem` / `GetSurfaceCurvesData` / `IsClosed` 未迁移：`Scale`（5/10 通过，其余 5 条受 `inst2curve` 阻塞）、`ModifyContourPoint`（含 `describe.skip('Arc3D')`，全部 29 条均受 `inst2curve` 阻塞）
+  - `GetSpaceItem` / `GetSurfaceCurvesData` 未迁移：`ModifyContourPoint`（含 `describe.skip('Arc3D')`，全部 29 条均受 `inst2curve` 阻塞）
 
 1. 在 `__tests__/kernel/analytical/untested-methods.test.ts` 补齐 `kernel.solids.cutBrep` 与 `kernel.solids.createPlanarRegion`（带孔/无孔）。
 2. 逐个核验并将未纳入 CI 的核心命令测试接入 `jest.ci.config.ts`：`Extrude.test.ts`、`Boolean.test.ts`、`Cut.test.ts`、`Loft.test.ts`、`Sweep.test.ts`、`Revolution.test.ts`、`Mirror.test.ts`、`OffsetFace.test.ts`、`DraftSolid.test.ts`、`Region.test.ts`、`Slot.test.ts`、`Move.test.ts`、`Scale.test.ts`、`Array.test.ts`。
@@ -168,7 +168,7 @@
 ### P2 — 补全 SMLib C++ 单元测试套件
 1. 按第 4 节扩展 `backends/smlib/tests/unit_tests.cpp`（或拆分模块化测试源码并更新 `backends/smlib/CMakeLists.txt`）。
 2. 通过 CMake 构建并运行全量 C++ 测试：
-   ```bash
+   ```
    cmake -S backends/smlib -B backends/smlib/build -DBUILD_NAPI_ADDON=ON -DBUILD_CPP_TESTS=ON
    cmake --build backends/smlib/build --config Release --parallel
    ./backends/smlib/build/Release/smlib_smoke

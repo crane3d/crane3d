@@ -1,4 +1,5 @@
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import { composeMainName, curve3d2curve2d, inst2curve, point2point, unit, vec2vec } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
@@ -31,9 +32,21 @@ export default class LoftFactory extends GeometryFactory implements LoftParams {
         this.thickness1 = this.thickness2 = thickness;
     }
     
+    private _curveHandles: HandleRef[] = [];
     set curves(curves: visual.SpaceInstance<visual.Curve3D>[]) {
+        const handles: HandleRef[] = [];
+        for (const curve of curves) {
+            const instance = this.db.lookup(curve);
+            if ((instance as unknown) instanceof HandleRef) {
+                handles.push(instance as unknown as HandleRef);
+            }
+        }
+        if (handles.length === curves.length && handles.length > 0) {
+            this._curveHandles = handles;
+            this.models = [];
+            return;
+        }
         const models = [];
-
         for (const curve of curves) {
             const instance = this.db.lookup(curve);
             const curve3d = inst2curve(instance)!;
@@ -58,6 +71,17 @@ export default class LoftFactory extends GeometryFactory implements LoftParams {
     private readonly names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.CurveLoftedSolid, this.db.version), c3d.ESides.SideNone, 0);
 
     async calculate() {
+        if (this._curveHandles.length >= 2) {
+            const kernel = getKernel();
+            const profiles = this._curveHandles.map(h => h.raw);
+            const degree = Math.min(3, Math.max(1, profiles.length - 1));
+            const resRef = await getKernelQueue().enqueue(() => {
+                const res = kernel.solids.loftCurves({ profiles, degree, capEnds: true });
+                if (!res.ok) throw new Error(res.error.message);
+                return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            return resRef as unknown as c3d.Solid;
+        }
         const { thickness1, thickness2, models, names, _spine: { model: spine }, closed } = this;
 
         const ns = [];

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { derive } from "../../command/FactoryBuilder";
 import { GeometryFactory, ValidationError } from "../../command/GeometryFactory";
 import { composeMainName, point2point, unit, vec2vec } from '../../util/Conversion';
@@ -35,10 +36,17 @@ abstract class HoleFactory extends GeometryFactory implements HoleParams {
     abstract get params(): { params: c3d.HoleValues, placement: c3d.Placement3D };
 
     async calculate() {
+        if ((this._solid?.model as unknown) instanceof HandleRef) {
+            return this.calculateKernel(this._solid.model as unknown as HandleRef);
+        }
         const { _solid: { model: solid }, params: { params, placement }, names } = this;
         const result = c3d.ActionSolid.HoleSolid(solid, c3d.CopyMode.Copy, placement, params, names);
         if (result === null) throw new ValidationError();
         return result;
+    }
+
+    protected async calculateKernel(_solidRef: HandleRef): Promise<c3d.Solid> {
+        throw new ValidationError("Hole kernel implementation required in subclass");
     }
 
     protected get originalItem() {
@@ -95,5 +103,53 @@ export class SlotFactory extends HoleFactory implements SlotParams {
         params.SetSurface(face.GetSurface().GetSurface());
 
         return { params, placement }
+    }
+
+    protected override async calculateKernel(solidRef: HandleRef): Promise<c3d.Solid> {
+        const kernel = getKernel();
+        const { p1, p2, width, depth, orientation } = this;
+        const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(orientation).normalize();
+        const yDir = p2.clone().sub(p1);
+        const halfLen = yDir.length();
+        const slotLen = Math.max(1e-4, halfLen * 2);
+        const slotWidth = Math.max(1e-4, width);
+        const slotDepth = Math.max(1e-4, depth);
+        const yAxis = halfLen > 1e-9 ? yDir.normalize() : new THREE.Vector3(0, 1, 0);
+        const xAxis = new THREE.Vector3().crossVectors(yAxis, normal).normalize();
+
+        const resRef = await getKernelQueue().enqueue(() => {
+            // Create slot profile rectangle at p1, shifted slightly outward along normal for clean boolean subtract
+            const overlap = 1e-3;
+            const center: [number, number, number] = [
+                p1.x + normal.x * overlap,
+                p1.y + normal.y * overlap,
+                p1.z + normal.z * overlap,
+            ];
+            const rectRes = kernel.curves.createRectangle({
+                center,
+                normal: [normal.x, normal.y, normal.z],
+                xAxis: [xAxis.x, xAxis.y, xAxis.z],
+                width: slotWidth,
+                height: slotLen,
+            });
+            if (!rectRes.ok) throw new Error(rectRes.error.message);
+            const extRes = kernel.solids.extrude({
+                profileHandle: rectRes.value,
+                direction: [-normal.x, -normal.y, -normal.z],
+                distance: slotDepth + overlap,
+                capEnds: true,
+            });
+            kernel.lifecycle.disposeHandle(rectRes.value);
+            if (!extRes.ok) throw new Error(extRes.error.message);
+
+            const subRes = kernel.solids.booleanSubtract({
+                target: solidRef.raw,
+                tools: [extRes.value.handle],
+            });
+            kernel.lifecycle.disposeHandle(extRes.value.handle);
+            if (!subRes.ok) throw new Error(subRes.error.message);
+            return new HandleRef(subRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+        });
+        return resRef as unknown as c3d.Solid;
     }
 }

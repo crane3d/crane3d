@@ -1,5 +1,5 @@
 import * as c3d from '../../kernel/kernel';
-import { HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate, derive } from '../../command/FactoryBuilder';
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
 import { groupBy, MultiGeometryFactory } from '../../command/MultiFactory';
@@ -41,10 +41,19 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
     private _edges!: visual.CurveEdge[];
     private indices!: { functions: c3d.Function[], slideways: c3d.Curve3D[], indexes: c3d.EdgeFacesIndexes[] }
     get edges() { return this._edges }
+    private _edgeTopologyIds: number[] = [];
     set edges(edges: visual.CurveEdge[]) {
+        this._edges = edges;
+        this._edgeTopologyIds = edges.map(e => e.index);
+        this.functions = new Map<string, FunctionWrapper>();
+        const { _solid: { model: solid } } = this;
+        if ((solid as unknown) instanceof HandleRef) {
+            this.edgeFunctions = [];
+            this.curveEdges = [];
+            return;
+        }
         const edgeFunctions = [];
         const curveEdges = [];
-        const name2function = new Map<string, FunctionWrapper>();
         const names = [];
         for (const edge of edges) {
             const model = this.db.lookupTopologyItem(edge) as c3d.CurveEdge;
@@ -54,18 +63,13 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
         for (const [i, edge] of curveEdges.entries()) {
             const fn = new FunctionWrapper(new c3d.CubicFunction(1, 1));
             const simpleName = names[i];
-            name2function.set(simpleName, fn);
+            this.functions.set(simpleName, fn);
             edgeFunctions.push(new c3d.EdgeFunction(edge, fn.underlying));
         }
-        const { _solid: { model: solid } } = this;
         const shell = solid.GetShell()!;
-        // NOTE: if the pool is instantiated in parallel to this method, FindFacesIndexesByEdges sometimes fails :(
         this.indices = shell.FindFacesIndexByEdges(edgeFunctions);
         this.edgeFunctions = edgeFunctions;
         this.curveEdges = curveEdges;
-        this.functions = name2function;
-        this._edges = edges;
-
         this._solid.pool = this.db.pool(this._solid.model, 10);
     }
 
@@ -114,12 +118,32 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
     }
 
     get mode(): Mode {
-        return this.params.distance1 < 0 ? c3d.CreatorType.ChamferSolid : c3d.CreatorType.FilletSolid;
+        return this.distance1 < 0 ? c3d.CreatorType.ChamferSolid : c3d.CreatorType.FilletSolid;
     }
 
     async calculate() {
-        const { _solid: { pool }, params, indices, names } = this;
         if (this.distance1 === 0 || this.distance2 === 0) throw new NoOpError();
+        if ((this._solid?.model as unknown) instanceof HandleRef) {
+            const solidRef = this._solid.model as unknown as HandleRef;
+            const kernel = getKernel();
+            const isChamfer = this.mode === c3d.CreatorType.ChamferSolid;
+            const radius = Math.abs(this.distance1);
+            const edgeIds = this._edgeTopologyIds;
+            const resRef = await getKernelQueue().enqueue(() => {
+                const res = isChamfer
+                    ? kernel.solids.chamferEdges({ handle: solidRef.raw, edgeIds, distance: radius })
+                    : kernel.solids.filletEdges({ handle: solidRef.raw, edgeIds, radius });
+                if (!res.ok) {
+                    const err: Error & { code?: string; failingTopologyIds?: number[] } = new Error(res.error.message);
+                    err.code = res.error.code;
+                    err.failingTopologyIds = res.error.failingTopologyIds;
+                    throw err;
+                }
+                return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            return resRef as unknown as c3d.Solid;
+        }
+        const { _solid: { pool }, params, indices, names } = this;
 
         const copy = await pool.Pop();
         const copyShell = copy.GetShell()!;

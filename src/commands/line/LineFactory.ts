@@ -37,7 +37,7 @@ export class PhantomLineFactory extends GeometryFactory {
         const phantom = await createLineHandle(p1, p2);
         const material = { line: this.materials.lineDashed() };
         return [
-            { phantom, material }
+            { phantom: phantom as unknown as any, material }
         ];
     }
 }

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate } from '../../command/FactoryBuilder';
 import { GeometryFactory, PhantomInfo } from '../../command/GeometryFactory';
 import { MaterialOverride } from "../../editor/DatabaseLike";
@@ -43,7 +44,22 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
     private placement!: c3d.Placement3D;
     protected _spine!: { view: visual.SpaceInstance<visual.Curve3D>; model: c3d.Curve3D; };
     get spine(): visual.SpaceInstance<visual.Curve3D> { return this._spine.view; }
+    private _spineHandle?: HandleRef;
+    private _kernelOrigin = new THREE.Vector3();
+    private _kernelDir = new THREE.Vector3(0, 0, 1);
     set spine(spine: visual.SpaceInstance<visual.Curve3D> | c3d.Curve3D) {
+        const lookedUp = spine instanceof visual.SpaceInstance ? this.db.lookup(spine) : spine;
+        if ((lookedUp as unknown) instanceof HandleRef) {
+            const ref = lookedUp as unknown as HandleRef;
+            this._spineHandle = ref;
+            this._spine = { view: (spine instanceof visual.SpaceInstance ? spine : undefined) as any, model: lookedUp as any };
+            const ev = getKernel().curves.evaluateCurve({ handle: ref.raw, t: 0 });
+            if (ev.ok) {
+                this._kernelOrigin.set(ev.value.point[0], ev.value.point[1], ev.value.point[2]);
+                this._kernelDir.set(ev.value.tangent[0], ev.value.tangent[1], ev.value.tangent[2]).normalize();
+            }
+            return;
+        }
         if (spine instanceof visual.SpaceInstance) {
             const model = inst2curve(this.db.lookup(spine))!;
             this.placement = getPlacement(model);
@@ -62,12 +78,23 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
         }
     }
 
-    get origin() { return point2point(this.placement.GetOrigin()) }
-    get direction() { return vec2vec(this.placement.GetAxisZ()) }
+    get origin() { return this._spineHandle ? this._kernelOrigin.clone() : point2point(this.placement.GetOrigin()) }
+    get direction() { return this._spineHandle ? this._kernelDir.clone() : vec2vec(this.placement.GetAxisZ()) }
 
     protected readonly names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.CurveRevolutionSolid, this.db.version), c3d.ESides.SideNone, 0);
 
     async calculate() {
+        if (this._spineHandle) {
+            const kernel = getKernel();
+            const pathHandle = this._spineHandle.raw;
+            const radius = Math.max(1e-4, Math.abs(this.sectionSize));
+            const resRef = await getKernelQueue().enqueue(() => {
+                const res = kernel.solids.pipeSweep({ pathHandle, radius, capEnds: true });
+                if (!res.ok) throw new Error(res.error.message);
+                return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            return resRef as unknown as c3d.Solid;
+        }
         const { _spine: { model: spine }, placement, names, sectionSize, thickness1, thickness2, vertexCount, angle } = this;
         const cs = [new c3d.SNameMaker(0, c3d.ESides.SidePlus, 0)];
         const ns = new c3d.SNameMaker(0, c3d.ESides.SidePlus, 0);

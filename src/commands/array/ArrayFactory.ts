@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef, type Mat4 } from '../../kernel/index';
 import { derive } from "../../command/FactoryBuilder";
 import { GeometryFactory } from '../../command/GeometryFactory';
 import { point2point, unit, vec2vec } from "../../util/Conversion";
@@ -71,10 +72,55 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
     }
 
     async calculate() {
-        const { params, _solid: { model: solid }, _curve: { model: curve }, start } = this;
-
+        const { _solid: { model: solid }, _curve: { model: curve }, start } = this;
         const item = solid ?? curve;
         if (item === undefined) throw new Error("invalid precondition");
+
+        if ((item as unknown) instanceof HandleRef) {
+            const ref = item as unknown as HandleRef;
+            const kernel = getKernel();
+            const matrices: THREE.Matrix4[] = [];
+            const d1 = (this.dir1 ?? new THREE.Vector3(1, 0, 0)).clone().normalize();
+            const d2 = (this.dir2 ?? new THREE.Vector3(0, 1, 0)).clone().normalize();
+
+            if (this.isPolar) {
+                const axis = d1.lengthSq() > 1e-12 ? d1 : new THREE.Vector3(0, 0, 1);
+                const centerScaled = this.center.clone();
+                const tNeg = new THREE.Matrix4().makeTranslation(-centerScaled.x, -centerScaled.y, -centerScaled.z);
+                const tPos = new THREE.Matrix4().makeTranslation(centerScaled.x, centerScaled.y, centerScaled.z);
+                const count = Math.min(maxItems, Math.max(1, this.num2));
+                for (let i = 0; i < count; i++) {
+                    const angle = this.step2 * i;
+                    const rot = new THREE.Matrix4().makeRotationAxis(axis, angle);
+                    const m = new THREE.Matrix4().multiplyMatrices(tPos, rot).multiply(tNeg);
+                    matrices.push(m);
+                }
+            } else {
+                const s1 = this.step1;
+                const s2 = this.step2;
+                for (let i = 0; i < this.num1 && matrices.length < maxItems; i++) {
+                    for (let j = 0; j < this.num2 && matrices.length < maxItems; j++) {
+                        const offset = new THREE.Vector3()
+                            .addScaledVector(d1, s1 * i)
+                            .addScaledVector(d2, s2 * j);
+                        matrices.push(new THREE.Matrix4().makeTranslation(offset.x, offset.y, offset.z));
+                    }
+                }
+            }
+
+            const sliced = matrices.slice(start, maxItems);
+            return await getKernelQueue().enqueue(() => {
+                const out: HandleRef[] = [];
+                for (const m of sliced) {
+                    const mat4 = Array.from(m.elements) as unknown as Mat4;
+                    const res = kernel.lifecycle.transformHandle(ref.raw, mat4);
+                    if (!res.ok) throw new Error(res.error.message);
+                    out.push(new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); }));
+                }
+                return out as unknown as c3d.Item[];
+            });
+        }
+        const { params } = this;
         const result = [];
         let matrices = params.GenerateTransformMatrices();
         matrices = matrices.slice(start, maxItems); // NOTE: a bit paranoid about users making a mistake

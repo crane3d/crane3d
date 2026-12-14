@@ -20,6 +20,28 @@
 
 ## Detailed Development Log
 
+### 2026-12-14 — Post-Phase 4 Improvements (`PossiblyBooleanFactory` SMLib Migration, `curveSweep` Cap Fix & Test Expansion)
+
+#### `PossiblyBooleanFactory` / `MovingBooleanFactory` SMLib Migration & `curveSweep` `capEnds` Fix (`202aa70b`)
+- **Changes**:
+  - Fixed `CurveSweepOp` in `backends/smlib/src/ops_solids.cc` by including `<SmPrimitiveCreation.h>`, configuring `SmSweepOptions::bCapEndsArg = capEnds ? TRUE : FALSE`, and passing `&options` to `SmApiCreateCurveSweep` (instead of `nullptr`). Rebuilt `build/Release/smlib.node`.
+  - Migrated `src/commands/boolean/PossiblyBooleanFactory.ts` overlap detection from legacy `GetCube`/`SNameMaker`/`IsSolidsIntersectionFast_async` to SMLib `HandleRef` using `kernel.queries.getBoundingBox` AABB screening + `kernel.solids.booleanIntersect` volume/area verification with immediate `disposeHandle` cleanup and phantom `HandleRef.release()`.
+  - Migrated `MovingBooleanFactory.calculate()` and `set target` in `src/commands/boolean/BooleanFactory.ts` to support `HandleRef` targets/tools, including column-major translation via `kernel.lifecycle.transformHandle` and temporary handle reclamation.
+  - Upgraded boolean union tests in `__tests__/commands/Box.test.ts` and `__tests__/commands/Cylinder.test.ts` to run end-to-end through `PossiblyBooleanCenterBoxFactory` and `PossiblyBooleanCylinderFactory` with non-empty `targets` and `OperationType.Union`.
+  - Restored strict `isClosed`, `faceCount`, and analytical volume assertions for `curveSweep` (`capEnds: true/false`) in `__tests__/kernel/analytical/untested-methods.test.ts`.
+- **Verification**:
+  - Straight line `curveSweep` ($r=1, L=6$): `capEnds: true` returns `isClosed: true`, `faceCount: 3`, `volume = 18.8495558` ($6\pi$); `capEnds: false` returns `isClosed: false`, `faceCount: 1`, `volume = 0`, `surfaceArea = 37.699196` ($12\pi$).
+  - `yarn ci` passes **45/45 test suites (283 passed, 2 skipped, 0 failed)** in `23.55 s`.
+
+#### Test Coverage Expansion & CI Config Update (`01313580`)
+- **Changes**:
+  - Unskipped boolean union tests in `__tests__/commands/Box.test.ts` and `__tests__/commands/Cylinder.test.ts`.
+  - Added `__tests__/kernel/analytical/untested-methods.test.ts` covering `getBoundingBox`, `curveSweep`, `draftExtrude`, and `offsetBrep`.
+  - Added `__tests__/commands/MissingCoreFactories.test.ts` covering 8 previously untested SMLib-native concrete factories (`SpiralFactory`, `ThreePointEllipseFactory`, `PhantomLineFactory`, `EditCircleFactory`, `EditThreePointRectangleFactory`, `EditableCylinderFactory`, `PossiblyBooleanThreePointBoxFactory`, `PossiblyBooleanSphereFactory`).
+  - Added `__tests__/commands/CommandParameterMatrix.test.ts` with `test.each` parameter combination matrices for high-frequency modeling commands, and registered both new suites in `jest.ci.config.ts`.
+- **Verification**:
+  - `jest --config jest.ci.config.ts` passes **45/45 test suites (283 passed, 2 skipped, 0 failed)**.
+
 ### 2026-12-14 — Phase 4 Completed (`T4.1` – `T4.2`, Full C3D Asset Removal & 3-Platform CI Closure — Migration 100% Complete)
 
 #### `T4.1` Full C3D Asset Removal & Documentation Sync

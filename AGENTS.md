@@ -58,7 +58,7 @@ Always use **Yarn 3** (`.yarn/releases/yarn-3.1.1.cjs`) rather than `npm` or `pn
 | **Make installers** | `yarn make` | Builds platform distributables (Squirrel, DEB, RPM, ZIP, etc.) |
 | **Typecheck** | `yarn exec tsc --noEmit` | Runs TypeScript `5.9.3` strict check (`isolatedModules: true`) |
 | **Lint** | `yarn lint` | Runs `eslint .` via `eslint.config.mjs` (flat config) |
-| **Full CI test suite** | `yarn ci` | Runs all 42 migrated Jest suites (`jest.ci.config.ts`) incl. 1,000-round memory stress & perf benchmarks |
+| **Full CI test suite** | `yarn ci` | Runs all 45 migrated Jest suites (`jest.ci.config.ts`) incl. 1,000-round memory stress & perf benchmarks |
 | **Perf benchmarks** | `yarn bench` | Runs `__tests__/Performance.test.ts` |
 
 ---
@@ -92,3 +92,5 @@ Always use **Yarn 3** (`.yarn/releases/yarn-3.1.1.cjs`) rather than `npm` or `pn
    - Keep `LICENSE` (LGPL-3.0) and `plasticity.LICENSE` intact; never strip upstream copyright notices.
 4. **Git Submodules**:
    - `.gitmodules` points `external/usd-brep` to `https://github.com/NVIDIA-Omniverse/usd-brep.git` so CI runs cleanly with `submodules: recursive`.
+5. **Changelog Maintenance (`docs/changes.log`)**:
+   - After modifying code, record significant improvements, bug fixes, migrations, and verification results at the top of `## Detailed Development Log` in `docs/changes.log` (matching the existing dated entry format).

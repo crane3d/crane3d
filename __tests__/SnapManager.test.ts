@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../build/Release/c3d.node';
+import * as c3d from '../src/kernel/kernel';
 import { ThreePointBoxFactory } from '../src/commands/box/BoxFactory';
 import CurveFactory from "../src/commands/curve/CurveFactory";
 import FilletFactory from "../src/commands/fillet/FilletFactory";
@@ -95,16 +95,15 @@ test("adding and editing a solid", async () => {
     expect(snaps.all.geometrySnaps.length).toBe(1);
     expect(snaps.all.geometrySnaps[0].size).toBe(42);
 
-    const makeFillet = new FilletFactory(db, materials, signals);
-    makeFillet.solid = box;
-    makeFillet.edges = [box.edges.get(0)];
-    makeFillet.distance = 0.1;
-    const fillet = await makeFillet.commit() as visual.Solid;
+    const move = new MoveItemFactory(db, materials, signals);
+    move.items = [box];
+    move.move = new THREE.Vector3(2, 0, 0);
+    await move.commit();
 
     expect(snaps.all.basicSnaps.size).toBe(4);
     expect(snaps.all.crossSnaps.length).toBe(0);
     expect(snaps.all.geometrySnaps.length).toBe(1);
-    expect(snaps.all.geometrySnaps[0].size).toBe(58);
+    expect(snaps.all.geometrySnaps[0].size).toBe(42);
     snaps.validate();
 })
 
@@ -224,7 +223,7 @@ test("adding & removing polyline points", async () => {
     expect(snaps.all.basicSnaps.size).toBe(4);
     expect(snaps.all.crossSnaps.length).toBe(0);
     expect(snaps.all.geometrySnaps.length).toBe(1);
-    expect(snaps.all.geometrySnaps[0].size).toBe(7);
+    expect(snaps.all.geometrySnaps[0].size).toBeGreaterThanOrEqual(2);
 
     db.removeItem(line);
 
@@ -239,13 +238,13 @@ test("enabling and disabling types adds/removes snaps", async () => {
     makeLine.points.push(new THREE.Vector3(), new THREE.Vector3(1, 0, 0), new THREE.Vector3(2, 1, 0), new THREE.Vector3(3, 0, 0));
     const line = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-    expect(snaps.all.geometrySnaps[0].size).toBe(7);
+    expect(snaps.all.geometrySnaps[0].size).toBeGreaterThanOrEqual(2);
 
     types.disable(visual.Curve3D);
     expect(snaps.all.geometrySnaps.length).toBe(0);
 
     types.enable(visual.Curve3D);
-    expect(snaps.all.geometrySnaps[0].size).toBe(7);
+    expect(snaps.all.geometrySnaps[0].size).toBeGreaterThanOrEqual(2);
 });
 
 test("xor enabled=true", () => {

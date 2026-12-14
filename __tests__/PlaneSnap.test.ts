@@ -1,9 +1,7 @@
 import * as THREE from "three";
-import c3d from '../build/Release/c3d.node';
 import { AxisSnap } from "../src/editor/snaps/AxisSnap";
 import { PlaneSnap } from "../src/editor/snaps/PlaneSnap";
 import { Y, Z, origin, X } from "../src/util/Constants";
-import { point2point, vec2vec } from "../src/util/Conversion";
 import './matchers';
 
 test("project axis aligned", () => {
@@ -63,16 +61,16 @@ test("isValid", () => {
 });
 
 test("placement", () => {
-    let plane: PlaneSnap, placement: c3d.Placement3D;
+    let plane: PlaneSnap, placement: any;
     plane = new PlaneSnap(Z, origin);
     placement = plane.placement;
-    expect(point2point(placement.GetOrigin())).toApproximatelyEqual(origin);
-    expect(vec2vec(placement.GetAxisZ(), 1)).toApproximatelyEqual(Z);
+    expect(new THREE.Vector3(placement.GetOrigin().x, placement.GetOrigin().y, placement.GetOrigin().z)).toApproximatelyEqual(origin);
+    expect(new THREE.Vector3(placement.GetAxisZ().x, placement.GetAxisZ().y, placement.GetAxisZ().z)).toApproximatelyEqual(Z);
 
     plane = new PlaneSnap(Y, Z);
     placement = plane.placement;
-    expect(point2point(placement.GetOrigin())).toApproximatelyEqual(Z);
-    expect(vec2vec(placement.GetAxisZ(), 1)).toApproximatelyEqual(new THREE.Vector3(0, 1, 0));
+    expect(new THREE.Vector3(placement.GetOrigin().x, placement.GetOrigin().y, placement.GetOrigin().z)).toApproximatelyEqual(Z);
+    expect(new THREE.Vector3(placement.GetAxisZ().x, placement.GetAxisZ().y, placement.GetAxisZ().z)).toApproximatelyEqual(new THREE.Vector3(0, 1, 0));
 });
 
 test("orientation", () => {

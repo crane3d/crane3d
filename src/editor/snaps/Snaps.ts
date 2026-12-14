@@ -292,30 +292,11 @@ function extractPlanarCurveData(handle: HandleRef): {
     });
 
     let circle: Circle2D | undefined;
-    if (sampleRes.value.isClosed && points2d.length >= 6) {
-        // Fit circle from 3 well-spaced points
-        const p0 = points2d[0];
-        const p1 = points2d[Math.floor(points2d.length / 3)];
-        const p2 = points2d[Math.floor((2 * points2d.length) / 3)];
-        const det = 2 * (p0.x * (p1.y - p2.y) + p1.x * (p2.y - p0.y) + p2.x * (p0.y - p1.y));
-        if (Math.abs(det) > 1e-8) {
-            const p0s = p0.lengthSq();
-            const p1s = p1.lengthSq();
-            const p2s = p2.lengthSq();
-            const cx = (p0s * (p1.y - p2.y) + p1s * (p2.y - p0.y) + p2s * (p0.y - p1.y)) / det;
-            const cy = (p0s * (p2.x - p1.x) + p1s * (p0.x - p2.x) + p2s * (p1.x - p0.x)) / det;
-            const r = Math.hypot(p0.x - cx, p0.y - cy);
-            if (r > 1e-5) {
-                let maxErr = 0;
-                for (const p of points2d) {
-                    const err = Math.abs(Math.hypot(p.x - cx, p.y - cy) - r);
-                    if (err > maxErr) maxErr = err;
-                }
-                if (maxErr < Math.max(1e-2, r * 1e-2)) {
-                    circle = { cx, cy, r };
-                }
-            }
-        }
+    const canonRes = getKernel().queries.getCurveCanonicalInfo({ handle: handle.raw });
+    if (canonRes.ok && (canonRes.value.curveType === 'circle' || canonRes.value.curveType === 'arc') && canonRes.value.center && canonRes.value.radius !== undefined) {
+        const c3 = new THREE.Vector3(...canonRes.value.center);
+        const relC = c3.sub(origin);
+        circle = { cx: relC.dot(u), cy: relC.dot(v), r: canonRes.value.radius };
     }
 
     return { frame, points3d, points2d, isClosed: sampleRes.value.isClosed, circle };
@@ -393,19 +374,19 @@ export class CurveSnap extends Snap {
                 tangent = new THREE.Vector3(res.value.tangent[0], res.value.tangent[1], res.value.tangent[2]).normalize();
             }
 
-            // Estimate curvature normal via finite difference of tangent if curved
+            // Query exact Frenet frame (tangent & principal normal) via native SMLib derivatives
             if (res.ok) {
-                const u = res.value.parameterU;
-                const eps = 1e-3;
-                const tPlus = kernel.curves.evaluateCurve({ handle: model.raw, t: Math.min(1, u + eps) });
-                const tMinus = kernel.curves.evaluateCurve({ handle: model.raw, t: Math.max(0, u - eps) });
-                if (tPlus.ok && tMinus.ok) {
-                    const tp = new THREE.Vector3(tPlus.value.tangent[0], tPlus.value.tangent[1], tPlus.value.tangent[2]).normalize();
-                    const tm = new THREE.Vector3(tMinus.value.tangent[0], tMinus.value.tangent[1], tMinus.value.tangent[2]).normalize();
-                    const dT = tp.sub(tm);
-                    dT.addScaledVector(tangent, -dT.dot(tangent));
-                    if (dT.length() > 1e-5) {
-                        normal.copy(dT).normalize();
+                const derivRes = kernel.queries.evaluateCurveDerivatives({
+                    handle: model.raw,
+                    t: res.value.parameterU,
+                    normalized: true,
+                });
+                if (derivRes.ok) {
+                    const tVec = new THREE.Vector3(...derivRes.value.tangent);
+                    if (tVec.lengthSq() > 1e-10) tangent.copy(tVec).normalize();
+                    const nVec = new THREE.Vector3(...derivRes.value.normal);
+                    if (derivRes.value.curvature > 1e-5 && nVec.lengthSq() > 1e-10) {
+                        normal.copy(nVec).normalize();
                         binormal.copy(tangent).cross(normal).normalize();
                     }
                 }

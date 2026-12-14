@@ -95,9 +95,10 @@ out/
 /lib/c3d/*
 !/lib/c3d/enums.ts
 /binding.gyp
-/build
+/build/*
+!/build/Release/
+!/build/Release/**
 /bin
-!/build/Release/*
 
 # Unclear license
 /vendor/c3d

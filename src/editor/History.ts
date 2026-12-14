@@ -6,7 +6,7 @@ import { HandleRef } from '../kernel/index';
 import { RefCounter } from '../util/Util';
 import * as visual from "../visual_model/VisualModel";
 import ContourManager from './curves/ContourManager';
-import { CrossPoint } from './curves/CrossPointDatabase';
+import { CrossableCurve, CrossPoint } from './curves/CrossPointDatabase';
 import { CurveInfo } from "./curves/PlanarCurveDatabase";
 import { ControlPointData, TopologyData } from "./DatabaseLike";
 import { EditorSignals } from './EditorSignals';
@@ -89,22 +89,7 @@ export class GeometryMemento {
                 }
             }
         }
-        if (handleRefs.length > 0 || this.geometryModel.size === 0) {
-            return this.serializeKernelHandles(handleRefs);
-        }
-        const { memory } = await gk.Writer.WriteItems_async(this.model);
-        return memory;
-    }
-
-    get model(): gk.Model {
-        const { geometryModel } = this;
-
-        const everything = new gk.Model();
-        for (const [id, { model }] of geometryModel.entries()) {
-            if (this.automatics.has(id)) continue;
-            everything.AddItem(model, id);
-        }
-        return everything;
+        return this.serializeKernelHandles(handleRefs);
     }
 }
 
@@ -202,7 +187,7 @@ export class CrossPointMemento {
     constructor(
         readonly curve2touched: ReadonlyMap<gk.SimpleName, ReadonlySet<gk.SimpleName>>,
         readonly id2cross: ReadonlyMap<gk.SimpleName, ReadonlySet<CrossPoint>>,
-        readonly id2curve: ReadonlyMap<gk.SimpleName, gk.Curve3D>,
+        readonly id2curve: ReadonlyMap<gk.SimpleName, CrossableCurve>,
         readonly crosses: ReadonlySet<CrossPoint>,
     ) { }
 }

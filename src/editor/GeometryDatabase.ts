@@ -17,10 +17,7 @@ import { SolidCopier, SolidCopierPool } from './SolidCopier';
 const mesh_precision_distance: [number, number][] = [[unit(0.05), 1000], [unit(0.0009), 1]];
 const other_precision_distance: [number, number][] = [[unit(0.0005), 1]];
 const temporary_precision_distance: [number, number][] = [[unit(0.003), 1]];
-let _formNote: gk.FormNote | undefined;
-function getFormNote(): gk.FormNote {
-    return _formNote ??= new gk.FormNote(true, true, false, false, false);
-}
+
 
 type Builder = build.SpaceInstanceBuilder<visual.Curve3D | visual.Surface> | build.PlaneInstanceBuilder<visual.Region> | build.SolidBuilder;
 
@@ -148,23 +145,10 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
             return view;
         }
 
-        const builder = await this.meshes(model, name, this.precisionAndDistanceFor(model), true); // TODO: it would be nice to move this out of the queue but tests fail
-        const view = builder.build(name, this.topologyModel, this.controlPointModel);
-        view.userData.simpleName = name;
-
-        this.geometryModel.set(name, { view, model });
-        if (agent === 'automatic') this.automatics.add(name);
-
-        return view;
+        throw new Error('Legacy non-HandleRef geometry insertion is no longer supported; pass an SMLib HandleRef.');
     }
 
-    private precisionAndDistanceFor(item: gk.Item, mode: 'real' | 'temporary' = 'real'): [number, number][] {
-        if (item.IsA() === gk.SpaceType.Solid) {
-            return mode === 'real' ? mesh_precision_distance : temporary_precision_distance;
-        } else {
-            return other_precision_distance;
-        }
-    }
+
 
     optimization<T>(from: visual.Item, fast: () => T, ifDisallowed: () => T): T {
         return fast();
@@ -228,13 +212,7 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
                 );
             }
         } else {
-            const builder = await this.meshes(
-                model,
-                tempId,
-                this.precisionAndDistanceFor(model, 'temporary'),
-                false,
-                materials);
-            view = builder.build(tempId);
+            throw new Error("SMLib HandleRef required for addTemporaryItem");
         }
         into.add(view);
 
@@ -315,6 +293,8 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
     lookupTopologyItem(object: visual.Face): gk.Face;
     lookupTopologyItem(object: visual.CurveEdge): gk.CurveEdge;
     lookupTopologyItem(object: visual.Edge | visual.Face): gk.TopologyItem {
+        const handle = this.handleModel.get(object.parentItem.simpleName);
+        if (handle !== undefined) return handle as unknown as gk.TopologyItem;
         return this.lookupTopologyItemById(object.simpleName).model;
     }
 
@@ -365,120 +345,26 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
                     ref.release();
                 }
             }
-            const model = this.lookup(item);
-            const dup = model.Duplicate().Cast<gk.Item>(model.IsA());
-            return this.addItem(dup); // FIXME: we shouldn't duplicate the geometry
-        } else if (item instanceof visual.TopologyItem) {
-            const edge = this.lookupTopologyItem(item);
-            const curve = edge.MakeCurve()!;
-            return this.addItem(new gk.SpaceInstance(curve));
+            throw new Error('Cannot duplicate item without SMLib HandleRef');
+        } else if (item instanceof visual.CurveEdge) {
+            const parentHandle = this.handleModel.get(item.parentItem.simpleName);
+            if (!parentHandle) throw new Error('Cannot duplicate edge without parent SMLib HandleRef');
+            const kernel = getKernel();
+            const info = kernel.queries.getEdgeInfo(parentHandle.raw, item.index);
+            if (!info.ok) throw new Error(info.error.message);
+            const lineRes = kernel.curves.createLine({ start: info.value.startPoint, end: info.value.endPoint });
+            if (!lineRes.ok) throw new Error(lineRes.error.message);
+            const ref = new HandleRef(lineRes.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+            try {
+                return await this.addItem(ref);
+            } finally {
+                ref.release();
+            }
         } else throw new Error("unsupported duplication");
     }
 
     get items() {
         return [...this.geometryModel.values()];
-    }
-
-    private async meshes(obj: gk.Item, id: gk.SimpleName, precision_distance: [number, number][], includeMetadata: boolean, materials?: MaterialOverride): Promise<build.Builder<visual.SpaceInstance<visual.Curve3D | visual.Surface> | visual.Solid | visual.PlaneInstance<visual.Region>>> {
-        let builder;
-        switch (obj.IsA()) {
-            case gk.SpaceType.SpaceInstance:
-                builder = new build.SpaceInstanceBuilder<visual.Curve3D | visual.Surface>();
-                break;
-            case gk.SpaceType.PlaneInstance:
-                builder = new build.PlaneInstanceBuilder<visual.Region>();
-                break;
-            case gk.SpaceType.Solid:
-                builder = new build.SolidBuilder();
-                break;
-            default:
-                throw new Error(`type ${gk.SpaceType[obj.IsA()]} not yet supported`);
-        }
-
-        const promises = [];
-        for (const [precision, distance] of precision_distance) {
-            promises.push(this.object2mesh(builder, obj, id, precision, distance, includeMetadata, materials));
-        }
-        await Promise.all(promises);
-
-        return builder;
-    }
-
-    private async object2mesh(builder: Builder, obj: gk.Item, id: gk.SimpleName, sag: number, distance: number, includeMetadata: boolean, materials?: MaterialOverride): Promise<void> {
-        const stepData = new gk.StepData(gk.StepType.SpaceStep, sag);
-        const stats = Measure.get("create-mesh");
-        stats.begin();
-        const item = await this.meshCreator.create(obj, stepData, getFormNote(), obj.IsA() === gk.SpaceType.Solid, includeMetadata);
-        stats.end();
-
-        switch (obj.IsA()) {
-            case gk.SpaceType.SpaceInstance: {
-                const instance = obj as gk.SpaceInstance;
-                const underlying = instance.GetSpaceItem();
-                if (underlying === null) throw new Error("invalid precondition");
-                switch (underlying.Family()) {
-                    case gk.SpaceType.Curve3D:
-                        builder = builder as build.SpaceInstanceBuilder<visual.Curve3D>;
-                        if (item.edges.length === 0) throw new Error(`invalid precondition: no edges`);
-
-                        const lineMaterial = materials?.line ?? this.materials.line(instance);
-                        const pointMaterial = materials?.controlPoint ?? this.materials.controlPoint();
-
-                        const segments = new build.CurveSegmentGroupBuilder();
-                        for (const edge of item.edges) {
-                            segments.add(edge, id, materials?.line ?? lineMaterial, this.materials.lineDashed());
-                        }
-
-                        const points = build.ControlPointGroupBuilder.build(underlying, id, pointMaterial);
-                        const curve = visual.Curve3D.build(segments, points);
-                        builder.add(curve, distance);
-                        break;
-                    case gk.SpaceType.Surface:
-                        builder = builder as build.SpaceInstanceBuilder<visual.Surface>;
-                        if (item.faces.length != 1) throw new Error("Invalid precondition");
-                        const grid = item.faces[0];
-                        const material = materials?.surface ?? this.materials.surface(instance);
-                        const surface = visual.Surface.build(grid, material);
-                        builder.add(surface, distance);
-                        break;
-                    default: throw new Error("invalid precondition")
-                }
-                break;
-            }
-            case gk.SpaceType.PlaneInstance: {
-                const instance = builder as build.PlaneInstanceBuilder<visual.Region>;
-                if (item.faces.length != 1) throw new Error("Invalid precondition: grid with length: " + item.faces.length);
-                const grid = item.faces[0];
-                const material = materials?.region ?? this.materials.region();
-                instance.add(grid, material);
-                break;
-            }
-            // case gk.SpaceType.Point3D: {
-            //     const apexes = mesh.GetApexes();
-            //     const geometry = new THREE.BufferGeometry();
-            //     geometry.setAttribute('position', new THREE.Float32BufferAttribute(apexes, 3));
-            //     const points = new THREE.Points(geometry, this.materials.point(obj));
-            //     return points;
-            // }
-            case gk.SpaceType.Solid: {
-                const solid = builder as build.SolidBuilder;
-                const edges = new build.CurveEdgeGroupBuilder();
-                const lineMaterial = materials?.line ?? this.materials.line();
-                const lineDashed = this.materials.lineDashed();
-                for (const edge of item.edges) {
-                    edges.add(edge, id, lineMaterial, lineDashed);
-                }
-
-                const material = materials?.mesh ?? this.materials.mesh();
-                const faces = new build.FaceGroupBuilder();
-                for (const grid of item.faces) {
-                    faces.add(grid, id, material);
-                }
-                solid.add(edges, faces, distance);
-                break;
-            }
-            default: throw new Error("type not yet supported");
-        }
     }
 
     private removeTopologyItems(parent: visual.Item) {
@@ -588,29 +474,11 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
             }
             return items;
         }
-        const everything = await gk.Writer.ReadItems_async(data);
-        return this.load(everything);
+        throw new Error('Unsupported file format: expected CRDB v2 SMLib archive');
     }
 
-    async load(model: gk.Model, preserveNames = false): Promise<visual.Item[]> {
-        const promises: Promise<visual.Item>[] = [];
-        const loadItems = (stack: gk.Item[]) => {
-            while (stack.length > 0) {
-                const item = stack.shift()!;
-                const cast = item.Cast<gk.Item>(item.IsA());
-                if (cast instanceof gk.Assembly) {
-                    stack.push(...cast.GetItems());
-                } else if (cast instanceof gk.Instance) {
-                    stack.push(cast.GetItem()!);
-                } else {
-                    const name = preserveNames ? item.GetItemName() : undefined;
-                    promises.push(this.addItem(cast, 'user', name));
-                }
-            }
-        }
-
-        loadItems(model.GetItems());
-        return Promise.all(promises);
+    async load(_model: gk.Model, _preserveNames = false): Promise<visual.Item[]> {
+        return [];
     }
 
     validate() {

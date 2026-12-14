@@ -2,17 +2,17 @@ import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
 import { getKernel } from '../../kernel';
 import { HandleRef } from '../../kernel/smlib/handle-ref';
-import { cornerInfo, inst2curve, point2point, vec2vec } from "../../util/Conversion";
+import { inst2curve } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 import { CrossPointDatabase } from "../curves/CrossPointDatabase";
 import { DatabaseLike } from "../DatabaseLike";
 import { EditorSignals } from "../EditorSignals";
 import { MementoOriginator, SnapMemento } from "../History";
 import { DisablableType } from "../TypeManager";
-import { CircleCenterPointSnap, CircleCurveCenterPointSnap, CircularNurbsCenterPointSnap, CrossPointSnap, CurveEndPointSnap, CurvePointSnap, CurveSnap, EdgePointSnap, FaceCenterPointSnap } from "./Snaps";
+import { CrossPointSnap, CurveEndPointSnap, CurvePointSnap, EdgePointSnap, FaceCenterPointSnap } from "./Snaps";
 import { AxisSnap } from "./AxisSnap";
 import { PointSnap } from "./PointSnap";
-import { RaycastableSnap, Snap } from "./Snap";
+import { RaycastableSnap } from "./Snap";
 import { SnapIdentityMap } from "./SnapIdentityMap";
 import { SnapManagerGeometryCache } from "./SnapManagerGeometryCache";
 import { Scene } from "../Scene";
@@ -55,7 +55,7 @@ export class SnapManager implements MementoOriginator<SnapMemento> {
 
     private readonly basicSnaps = new Set([originSnap, xAxisSnap, yAxisSnap, zAxisSnap]);
     private readonly id2snaps = new Map<DisablableType, SnapMap>();
-    private readonly hidden = new Map<gk.SimpleName, ReadonlySet<PointSnap>>()
+    private readonly hidden = new Map<gk.SimpleName, ReadonlySet<PointSnap>>();
 
     readonly identityMap = new SnapIdentityMap(this.db);
 
@@ -89,10 +89,10 @@ export class SnapManager implements MementoOriginator<SnapMemento> {
             this.delete(from);
             this.add(to);
         });
-        signals.objectUnhidden.add(([item, mode]) => {
+        signals.objectUnhidden.add(([item]) => {
             if (item instanceof visual.Item) this.unhide(item);
         });
-        signals.objectHidden.add(([item, mode]) => {
+        signals.objectHidden.add(([item]) => {
             if (item instanceof visual.Item) this.hide(item);
         });
         signals.commandEnded.add(() => this.cache.update());
@@ -126,10 +126,10 @@ export class SnapManager implements MementoOriginator<SnapMemento> {
     get crossSnaps(): CrossPointSnap[] {
         return [...this.crosses.crosses].map(cross => {
             const { view: view1, model: model1 } = this.db.lookupItemById(cross.on1.id);
-            const curve1 = inst2curve(model1)!;
+            const curve1 = this.db.lookupHandle?.(view1) ?? inst2curve(model1)!;
             const curveSnap1 = this.identityMap.CurveSnap(view1 as visual.SpaceInstance<visual.Curve3D>, curve1);
             const { view: view2, model: model2 } = this.db.lookupItemById(cross.on2.id);
-            const curve2 = inst2curve(model2)!;
+            const curve2 = this.db.lookupHandle?.(view2) ?? inst2curve(model2)!;
             const curveSnap2 = this.identityMap.CurveSnap(view2 as visual.SpaceInstance<visual.Curve3D>, curve2);
 
             return new CrossPointSnap(cross, curveSnap1, curveSnap2);
@@ -145,22 +145,10 @@ export class SnapManager implements MementoOriginator<SnapMemento> {
         if (item instanceof visual.Solid) {
             if (handleRef) {
                 this.addKernelSolid(item, handleRef, snapsForItem);
-            } else {
-                const model = this.db.lookup(item);
-                const edges = model.GetEdges();
-                const faces = model.GetFaces();
-                for (const edge of item.edges) {
-                    this.addEdge(edge, edges[edge.index], snapsForItem);
-                }
-                for (const [i, face] of [...item.faces].entries()) {
-                    this.addFace(face, faces[i], snapsForItem);
-                }
             }
         } else if (item instanceof visual.SpaceInstance) {
             if (handleRef) {
                 this.addKernelCurve(item, handleRef, snapsForItem);
-            } else {
-                this.addInstance(item, snapsForItem);
             }
         }
 
@@ -212,6 +200,7 @@ export class SnapManager implements MementoOriginator<SnapMemento> {
 
     private addKernelCurve(view: visual.SpaceInstance<visual.Curve3D>, handleRef: HandleRef, into: Set<PointSnap>) {
         const kernel = getKernel();
+        this.crosses.add(view.simpleName, handleRef);
         const curveSnap = this.identityMap.CurveSnap(view, handleRef);
         const sampleRes = kernel.curves.sampleCurve({ handle: handleRef.raw, chordTolerance: 0.01 });
         if (!sampleRes.ok) return;
@@ -246,169 +235,6 @@ export class SnapManager implements MementoOriginator<SnapMemento> {
         } else if (item instanceof visual.PlaneInstance) {
             return this.id2snaps.get(visual.Region)!;
         } else throw new Error(`Unsupported type: ${item.constructor.name}`);
-    }
-
-    private addFace(view: visual.Face, model: gk.Face, into: Set<Snap>) {
-        const faceSnap = this.identityMap.FaceSnap(view, model);
-        const centerSnap = new FaceCenterPointSnap(point2point(model.Point(0.5, 0.5)), vec2vec(model.Normal(0.5, 0.5), 1), faceSnap);
-        into.add(centerSnap);
-    }
-
-    private addEdge(view: visual.CurveEdge, model: gk.CurveEdge, into: Set<Snap>) {
-        const edgeSnap = this.identityMap.CurveEdgeSnap(view, model);
-        const begPt = point2point(model.GetBegPoint());
-        const endPt = point2point(model.GetEndPoint());
-        const midPt = point2point(model.Point(0.5));
-        const begTau = vec2vec(model.GetBegTangent(), 1);
-        const endTau = vec2vec(model.GetEndTangent(), 1);
-        const midTau = vec2vec(model.Tangent(0.5), 1);
-        const begSnap = new EdgePointSnap("Beginning", begPt, begTau, edgeSnap);
-        const endSnap = new EdgePointSnap("End", endPt, endTau, edgeSnap);
-        const midSnap = new EdgePointSnap("Middle", midPt, midTau, edgeSnap);
-
-        const underlying = model.GetSpaceCurve();
-        if (underlying !== null) {
-            if (underlying.IsA() === gk.SpaceType.Arc3D) {
-                const cast = (underlying as gk.KernelCompatObject).Cast<gk.Arc3D>(underlying.IsA());
-                const centerSnap = new CircleCenterPointSnap(cast, view);
-                into.add(centerSnap);
-
-                const quartPt = point2point(model.Point(0.25));
-                const threeQuartPt = point2point(model.Point(0.75));
-                const quartTau = vec2vec(model.Tangent(0.25), 1);
-                const threeQuartTau = vec2vec(model.Tangent(0.75), 1);
-
-                const quarter = new EdgePointSnap("1/4", quartPt, quartTau, edgeSnap);
-                const threeQuarter = new EdgePointSnap("3/4", threeQuartPt, threeQuartTau, edgeSnap);
-                into.add(quarter);
-                into.add(threeQuarter);
-            } else if (underlying.IsA() === gk.SpaceType.Nurbs3D) {
-                const cast = (underlying as gk.KernelCompatObject).Cast<gk.Nurbs3D>(gk.SpaceType.Nurbs3D);
-                const { success, axis } = cast.GetCircleAxis();
-                if (success && cast.IsPlanar()) {
-                    const center = point2point(axis.GetOrigin());
-                    const z = vec2vec(axis.GetAxisZ(), 1);
-                    const centerSnap = new CircularNurbsCenterPointSnap(center, z, view);
-                    into.add(centerSnap);
-                }
-            }
-        }
-
-        into.add(begSnap);
-        into.add(midSnap);
-        into.add(endSnap);
-    }
-
-    private addInstance(view: visual.SpaceInstance<visual.Curve3D>, into: Set<Snap>) {
-        const inst = this.db.lookup(view);
-        const item = inst2curve(inst)!;
-        this.crosses.add(view.simpleName, item);
-        const curveSnap = this.identityMap.CurveSnap(view, item);
-        this.addCurve(curveSnap, item, item, into);
-    }
-
-    private addCurve(curveSnap: CurveSnap, item: gk.Curve3D, ancestor: gk.Curve3D, into: Set<Snap>) {
-        if (item instanceof gk.Polyline3D) {
-            const points = item.GetPoints();
-            const endSnaps = points.map((point: any) =>
-                new CurveEndPointSnap("End", point2point(point), curveSnap, ancestor.NearPointProjection(point, false).t)
-            );
-            for (const endSnap of endSnaps) into.add(endSnap);
-
-            const first = point2point(points.shift()!);
-            let prev = first;
-            const mid = new THREE.Vector3();
-            const midSnaps: CurvePointSnap[] = [];
-            for (const point of points) {
-                const current = point2point(point);
-                mid.copy(prev).add(current).multiplyScalar(0.5);
-                const midSnap = new CurvePointSnap("Mid", mid, curveSnap, ancestor.NearPointProjection(point2point(mid), false).t);
-                midSnaps.push(midSnap);
-                prev = current;
-            }
-            if (item.IsClosed()) {
-                const current = first;
-                mid.copy(prev).add(current).multiplyScalar(0.5);
-                const midSnap = new CurvePointSnap("Mid", mid, curveSnap, ancestor.NearPointProjection(point2point(mid), false).t);
-                midSnaps.push(midSnap);
-            }
-            for (const midSnap of midSnaps) into.add(midSnap);
-        } else if (item instanceof gk.Contour3D) {
-            const corners = cornerInfo(item);
-            const joints = [];
-            for (const [, info] of corners) {
-                const point = info.origin;
-                const snap = new CurveEndPointSnap("Corner", point, curveSnap, ancestor.NearPointProjection(point2point(point), false).t)
-                joints.push(snap);
-            }
-            for (const endSnap of joints) into.add(endSnap);
-            const segments = item.GetSegments();
-            for (const [i, segment] of segments.entries()) {
-                const cast = (segment as gk.KernelCompatObject).Cast<gk.Curve3D>(segment.IsA());
-                if (cast instanceof gk.Polyline3D) {
-                    const points = cast.GetPoints();
-                    if (i > 0) points.shift(); // First and (potentially) last would be a joint
-                    if (i < segments.length - 1) points.pop();
-                    const endSnaps = points.map(point =>
-                        new CurveEndPointSnap("End", point2point(point), curveSnap, ancestor.NearPointProjection(point, false).t)
-                    );
-                    for (const endSnap of endSnaps) into.add(endSnap);
-                } else {
-                    this.addCurve(curveSnap, (segment as gk.KernelCompatObject).Cast<gk.Curve3D>(segment.IsA()), ancestor, into);
-                }
-            }
-            const begPt = item.GetLimitPoint(1);
-            const beg = new CurveEndPointSnap("Beginning", point2point(begPt), curveSnap, ancestor.NearPointProjection(begPt, false).t)
-            into.add(beg);
-
-            const endPt = item.GetLimitPoint(2);
-            const end = new CurveEndPointSnap("End", point2point(endPt), curveSnap, ancestor.NearPointProjection(endPt, false).t)
-            into.add(end);
-        } else if (item instanceof gk.Arc3D) {
-            const centerSnap = new CircleCurveCenterPointSnap(item, curveSnap);
-            if (item.IsClosed()) {
-                const zeroPt = point2point(item.PointOn(0));
-                const quartPt = point2point(item.PointOn(2 * Math.PI / 4));
-                const halfPt = point2point(item.PointOn(Math.PI));
-                const threeQuartPt = point2point(item.PointOn(Math.PI * 3 / 2));
-
-                const zeroSnap = new CurvePointSnap("Start", zeroPt, curveSnap, ancestor.NearPointProjection(point2point(zeroPt), false).t);
-                const quartSnap = new CurvePointSnap("1/4", quartPt, curveSnap, ancestor.NearPointProjection(point2point(quartPt), false).t);
-                const halfSnap = new CurvePointSnap("1/2", halfPt, curveSnap, ancestor.NearPointProjection(point2point(halfPt), false).t);
-                const threeQuartSnap = new CurvePointSnap("3/4", threeQuartPt, curveSnap, ancestor.NearPointProjection(point2point(threeQuartPt), false).t);
-
-                into.add(zeroSnap);
-                into.add(quartSnap);
-                into.add(halfSnap);
-                into.add(threeQuartSnap);
-            } else {
-                const tmin = item.GetTMin();
-                const tmax = item.GetTMax();
-                const min = item.PointOn(tmin);
-                const mid = item.PointOn(0.5 * (tmin + tmax));
-                const max = item.PointOn(tmax);
-                const begSnap = new CurveEndPointSnap("Beginning", point2point(min), curveSnap, ancestor.NearPointProjection(min, false).t);
-                const midSnap = new CurveEndPointSnap("Middle", point2point(mid), curveSnap, ancestor.NearPointProjection(mid, false).t);
-                const endSnap = new CurveEndPointSnap("End", point2point(max), curveSnap, ancestor.NearPointProjection(max, false).t);
-                into.add(begSnap);
-                into.add(midSnap);
-                into.add(endSnap);
-            }
-
-            into.add(centerSnap);
-        } else {
-            if (item.IsClosed()) return;
-
-            const min = item.PointOn(item.GetTMin());
-            const mid = item.PointOn(0.5 * (item.GetTMin() + item.GetTMax()));
-            const max = item.PointOn(item.GetTMax());
-            const begSnap = new CurveEndPointSnap("Beginning", point2point(min), curveSnap, item.GetTMin());
-            const midSnap = new CurveEndPointSnap("Middle", point2point(mid), curveSnap, 0.5 * (item.GetTMin() + item.GetTMax()));
-            const endSnap = new CurveEndPointSnap("End", point2point(max), curveSnap, item.GetTMax());
-            into.add(begSnap);
-            if (item.IsStraight()) into.add(midSnap);
-            into.add(endSnap);
-        }
     }
 
     private delete(item: visual.Item) {

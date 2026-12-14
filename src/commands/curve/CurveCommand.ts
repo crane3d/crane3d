@@ -1,14 +1,14 @@
 import Command from "../../command/Command";
 import { PointPicker } from "../../command/point-picker/PointPicker";
 import { PointSnap } from "../../editor/snaps/PointSnap";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { Finish } from "../../util/Cancellable";
 import * as visual from "../../visual_model/VisualModel";
 import { CurveWithPreviewFactory } from "./CurveFactory";
 import { CurveKeyboardEvent, CurveKeyboardGizmo, LineKeyboardGizmo } from "./CurveKeyboardGizmo";
 
 export class CurveCommand extends Command {
-    protected type = c3d.SpaceType.Hermit3D;
+    protected type = gk.SpaceType.Hermit3D;
     protected get keyboard() { return new CurveKeyboardGizmo(this.editor); };
 
     async execute(): Promise<void> {
@@ -66,7 +66,7 @@ export class CurveCommand extends Command {
 }
 
 export class LineCommand extends CurveCommand {
-    protected type = c3d.SpaceType.Polyline3D;
+    protected type = gk.SpaceType.Polyline3D;
     protected get keyboard() { return new LineKeyboardGizmo(this.editor); };
 }
 

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate, derive } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
@@ -12,23 +12,23 @@ import { MoveParams } from "../translate/TranslateItemFactory";
 
 export interface MultiBooleanLikeFactory extends GeometryFactory {
     set targets(targets: visual.Solid[]);
-    set tool(target: visual.Solid | c3d.Solid);
-    set tools(target: visual.Solid[] | c3d.Solid[]);
+    set tool(target: visual.Solid | gk.Solid);
+    set tools(target: visual.Solid[] | gk.Solid[]);
 
-    operationType: c3d.OperationType;
+    operationType: gk.OperationType;
 }
 
 export interface BooleanParams {
-    operationType: c3d.OperationType;
+    operationType: gk.OperationType;
     mergingFaces: boolean;
     mergingEdges: boolean;
     keepTools: boolean;
 }
 
 export class BooleanFactory extends GeometryFactory implements BooleanParams {
-    private _operationType = c3d.OperationType.Difference;
+    private _operationType = gk.OperationType.Difference;
     get operationType() { return this._operationType }
-    set operationType(operationType: c3d.OperationType) { this._operationType = operationType }
+    set operationType(operationType: gk.OperationType) { this._operationType = operationType }
 
     mergingFaces = true;
     mergingEdges = true;
@@ -37,28 +37,28 @@ export class BooleanFactory extends GeometryFactory implements BooleanParams {
     isOverlapping = false;
     isSurface = false;
 
-    protected _target!: { view: visual.Solid, model: c3d.Solid };
+    protected _target!: { view: visual.Solid, model: gk.Solid };
     @derive(visual.Solid) get target(): visual.Solid { throw '' }
-    set target(solid: visual.Solid | c3d.Solid) { }
+    set target(solid: visual.Solid | gk.Solid) { }
 
-    protected _tools: { views: visual.Solid[], models: c3d.Solid[] } = { views: [], models: [] };
+    protected _tools: { views: visual.Solid[], models: gk.Solid[] } = { views: [], models: [] };
     get tools(): visual.Solid[] { return this._tools.views }
-    set tools(tools: visual.Solid[] | c3d.Solid[]) {
+    set tools(tools: visual.Solid[] | gk.Solid[]) {
         if (tools[0] instanceof visual.Solid) {
             const models = tools.map(t => this.db.lookup(t as visual.Solid))
             this._tools = { views: tools as visual.Solid[], models };
         } else {
-            this._tools = { views: [], models: tools as c3d.Solid[] }
+            this._tools = { views: [], models: tools as gk.Solid[] }
         }
     }
 
-    set tool(solid: visual.Solid | c3d.Solid) {
-        this.tools = [solid] as visual.Solid[] | c3d.Solid[];
+    set tool(solid: visual.Solid | gk.Solid) {
+        this.tools = [solid] as visual.Solid[] | gk.Solid[];
     }
 
-    private _names?: c3d.SNameMaker;
-    protected get names(): c3d.SNameMaker {
-        return this._names ??= new c3d.SNameMaker(composeMainName(c3d.CreatorType.BooleanSolid, this.db.version), c3d.ESides.SideNone, 0);
+    private _names?: gk.SNameMaker;
+    protected get names(): gk.SNameMaker {
+        return this._names ??= new gk.SNameMaker(composeMainName(gk.CreatorType.BooleanSolid, this.db.version), gk.ESides.SideNone, 0);
     }
     protected _isOverlapping = false;
 
@@ -73,23 +73,23 @@ export class BooleanFactory extends GeometryFactory implements BooleanParams {
             const opType = this.operationType;
             const resRef = await getKernelQueue().enqueue(() => {
                 const rawTools = toolRefs.map(t => t.raw);
-                const res = opType === c3d.OperationType.Union
+                const res = opType === gk.OperationType.Union
                     ? kernel.solids.booleanUnion({ target: targetRef.raw, tools: rawTools })
-                    : opType === c3d.OperationType.Intersect
+                    : opType === gk.OperationType.Intersect
                         ? kernel.solids.booleanIntersect({ target: targetRef.raw, tools: rawTools })
                         : kernel.solids.booleanSubtract({ target: targetRef.raw, tools: rawTools });
                 if (!res.ok) throw new Error(res.error.message);
                 return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
             this._isOverlapping = true;
-            return resRef as unknown as c3d.Solid;
+            return resRef as unknown as gk.Solid;
         }
 
-        const flags = new c3d.MergingFlags();
+        const flags = new gk.MergingFlags();
         flags.SetMergingFaces(mergingFaces);
         flags.SetMergingEdges(mergingEdges);
 
-        const { result } = await c3d.ActionSolid.UnionResult_async(solid, c3d.CopyMode.Copy, tools, c3d.CopyMode.Copy, this.operationType, true, flags, this.names, false);
+        const { result } = await gk.ActionSolid.UnionResult_async(solid, gk.CopyMode.Copy, tools, gk.CopyMode.Copy, this.operationType, true, flags, this.names, false);
         this._isOverlapping = true;
         return result;
     }
@@ -104,8 +104,8 @@ export class BooleanFactory extends GeometryFactory implements BooleanParams {
         const { operationType, _tools: { models, views } } = this;
 
         let material: MaterialOverride;
-        if (operationType === c3d.OperationType.Difference) material = phantom_red
-        else if (operationType === c3d.OperationType.Intersect) material = phantom_green;
+        if (operationType === gk.OperationType.Difference) material = phantom_red
+        else if (operationType === gk.OperationType.Intersect) material = phantom_green;
         else material = phantom_blue;
 
         const result: PhantomInfo[] = [];
@@ -142,13 +142,13 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
     pivot = new THREE.Vector3();
 
     override get operationType() { return super.operationType }
-    override set operationType(operationType: c3d.OperationType) {
+    override set operationType(operationType: gk.OperationType) {
         this.phantoms.dirty();
         super.operationType = operationType;
     }
 
     override get target(): visual.Solid { return super.target }
-    override set target(target: visual.Solid | c3d.Solid) {
+    override set target(target: visual.Solid | gk.Solid) {
         super.target = target;
         this.phantoms.dirty();
     }
@@ -166,20 +166,20 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
 
         const tools = this.moveTools();
 
-        const flags = new c3d.MergingFlags();
+        const flags = new gk.MergingFlags();
         flags.SetMergingFaces(mergingFaces);
         flags.SetMergingEdges(mergingEdges);
 
         try {
-            const { result } = await c3d.ActionSolid.UnionResult_async(solid, c3d.CopyMode.Copy, tools, c3d.CopyMode.Copy, this.operationType, false, flags, names, false);
+            const { result } = await gk.ActionSolid.UnionResult_async(solid, gk.CopyMode.Copy, tools, gk.CopyMode.Copy, this.operationType, false, flags, names, false);
             this._isOverlapping = true;
             return result;
         } catch (e) {
-            const error = e as { isC3dError: boolean, code: number };
-            if (error.isC3dError && error.code === 25) return solid;
+            const error = e as { isKernelError: boolean, code: number };
+            if (error.isKernelError && error.code === 25) return solid;
             else {
                 const classification = await solid.SolidClassification_async(toolModels[0]);
-                if (classification === c3d.ItemLocation.ByItem) return solid;
+                if (classification === gk.ItemLocation.ByItem) return solid;
                 else throw e;
             }
         }
@@ -189,11 +189,11 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
         let tools = [];
         const { move, _tools: { models } } = this;
         if (move.manhattanLength() > 10e-6) {
-            const transform = new c3d.TransformValues();
+            const transform = new gk.TransformValues();
             transform.Move(vec2vec(move));
-            const names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.TransformedSolid, this.db.version), c3d.ESides.SideNone, 0);
+            const names = new gk.SNameMaker(composeMainName(gk.CreatorType.TransformedSolid, this.db.version), gk.ESides.SideNone, 0);
             for (const tool of models) {
-                const transformed = c3d.ActionDirect.TransformedSolid(tool, c3d.CopyMode.Copy, transform, names);
+                const transformed = gk.ActionDirect.TransformedSolid(tool, gk.CopyMode.Copy, transform, names);
                 tools.push(transformed);
             }
         } else tools = models;
@@ -213,9 +213,9 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
 }
 
 export class BooleanPhantomStrategy {
-    operationType!: c3d.OperationType;
-    tools!: { views: visual.Solid[], models: c3d.Solid[] };
-    targets!: { views: visual.Solid[], models: c3d.Solid[] };
+    operationType!: gk.OperationType;
+    tools!: { views: visual.Solid[], models: gk.Solid[] };
+    targets!: { views: visual.Solid[], models: gk.Solid[] };
     move!: THREE.Vector3;
 
     constructor(private readonly db: DatabaseLike) { }
@@ -224,8 +224,8 @@ export class BooleanPhantomStrategy {
         const { operationType, tools: { models, views } } = this;
 
         let material: MaterialOverride;
-        if (operationType === c3d.OperationType.Difference) material = phantom_red
-        else if (operationType === c3d.OperationType.Intersect) material = phantom_green;
+        if (operationType === gk.OperationType.Difference) material = phantom_red
+        else if (operationType === gk.OperationType.Intersect) material = phantom_green;
         else material = phantom_blue;
 
         const result: PhantomInfo[] = [];
@@ -289,19 +289,19 @@ export class MultiBooleanFactory extends MultiGeometryFactory<MovingBooleanFacto
 
     isOverlapping = false;
     isSurface = false;
-    set tool(solid: visual.Solid | c3d.Solid) {
+    set tool(solid: visual.Solid | gk.Solid) {
         this._tools.models = [solid instanceof visual.Solid ? this.db.lookup(solid) : solid];
     }
 
-    private _operationType = c3d.OperationType.Difference;
+    private _operationType = gk.OperationType.Difference;
     get operationType() { return this._operationType }
-    set operationType(operationType: c3d.OperationType) {
+    set operationType(operationType: gk.OperationType) {
         this._operationType = operationType;
         for (const factory of this.factories) factory.operationType = operationType;
         this.phantoms.dirty();
     }
 
-    private _targets: { views: visual.Solid[], models: c3d.Solid[] } = { views: [], models: [] };
+    private _targets: { views: visual.Solid[], models: gk.Solid[] } = { views: [], models: [] };
     @delegate.update
     get targets() { return this._targets.views }
     set targets(targets: visual.Solid[]) {
@@ -319,16 +319,16 @@ export class MultiBooleanFactory extends MultiGeometryFactory<MovingBooleanFacto
         this.phantoms.dirty();
     }
 
-    private _tools: { views: visual.Solid[], models: c3d.Solid[] } = { views: [], models: [] };
+    private _tools: { views: visual.Solid[], models: gk.Solid[] } = { views: [], models: [] };
     get tools(): visual.Solid[] { return this._tools.views }
-    set tools(tools: visual.Solid[] | c3d.Solid[]) {
+    set tools(tools: visual.Solid[] | gk.Solid[]) {
         if (tools[0] instanceof visual.Solid) {
             const views = tools as visual.Solid[];
             const models = views.map(t => this.db.lookup(t));
             for (const factory of this.factories) factory['_tools'] = { models, views };
             this._tools = { views, models };
         } else {
-            const models = tools as c3d.Solid[];
+            const models = tools as gk.Solid[];
             for (const factory of this.factories) factory['_tools'] = { models, views: [] };
             this._tools = { views: [], models };
         }
@@ -358,7 +358,7 @@ export class MultiBooleanFactory extends MultiGeometryFactory<MovingBooleanFacto
         if (targets.length === 0) return [];
         if (tools.length === 0) return targets;
 
-        if (operationType === c3d.OperationType.Union) {
+        if (operationType === gk.OperationType.Union) {
             const { unionSingleton } = this;
             unionSingleton.operationType = operationType;
             const [first, ...rest] = targets;

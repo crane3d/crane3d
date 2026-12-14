@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import * as visual from '../../visual_model/VisualModel';
 import { GeometryFactory, PhantomInfo } from '../../command/GeometryFactory';
 import { MaterialOverride } from "../../editor/DatabaseLike";
@@ -11,12 +11,12 @@ export abstract class PossiblyBooleanFactory<GF extends GeometryFactory> extends
 
     newBody = false;
 
-    protected _operationType?: c3d.OperationType;
+    protected _operationType?: gk.OperationType;
     get operationType() { return this._operationType ?? this.defaultOperationType; }
-    set operationType(operationType: c3d.OperationType) { this._operationType = operationType; }
-    get defaultOperationType(): c3d.OperationType { return this.isSurface ? c3d.OperationType.Union : c3d.OperationType.Difference; }
+    set operationType(operationType: gk.OperationType) { this._operationType = operationType; }
+    get defaultOperationType(): gk.OperationType { return this.isSurface ? gk.OperationType.Union : gk.OperationType.Difference; }
 
-    private _targets: { views: visual.Solid[], models: c3d.Solid[] } = { views: [], models: [] };
+    private _targets: { views: visual.Solid[], models: gk.Solid[] } = { views: [], models: [] };
     get targets() { return this._targets.views }
     set targets(targets: visual.Solid[]) {
         const models = targets.map(t => this.db.lookup(t));
@@ -31,7 +31,7 @@ export abstract class PossiblyBooleanFactory<GF extends GeometryFactory> extends
     get isSurface() { return this._isSurface; }
 
     private async beforeCalculate(fast = false) {
-        const phantoms = toArray(await this.fantom.calculate()) as c3d.Solid[];
+        const phantoms = toArray(await this.fantom.calculate()) as gk.Solid[];
         let isOverlapping, isSurface;
         if (this.targets.length === 0) {
             isOverlapping = false;
@@ -51,8 +51,8 @@ export abstract class PossiblyBooleanFactory<GF extends GeometryFactory> extends
                 isOverlapping = false;
                 isSurface = false;
             } else {
-                const names = new c3d.SNameMaker(0, c3d.ESides.SideNone, 0);
-                const promises = possible.map(({ phantom, model }) => c3d.Action.IsSolidsIntersectionFast_async(phantom, model, names));
+                const names = new gk.SNameMaker(0, gk.ESides.SideNone, 0);
+                const promises = possible.map(({ phantom, model }) => gk.Action.IsSolidsIntersectionFast_async(phantom, model, names));
                 const intersections = await Promise.all(promises);
                 isOverlapping = intersections.some(x => x);
                 isSurface = false;
@@ -68,7 +68,7 @@ export abstract class PossiblyBooleanFactory<GF extends GeometryFactory> extends
         if (isOverlapping && !this.newBody) {
             this.bool.operationType = this.operationType;
             this.bool.tools = phantoms;
-            const result = await this.bool.calculate() as c3d.Solid[];
+            const result = await this.bool.calculate() as gk.Solid[];
             return result;
         } else {
             return phantoms;
@@ -79,15 +79,15 @@ export abstract class PossiblyBooleanFactory<GF extends GeometryFactory> extends
         if (this.targets.length === 0 || this.newBody)
             return [];
         const { phantoms, isOverlapping, isSurface } = await this.beforeCalculate();
-        if (this.operationType === c3d.OperationType.Union)
+        if (this.operationType === gk.OperationType.Union)
             return [];
         if (!isOverlapping)
             return [];
 
         let material: MaterialOverride;
-        if (this.operationType === c3d.OperationType.Difference)
+        if (this.operationType === gk.OperationType.Difference)
             material = phantom_red;
-        else if (this.operationType === c3d.OperationType.Intersect)
+        else if (this.operationType === gk.OperationType.Intersect)
             material = phantom_green;
         else
             material = phantom_blue;

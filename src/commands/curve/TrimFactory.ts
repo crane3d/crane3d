@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { GeometryFactory } from '../../command/GeometryFactory';
 import { inst2curve } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
@@ -6,7 +6,7 @@ import { Interval, IntervalWithPoints } from './Interval';
 
 interface Fragment {
     infos: visual.FragmentInfo[];
-    curve: c3d.Curve3D;
+    curve: gk.Curve3D;
 }
 
 export default class TrimFactory extends GeometryFactory {
@@ -53,7 +53,7 @@ export default class TrimFactory extends GeometryFactory {
                 if (start === -1 && stop === -1) continue;
             }
 
-            if (fragment.curve.IsA() === c3d.SpaceType.Polyline3D) {
+            if (fragment.curve.IsA() === gk.SpaceType.Polyline3D) {
                 results.push(this.trimPolyline(fragment));
             } else {
                 results.push(this.trimGeneral(fragment));
@@ -64,7 +64,7 @@ export default class TrimFactory extends GeometryFactory {
 
     private async trimPolyline(fragment: Fragment) {
         const { curve, infos } = fragment;
-        const polyline = curve.Cast<c3d.Polyline3D>(c3d.SpaceType.Polyline3D);
+        const polyline = curve.Cast<gk.Polyline3D>(gk.SpaceType.Polyline3D);
 
         const interval = polyline2interval(polyline);
         const keep = interval.multitrim(infos.map(({ start, stop }) => [start, stop]));
@@ -76,31 +76,31 @@ export default class TrimFactory extends GeometryFactory {
                 points.push(curve.PointOn(t));
             }
             points.push(curve.PointOn(i.end));
-            result.push(new c3d.Polyline3D(points, false));
+            result.push(new gk.Polyline3D(points, false));
         }
-        return result.map(c => new c3d.SpaceInstance(c));
+        return result.map(c => new gk.SpaceInstance(c));
     }
 
-    private async trimGeneral(fragment: Fragment): Promise<c3d.SpaceInstance[]> {
+    private async trimGeneral(fragment: Fragment): Promise<gk.SpaceInstance[]> {
         const { curve, infos } = fragment;
 
         const interval = curve2interval(curve);
         const keep = interval.multitrim(infos.map(({ start, stop }) => [start, stop]));
         const curves = keep.map(k => curve.Trimmed(k.start, k.end, 1)!);
-        return curves.map(c => new c3d.SpaceInstance(c));
+        return curves.map(c => new gk.SpaceInstance(c));
     }
 
     get originalItem() { return this._originals }
 }
 
-function curve2interval(curve: c3d.Curve3D) {
+function curve2interval(curve: gk.Curve3D) {
     const start = curve.GetTMin();
     const end = curve.GetTMax();
     const cyclic = curve.IsPeriodic();
     return new Interval(start, end, cyclic);
 }
 
-function polyline2interval(curve: c3d.Polyline3D) {
+function polyline2interval(curve: gk.Polyline3D) {
     const start = curve.GetTMin();
     const end = curve.GetTMax();
     const cyclic = curve.IsPeriodic();
@@ -110,5 +110,3 @@ function polyline2interval(curve: c3d.Polyline3D) {
     }
     return new IntervalWithPoints(start, end, ts, cyclic);
 }
-
-

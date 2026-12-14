@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Mat4 } from '../../kernel/index';
 import { derive } from "../../command/FactoryBuilder";
 import { GeometryFactory } from '../../command/GeometryFactory';
@@ -34,15 +34,15 @@ export interface RectangularArrayParams extends ArrayParams {
 }
 
 abstract class AbstractArrayFactory extends GeometryFactory implements ArrayParams {
-    protected _solid!: { view?: visual.Solid, model?: c3d.Solid };
+    protected _solid!: { view?: visual.Solid, model?: gk.Solid };
     protected readonly start: number = 0;
 
     @derive(visual.Solid) get solid(): visual.Solid { throw '' }
-    set solid(solid: visual.Solid | c3d.Solid) { }
+    set solid(solid: visual.Solid | gk.Solid) { }
 
-    protected _curve!: { view?: visual.SpaceInstance<visual.Curve3D>, model?: c3d.Curve3D };
+    protected _curve!: { view?: visual.SpaceInstance<visual.Curve3D>, model?: gk.Curve3D };
     @derive(visual.Curve3D) get curve(): visual.SpaceInstance<visual.Curve3D> { throw '' }
-    set curve(curve: visual.SpaceInstance<visual.Curve3D> | c3d.Curve3D) { }
+    set curve(curve: visual.SpaceInstance<visual.Curve3D> | gk.Curve3D) { }
 
     get object() {
         return this.solid ?? this.curve;
@@ -68,7 +68,7 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
 
     protected get params() {
         const { isPolar, dir1, step1, num1, dir2, step2, num2, center, isAlongAxis } = this;
-        return new c3d.DuplicationMeshValues(isPolar, vec2vec(dir1, 1), unit(step1), num1, vec2vec(dir2, 1), step2, num2, point2point(center), isAlongAxis);
+        return new gk.DuplicationMeshValues(isPolar, vec2vec(dir1, 1), unit(step1), num1, vec2vec(dir2, 1), step2, num2, point2point(center), isAlongAxis);
     }
 
     async calculate() {
@@ -117,7 +117,7 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
                     if (!res.ok) throw new Error(res.error.message);
                     out.push(new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); }));
                 }
-                return out as unknown as c3d.Item[];
+                return out as unknown as gk.Item[];
             });
         }
         const { params } = this;
@@ -125,13 +125,13 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
         let matrices = params.GenerateTransformMatrices();
         matrices = matrices.slice(start, maxItems); // NOTE: a bit paranoid about users making a mistake
         let normalize = matrices[0];
-        normalize = normalize.Div(new c3d.Matrix3D());
-        const normalized = item.Duplicate().Cast<c3d.Item>(item.IsA());
+        normalize = normalize.Div(new gk.Matrix3D());
+        const normalized = item.Duplicate().Cast<gk.Item>(item.IsA());
         normalized.Transform(normalize);
         for (const matrix of matrices) {
-            const dup = normalized.Duplicate().Cast<c3d.Item>(normalized.IsA());
+            const dup = normalized.Duplicate().Cast<gk.Item>(normalized.IsA());
             dup.Transform(matrix);
-            if (dup instanceof c3d.Curve3D) result.push(new c3d.SpaceInstance(dup));
+            if (dup instanceof gk.Curve3D) result.push(new gk.SpaceInstance(dup));
             else result.push(dup);
         }
         return result;
@@ -193,6 +193,6 @@ export class RectangularArrayFactory extends AbstractArrayFactory {
 
     protected get params() {
         const { isPolar, dir1, step1, num1, dir2, step2, num2, center, isAlongAxis } = this;
-        return new c3d.DuplicationMeshValues(isPolar, vec2vec(dir1, 1), unit(step1), num1, vec2vec(dir2, 1), unit(step2), Math.max(num2, 1), point2point(center), isAlongAxis);
+        return new gk.DuplicationMeshValues(isPolar, vec2vec(dir1, 1), unit(step1), num1, vec2vec(dir2, 1), unit(step2), Math.max(num2, 1), point2point(center), isAlongAxis);
     }
 }

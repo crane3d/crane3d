@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import { ConstructionPlane, ConstructionPlaneSnap } from "../../editor/snaps/ConstructionPlaneSnap";
 import { composeMainName, point2point, unit, vec2vec } from '../../util/Conversion';
@@ -60,12 +60,12 @@ export class OffsetFaceFactory extends GeometryFactory {
 
     get hasCurve() { return this.model !== undefined }
 
-    curve!: c3d.Curve3D;
-    private model!: c3d.Face;
-    private direction!: c3d.Axis3D;
+    curve!: gk.Curve3D;
+    private model!: gk.Face;
+    private direction!: gk.Axis3D;
     set face(face: visual.Face) {
         const model = this.db.lookupTopologyItem(face).DataDuplicate()!;
-        const contour = new c3d.Contour3D();
+        const contour = new gk.Contour3D();
         for (let i = 0, l = model.GetLoopsCount(); i < l; i++) {
             const loop = model.GetLoop(i)!;
             for (let j = 0, ll = loop.GetEdgesCount(); j < ll; j++) {
@@ -83,33 +83,33 @@ export class OffsetFaceFactory extends GeometryFactory {
 
         const fsurface = model.GetSurface();
         const u = fsurface.GetUMid(), v = fsurface.GetVMid();
-        const p = fsurface.PointOn(new c3d.CartPoint(u, v));
+        const p = fsurface.PointOn(new gk.CartPoint(u, v));
         const n = fsurface.Normal(u, v);
 
         this._center = point2point(p);
         this._normal = vec2vec(n, 1);
 
-        this.direction = new c3d.Axis3D(cp, vec2vec(n_cross_tau, 1));
+        this.direction = new gk.Axis3D(cp, vec2vec(n_cross_tau, 1));
         this.model = model;
         this.curve = contour;
     }
 
-    private names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.Curve3DCreator, this.db.version), c3d.ESides.SideNone, 0)
+    private names = new gk.SNameMaker(composeMainName(gk.CreatorType.Curve3DCreator, this.db.version), gk.ESides.SideNone, 0)
 
     async calculate() {
         const { curve, model, direction, distance, names } = this;
 
         if (curve.IsPlanar()) {
             // NOTE: this algorithm performs better in the planar case:
-            const result = await c3d.ActionSurfaceCurve.OffsetPlaneCurve_async(curve, -unit(distance));
+            const result = await gk.ActionSurfaceCurve.OffsetPlaneCurve_async(curve, -unit(distance));
             repairUnclosedContour(result);
-            return new c3d.SpaceInstance(result);
+            return new gk.SpaceInstance(result);
         } else {
-            const params = new c3d.SurfaceOffsetCurveParams(model, direction, unit(distance), names);
-            const wireframe = await c3d.ActionSurfaceCurve.OffsetSurfaceCurve_async(curve, params);
+            const params = new gk.SurfaceOffsetCurveParams(model, direction, unit(distance), names);
+            const wireframe = await gk.ActionSurfaceCurve.OffsetSurfaceCurve_async(curve, params);
             const curves = wireframe.GetCurves();
 
-            return new c3d.SpaceInstance(curves[0]);
+            return new gk.SpaceInstance(curves[0]);
         }
     }
 }
@@ -126,14 +126,14 @@ export class OffsetSpaceCurveFactory extends GeometryFactory {
 
     get hasCurve() { return this.model !== undefined }
 
-    private model!: c3d.Curve3D;
+    private model!: gk.Curve3D;
     private _curve!: visual.SpaceInstance<visual.Curve3D>;
     get curve() { return this._curve }
     set curve(curve: visual.SpaceInstance<visual.Curve3D>) {
         this._curve = curve;
         const inst = this.db.lookup(curve);
         const item = inst.GetSpaceItem()!;
-        const model = item.Cast<c3d.Curve3D>(item.IsA());
+        const model = item.Cast<gk.Curve3D>(item.IsA());
         this.model = model;
 
         const { center, normal } = this.getCenterAndNormal(model);
@@ -141,7 +141,7 @@ export class OffsetSpaceCurveFactory extends GeometryFactory {
         this._normal = normal;
     }
 
-    private getCenterAndNormal(model: c3d.Curve3D) {
+    private getCenterAndNormal(model: gk.Curve3D) {
         if (model.IsStraight()) {
             const [start, end] = [point2point(model.GetLimitPoint(1)), point2point(model.GetLimitPoint(2))];
             const center = start.clone().add(end).multiplyScalar(0.5);
@@ -157,7 +157,7 @@ export class OffsetSpaceCurveFactory extends GeometryFactory {
 
     set edges(edges: visual.CurveEdge[]) {
         const curves = edges.map(e => this.db.lookupTopologyItem(e).MakeCurve()!);
-        const contours = c3d.ActionCurve3D.CreateContours(curves, 10);
+        const contours = gk.ActionCurve3D.CreateContours(curves, 10);
         if (contours.length !== 1) console.warn("Not one unique contour");
         const model = contours[0];
         this.model = model;
@@ -166,41 +166,41 @@ export class OffsetSpaceCurveFactory extends GeometryFactory {
         this._normal = normal;
     }
 
-    private names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.Curve3DCreator, this.db.version), c3d.ESides.SideNone, 0)
+    private names = new gk.SNameMaker(composeMainName(gk.CreatorType.Curve3DCreator, this.db.version), gk.ESides.SideNone, 0)
 
     private readonly distVec = new THREE.Vector3();
     async calculate() {
         const { model: curve, distance, names } = this;
         const { distVec } = this;
-        if (distance === 0) return new c3d.SpaceInstance(curve);
+        if (distance === 0) return new gk.SpaceInstance(curve);
         const dist = unit(distance);
 
         if (curve.IsStraight()) {
-            const dup = curve.Duplicate().Cast<c3d.Curve3D>(curve.IsA());
+            const dup = curve.Duplicate().Cast<gk.Curve3D>(curve.IsA());
             dup.Move(vec2vec(distVec.copy(this._normal).multiplyScalar(dist), 1));
-            return new c3d.SpaceInstance(dup);
+            return new gk.SpaceInstance(dup);
         } if (curve.IsPlanar()) {
-            const result = await c3d.ActionSurfaceCurve.OffsetPlaneCurve_async(curve, dist);
-            return new c3d.SpaceInstance(result);
+            const result = await gk.ActionSurfaceCurve.OffsetPlaneCurve_async(curve, dist);
+            return new gk.SpaceInstance(result);
         } else {
-            const vec = new c3d.Vector3D(dist, 0, 0);
-            const params = new c3d.SpatialOffsetCurveParams(vec, names);
-            const wireframe = await c3d.ActionSurfaceCurve.OffsetCurve_async(curve, params);
-            return new c3d.SpaceInstance(wireframe.GetCurves()[0]);
+            const vec = new gk.Vector3D(dist, 0, 0);
+            const params = new gk.SpatialOffsetCurveParams(vec, names);
+            const wireframe = await gk.ActionSurfaceCurve.OffsetCurve_async(curve, params);
+            return new gk.SpaceInstance(wireframe.GetCurves()[0]);
         }
     }
 }
 
-// NOTE: this should be unneccessary in future releases of c3d
-function repairUnclosedContour(result: c3d.Curve3D) {
-    if (!result.IsClosed() && result.IsA() === c3d.SpaceType.ContourOnPlane) {
-        const cop = result.Cast<c3d.ContourOnPlane>(result.IsA());
+// NOTE: this should be unneccessary in future releases of the kernel
+function repairUnclosedContour(result: gk.Curve3D) {
+    if (!result.IsClosed() && result.IsA() === gk.SpaceType.ContourOnPlane) {
+        const cop = result.Cast<gk.ContourOnPlane>(result.IsA());
         const contour = cop.GetContour();
         const uEps = cop.GetSurface().GetUParamToUnit() * 10e-6;
         const vEps = cop.GetSurface().GetVParamToUnit() * 10e-6;
         const uvEps = Math.min(uEps, vEps);
         contour.InitClosed(true);
-        c3d.ContourGraph.RemoveContourGaps(contour, 10 * uvEps, false, true);
+        gk.ContourGraph.RemoveContourGaps(contour, 10 * uvEps, false, true);
         contour.CheckClosed(uvEps);
     }
 }

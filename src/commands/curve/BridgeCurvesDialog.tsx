@@ -2,7 +2,7 @@ import { render } from 'preact';
 import { EditorSignals } from "../../editor/EditorSignals";
 import { AbstractDialog } from "../../command/AbstractDialog";
 import { BridgeCurvesParams } from './BridgeCurvesFactory';
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 
 export class BridgeCurvesDialog extends AbstractDialog<BridgeCurvesParams> {
     name = "Bridge curves";
@@ -20,73 +20,73 @@ export class BridgeCurvesDialog extends AbstractDialog<BridgeCurvesParams> {
                     <li>
                         <label for="t1">t1</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="t1" enabled={type === c3d.ConnectingType.Fillet || type === c3d.ConnectingType.Bridge || type === c3d.ConnectingType.Spline} value={t1} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <plasticity-number-scrubber name="t1" enabled={type === gk.ConnectingType.Fillet || type === gk.ConnectingType.Bridge || type === gk.ConnectingType.Spline} value={t1} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
                         </div>
                     </li>
                     <li>
                         <label for="t2">t2</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="t2" enabled={type === c3d.ConnectingType.Fillet || type === c3d.ConnectingType.Bridge || type === c3d.ConnectingType.Spline} value={t2} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <plasticity-number-scrubber name="t2" enabled={type === gk.ConnectingType.Fillet || type === gk.ConnectingType.Bridge || type === gk.ConnectingType.Spline} value={t2} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
                         </div>
                     </li>
                     <li>
                         <label for="type">Type </label>
                         <div class="fields">
-                            <input type="radio" hidden name="type" id="spline" value={c3d.ConnectingType.Spline} checked={type === c3d.ConnectingType.Spline} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="type" id="spline" value={gk.ConnectingType.Spline} checked={type === gk.ConnectingType.Spline} onClick={this.onChange}></input>
                             <label class="btn" for="spline">Spline</label>
-                            <input type="radio" hidden name="type" id="bridge" value={c3d.ConnectingType.Bridge} checked={type === c3d.ConnectingType.Bridge} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="type" id="bridge" value={gk.ConnectingType.Bridge} checked={type === gk.ConnectingType.Bridge} onClick={this.onChange}></input>
                             <label class="btn" for="bridge">Bridge</label>
                         </div>
                     </li>
-                    <li class={type === c3d.ConnectingType.Spline ? 'disabled' : ''}>
+                    <li class={type === gk.ConnectingType.Spline ? 'disabled' : ''}>
                         <label for="sense1">Sense 1</label>
                         <div class="fields">
-                            <input type="checkbox" id="sense1" hidden name="sense1" disabled={type === c3d.ConnectingType.Spline} checked={sense1} onClick={this.onChange}></input>
+                            <input type="checkbox" id="sense1" hidden name="sense1" disabled={type === gk.ConnectingType.Spline} checked={sense1} onClick={this.onChange}></input>
                             <label for="sense1">Sense 1</label>
                         </div>
                     </li>
-                    <li class={type === c3d.ConnectingType.Spline ? 'disabled' : ''}>
+                    <li class={type === gk.ConnectingType.Spline ? 'disabled' : ''}>
                         <label for="sense2">Sense 2</label>
                         <div class="fields">
-                            <input type="checkbox" hidden name="sense2" id="sense2" disabled={type === c3d.ConnectingType.Spline} checked={sense2} onClick={this.onChange}></input>
+                            <input type="checkbox" hidden name="sense2" id="sense2" disabled={type === gk.ConnectingType.Spline} checked={sense2} onClick={this.onChange}></input>
                             <label for="sense1">Sense 2</label>
                         </div>
                     </li>
-                    <li class={type === c3d.ConnectingType.Bridge ? 'disabled' : ''}>
+                    <li class={type === gk.ConnectingType.Bridge ? 'disabled' : ''}>
                         <label for="tension1">Tension 1</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="tension1" enabled={type === c3d.ConnectingType.Spline} value={tension1} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <plasticity-number-scrubber name="tension1" enabled={type === gk.ConnectingType.Spline} value={tension1} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
                         </div>
                     </li>
-                    <li class={type === c3d.ConnectingType.Bridge ? 'disabled' : ''}>
+                    <li class={type === gk.ConnectingType.Bridge ? 'disabled' : ''}>
                         <label for="tension2">Tension 2</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="tension2" enabled={type === c3d.ConnectingType.Spline} value={tension2} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <plasticity-number-scrubber name="tension2" enabled={type === gk.ConnectingType.Spline} value={tension2} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
                         </div>
                     </li>
-                    <li class={type === c3d.ConnectingType.Bridge ? 'disabled' : ''}>
+                    <li class={type === gk.ConnectingType.Bridge ? 'disabled' : ''}>
                         <label for="mating1">Mating 1</label>
                         <div class="fields">
-                            <input type="radio" hidden name="mating1" id="mating1_tangent" value={c3d.MatingType.Tangent} checked={mating1 === c3d.MatingType.Tangent} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="mating1" id="mating1_tangent" value={gk.MatingType.Tangent} checked={mating1 === gk.MatingType.Tangent} onClick={this.onChange}></input>
                             <label class="btn" for="mating1_tangent">Tangent</label>
 
-                            <input type="radio" hidden name="mating1" id="mating1_smoothg2" value={c3d.MatingType.SmoothG2} checked={mating1 === c3d.MatingType.SmoothG2} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="mating1" id="mating1_smoothg2" value={gk.MatingType.SmoothG2} checked={mating1 === gk.MatingType.SmoothG2} onClick={this.onChange}></input>
                             <label class="btn" for="mating1_smoothg2">G2</label>
 
-                            <input type="radio" hidden name="mating1" id="mating1_smoothg3" value={c3d.MatingType.SmoothG3} checked={mating1 === c3d.MatingType.SmoothG3} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="mating1" id="mating1_smoothg3" value={gk.MatingType.SmoothG3} checked={mating1 === gk.MatingType.SmoothG3} onClick={this.onChange}></input>
                             <label class="btn" for="mating1_smoothg3">G3</label>
                         </div>
                     </li>
-                    <li class={type === c3d.ConnectingType.Bridge ? 'disabled' : ''}>
+                    <li class={type === gk.ConnectingType.Bridge ? 'disabled' : ''}>
                         <label for="mating2">Mating 2</label>
                         <div class="fields">
-                            <input type="radio" hidden name="mating2" id="mating2_tangent" value={c3d.MatingType.Tangent} checked={mating2 === c3d.MatingType.Tangent} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="mating2" id="mating2_tangent" value={gk.MatingType.Tangent} checked={mating2 === gk.MatingType.Tangent} onClick={this.onChange}></input>
                             <label class="btn" for="mating2_tangent">Tangent</label>
 
-                            <input type="radio" hidden name="mating2" id="mating2_smoothg2" value={c3d.MatingType.SmoothG2} checked={mating2 === c3d.MatingType.SmoothG2} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="mating2" id="mating2_smoothg2" value={gk.MatingType.SmoothG2} checked={mating2 === gk.MatingType.SmoothG2} onClick={this.onChange}></input>
                             <label class="btn" for="mating2_smoothg2">G2</label>
 
-                            <input type="radio" hidden name="mating2" id="mating2_smoothg3" value={c3d.MatingType.SmoothG3} checked={mating2 === c3d.MatingType.SmoothG3} onClick={this.onChange}></input>
+                            <input type="radio" hidden name="mating2" id="mating2_smoothg3" value={gk.MatingType.SmoothG3} checked={mating2 === gk.MatingType.SmoothG3} onClick={this.onChange}></input>
                             <label class="btn" for="mating2_smoothg3">G3</label>
                         </div>
                     </li>

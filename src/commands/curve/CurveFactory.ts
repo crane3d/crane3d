@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, Vec3 } from '../../kernel/index';
 import { GeometryFactory, NoOpError, ValidationError } from '../../command/GeometryFactory';
 import { DatabaseLike } from "../../editor/DatabaseLike";
@@ -11,22 +11,22 @@ import { PlaneSnap } from "../../editor/snaps/PlaneSnap";
 import { Snap } from "../../editor/snaps/Snap";
 import { ContourAndPlacement, curve3d2curve2d, point2point } from "../../util/Conversion";
 
-const curveMinimumPoints = new Map<c3d.SpaceType, number>();
-curveMinimumPoints.set(c3d.SpaceType.Polyline3D, 2);
-curveMinimumPoints.set(c3d.SpaceType.Hermit3D, 2);
-curveMinimumPoints.set(c3d.SpaceType.Bezier3D, 2);
-curveMinimumPoints.set(c3d.SpaceType.Nurbs3D, 4);
-curveMinimumPoints.set(c3d.SpaceType.CubicSpline3D, 3);
+const curveMinimumPoints = new Map<gk.SpaceType, number>();
+curveMinimumPoints.set(gk.SpaceType.Polyline3D, 2);
+curveMinimumPoints.set(gk.SpaceType.Hermit3D, 2);
+curveMinimumPoints.set(gk.SpaceType.Bezier3D, 2);
+curveMinimumPoints.set(gk.SpaceType.Nurbs3D, 4);
+curveMinimumPoints.set(gk.SpaceType.CubicSpline3D, 3);
 
 export default class CurveFactory extends GeometryFactory {
-    static async projectOntoConstructionSurface(curve: c3d.Curve3D, snap: Snap, constructionPlane?: ConstructionPlane): Promise<c3d.Curve3D> {
+    static async projectOntoConstructionSurface(curve: gk.Curve3D, snap: Snap, constructionPlane?: ConstructionPlane): Promise<gk.Curve3D> {
         // if (constructionPlane === undefined) return curve;
 
         // if (constructionPlane instanceof FaceConstructionPlaneSnap) {
         //     const face = constructionPlane.faceSnap.model;
         //     if (!face.IsPlanar()) {
         //         const surface = face.GetSurface().GetSurface();
-        //         const projecteds = await c3d.ActionSurfaceCurve.CurveProjection_async(surface, curve, null, false, false);
+        //         const projecteds = await gk.ActionSurfaceCurve.CurveProjection_async(surface, curve, null, false, false);
         //         curve = projecteds[0];
         //         return curve;
         //     }
@@ -49,7 +49,7 @@ export default class CurveFactory extends GeometryFactory {
         }
     }
 
-    private static projectOntoCurveEdgeSnap(curve: c3d.Curve3D, snap: CurveEdgeSnap) {
+    private static projectOntoCurveEdgeSnap(curve: gk.Curve3D, snap: CurveEdgeSnap) {
         const planeSnaps = snap.planes;
         for (const snap of planeSnaps) {
             const result = this.projectOntoPlaneSnap(curve, snap);
@@ -57,22 +57,22 @@ export default class CurveFactory extends GeometryFactory {
         }
     }
 
-    private static projectOntoPlaneSnap(curve: c3d.Curve3D, snap: PlaneSnap | FaceSnap | FaceCenterPointSnap) {
+    private static projectOntoPlaneSnap(curve: gk.Curve3D, snap: PlaneSnap | FaceSnap | FaceCenterPointSnap) {
         let planarized: ContourAndPlacement | undefined;
         const hint = snap.placement;
         if (hint !== undefined) planarized = curve3d2curve2d(curve, hint, true);
         if (planarized !== undefined) {
             const { curve: curve2d, placement } = planarized;
-            return new c3d.PlaneCurve(placement, curve2d, false);
+            return new gk.PlaneCurve(placement, curve2d, false);
         }
     }
 
-    private static projectOntoConstructionPlane(curve: c3d.Curve3D, constructionPlane?: ConstructionPlane) {
+    private static projectOntoConstructionPlane(curve: gk.Curve3D, constructionPlane?: ConstructionPlane) {
         if (constructionPlane !== undefined) {
             let planarized = curve3d2curve2d(curve, constructionPlane.placement);
             if (planarized === undefined) return curve;
             const { curve: curve2d, placement } = planarized;
-            return new c3d.PlaneCurve(placement, curve2d, false);
+            return new gk.PlaneCurve(placement, curve2d, false);
         } else {
             return curve;
         }
@@ -81,7 +81,7 @@ export default class CurveFactory extends GeometryFactory {
     constructionPlane?: ConstructionPlane;
 
     readonly points = new Array<THREE.Vector3>();
-    type = c3d.SpaceType.Hermit3D;
+    type = gk.SpaceType.Hermit3D;
     closed = false;
     style = 0;
 
@@ -91,7 +91,7 @@ export default class CurveFactory extends GeometryFactory {
     async calculate() {
         const { points, type } = this;
 
-        if (!this.hasEnoughPoints) throw new ValidationError(`${points.length} points is too few points for ${c3d.SpaceType[type]}`);
+        if (!this.hasEnoughPoints) throw new ValidationError(`${points.length} points is too few points for ${gk.SpaceType[type]}`);
         if (points.length === 2 && this.points[1].manhattanDistanceTo(this.startPoint) < 10e-6) throw new NoOpError();
 
         const kernel = getKernel();
@@ -105,7 +105,7 @@ export default class CurveFactory extends GeometryFactory {
                 return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             }
 
-            if (type === c3d.SpaceType.Polyline3D) {
+            if (type === gk.SpaceType.Polyline3D) {
                 const segHandles = [];
                 const total = this.closed ? points.length : points.length - 1;
                 for (let i = 0; i < total; i++) {
@@ -202,7 +202,7 @@ export class CurveWithPreviewFactory extends GeometryFactory {
         this.preview.constructionPlane = constructionPlane;
     }
 
-    set type(t: c3d.SpaceType) {
+    set type(t: gk.SpaceType) {
         this.underlying.type = t;
         this.preview.type = t;
     }

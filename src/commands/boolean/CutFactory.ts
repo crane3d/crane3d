@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { GeometryFactory, PhantomInfo, ValidationError } from '../../command/GeometryFactory';
 import { ConstructionPlane } from "../../editor/snaps/ConstructionPlaneSnap";
 import { PlaneSnap } from "../../editor/snaps/PlaneSnap";
@@ -15,7 +15,7 @@ export interface CutParams {
     axes: ('X' | 'Y' | 'Z')[];
 }
 
-type CutMode = { tag: 'contour', contour: c3d.Contour, placement: c3d.Placement3D, info?: { Z: THREE.Vector3 } } | { tag: 'surface', surface: c3d.Surface } | { tag: 'axis', contour: c3d.Contour, placement: c3d.Placement3D, info?: { Z: THREE.Vector3 } }
+type CutMode = { tag: 'contour', contour: gk.Contour, placement: gk.Placement3D, info?: { Z: THREE.Vector3 } } | { tag: 'surface', surface: gk.Surface } | { tag: 'axis', contour: gk.Contour, placement: gk.Placement3D, info?: { Z: THREE.Vector3 } }
 
 type AxisName = 'X' | 'Y' | 'Z';
 
@@ -26,12 +26,12 @@ abstract class AbstractCutFactory extends GeometryFactory {
     protected mode!: CutMode;
 
     private fantom = new ExtrudeSurfaceFactory(this.db, this.materials, this.signals);
-    protected abstract names: c3d.SNameMaker;
+    protected abstract names: gk.SNameMaker;
 
     private _solid!: visual.Solid;
-    protected model!: c3d.Solid;
+    protected model!: gk.Solid;
     get solid(): visual.Solid { return this._solid }
-    set solid(solid: visual.Solid | c3d.Solid) {
+    set solid(solid: visual.Solid | gk.Solid) {
         if (solid instanceof visual.Solid) {
             this.model = this.db.lookup(solid);
             this._solid = solid;
@@ -40,8 +40,8 @@ abstract class AbstractCutFactory extends GeometryFactory {
         }
     }
 
-    set cutter(cutter: c3d.Surface | string | ContourAndPlacement) {
-        if (cutter instanceof c3d.Surface) this.surface = cutter;
+    set cutter(cutter: gk.Surface | string | ContourAndPlacement) {
+        if (cutter instanceof gk.Surface) this.surface = cutter;
         else if (typeof cutter == "string") this.axis = cutter as AxisName;
         else this.curve = cutter;
     }
@@ -51,8 +51,8 @@ abstract class AbstractCutFactory extends GeometryFactory {
         if (inst instanceof visual.SpaceInstance) {
             const instance = this.db.lookup(inst);
             const item = instance.GetSpaceItem()!;
-            curve3d = item.Cast<c3d.Curve3D>(item.IsA());
-            const planar = curve3d2curve2d(curve3d, this.constructionPlane?.placement ?? new c3d.Placement3D());
+            curve3d = item.Cast<gk.Curve3D>(item.IsA());
+            const planar = curve3d2curve2d(curve3d, this.constructionPlane?.placement ?? new gk.Placement3D());
             if (planar === undefined) throw new ValidationError("Curve cannot be converted to planar");
             curve2d = planar.curve;
             placement = planar.placement;
@@ -61,10 +61,10 @@ abstract class AbstractCutFactory extends GeometryFactory {
             curve2d = planar.curve;
             placement = planar.placement;
         }
-        this.mode = { tag: 'contour', contour: new c3d.Contour([curve2d], true), placement };
+        this.mode = { tag: 'contour', contour: new gk.Contour([curve2d], true), placement };
     }
 
-    set surface(surface: visual.Face | c3d.Surface) {
+    set surface(surface: visual.Face | gk.Surface) {
         if (surface instanceof visual.Face) {
             const model = this.db.lookupTopologyItem(surface);
             this.mode = { tag: 'surface', surface: model.GetSurface().GetSurface() }
@@ -85,7 +85,7 @@ abstract class AbstractCutFactory extends GeometryFactory {
                 let { placement, contour } = this.mode;
 
                 if (contour.IsStraight() && this.mode.tag != 'axis') {
-                    const bbox = new c3d.Cube();
+                    const bbox = new gk.Cube();
                     this.model.AddYourGabaritTo(bbox);
                     const inout_min = bbox.pmin, inout_max = bbox.pmax;
 
@@ -101,16 +101,16 @@ abstract class AbstractCutFactory extends GeometryFactory {
                     if (!wouldCut(box3, plane)) { // TODO: it would be better just to project the curve in northo mode
                         const hint = bestPlacementForCut(box3, l1, l2);
                         if (hint !== undefined) {
-                            const curve3d = new c3d.PlaneCurve(placement, contour, true)
+                            const curve3d = new gk.PlaneCurve(placement, contour, true)
                             const { curve, placement: newPlacement } = curve3d2curve2d(curve3d, hint)!;
-                            this.mode.contour = new c3d.Contour([curve], true);
+                            this.mode.contour = new gk.Contour([curve], true);
                             this.mode.placement = newPlacement;
                         }
                     }
                 }
                 placement = this.mode.placement;
                 const Z = vec2vec(placement.GetAxisZ(), 1);
-                const { dPlus, dMinus } = c3d.Action.GetDistanceToCube(placement, this.model.GetShell()!);
+                const { dPlus, dMinus } = gk.Action.GetDistanceToCube(placement, this.model.GetShell()!);
                 const d = Math.abs(dPlus) > Math.abs(dMinus) ? dPlus : dMinus;
                 Z.multiplyScalar(deunit(d));
                 this.mode.info = { Z };
@@ -128,13 +128,13 @@ abstract class AbstractCutFactory extends GeometryFactory {
                 if (mode.info === undefined) this.computeInfo();
                 const { Z } = mode.info!;
 
-                fantom.model = new c3d.PlaneCurve(placement, contour, true);
+                fantom.model = new gk.PlaneCurve(placement, contour, true);
                 fantom.direction = Z;
                 const phantom = await fantom.calculate();
                 return [{ phantom, material }]
             }
             case 'surface': {
-                const phantom = new c3d.SpaceInstance(mode.surface);
+                const phantom = new gk.SpaceInstance(mode.surface);
                 return [{ phantom, material }]
             }
         }
@@ -144,30 +144,30 @@ abstract class AbstractCutFactory extends GeometryFactory {
 }
 
 export class CutFactory extends AbstractCutFactory {
-    protected names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.CuttingSolid, this.db.version), c3d.ESides.SideNone, 0);
+    protected names = new gk.SNameMaker(composeMainName(gk.CreatorType.CuttingSolid, this.db.version), gk.ESides.SideNone, 0);
 
     async calculate() {
         const { params, model: solid } = this;
 
-        const results = await c3d.ActionSolid.SolidCutting_async(solid, c3d.CopyMode.Copy, params);
+        const results = await gk.ActionSolid.SolidCutting_async(solid, gk.CopyMode.Copy, params);
         return [...results];
     }
 
     get params() {
         const { mode, names } = this;
-        const flags = new c3d.MergingFlags(true, true);
-        const direction = new c3d.Vector3D(0, 0, 0);
+        const flags = new gk.MergingFlags(true, true);
+        const direction = new gk.Vector3D(0, 0, 0);
 
         switch (mode.tag) {
             case 'axis':
             case 'contour':
                 if (mode.info === undefined) this.computeInfo();
-                const result = new c3d.ShellCuttingParams(mode.placement, mode.contour, false, direction, flags, true, names);
-                result.AddSurfaceProlongType(c3d.SurfaceProlongType.Contour);
+                const result = new gk.ShellCuttingParams(mode.placement, mode.contour, false, direction, flags, true, names);
+                result.AddSurfaceProlongType(gk.SurfaceProlongType.Contour);
                 return result;
             case 'surface':
-                const params = new c3d.ShellCuttingParams(mode.surface, false, flags, true, names);
-                params.AddSurfaceProlongType(c3d.SurfaceProlongType.Extrusion);
+                const params = new gk.ShellCuttingParams(mode.surface, false, flags, true, names);
+                params.AddSurfaceProlongType(gk.SurfaceProlongType.Extrusion);
                 return params;
         }
     }
@@ -175,7 +175,7 @@ export class CutFactory extends AbstractCutFactory {
 
 export class SplitFactory extends AbstractCutFactory {
     private _faces!: visual.Face[];
-    private models!: c3d.Face[];
+    private models!: gk.Face[];
     get faces() { return this._faces; }
     set faces(faces: visual.Face[]) {
         this._faces = faces;
@@ -187,19 +187,19 @@ export class SplitFactory extends AbstractCutFactory {
         this.solid = faces[0].parentItem;
     }
 
-    protected names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.CuttingSolid, this.db.version), c3d.ESides.SideNone, 0);
+    protected names = new gk.SNameMaker(composeMainName(gk.CreatorType.CuttingSolid, this.db.version), gk.ESides.SideNone, 0);
 
     async calculate() {
         const { mode, names, models: faces, model: solid } = this;
 
-        const flags = new c3d.MergingFlags(true, true);
+        const flags = new gk.MergingFlags(true, true);
 
         switch (mode.tag) {
             case 'axis':
             case 'contour':
-                return c3d.ActionSolid.SplitSolid_async(solid, c3d.CopyMode.Copy, mode.placement, c3d.SenseValue.BOTH, [mode.contour], false, faces, flags, names);
+                return gk.ActionSolid.SplitSolid_async(solid, gk.CopyMode.Copy, mode.placement, gk.SenseValue.BOTH, [mode.contour], false, faces, flags, names);
             case 'surface':
-                return c3d.ActionSolid.SplitSolidBySpaceItem_async(solid, c3d.CopyMode.Copy, [mode.surface], false, faces, flags, names);
+                return gk.ActionSolid.SplitSolidBySpaceItem_async(solid, gk.CopyMode.Copy, [mode.surface], false, faces, flags, names);
         }
     }
 }
@@ -245,7 +245,7 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
     constructionPlane?: ConstructionPlane | undefined;
 
     private _solids!: visual.Solid[];
-    protected models!: c3d.Solid[];
+    protected models!: gk.Solid[];
     get solids(): visual.Solid[] { return this._solids }
     set solids(solids: Iterable<visual.Solid>) {
         const array = [...solids];
@@ -253,7 +253,7 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
         this._solids = array;
     }
 
-    private _surfaces: c3d.Surface[] = [];
+    private _surfaces: gk.Surface[] = [];
     set surfaces(faces: visual.Face[]) {
         this._surfaces = faces.map(face => this.db.lookupTopologyItem(face).GetSurface().GetSurface());
         this._faces = faces;
@@ -271,13 +271,13 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
         for (const inst of curves) {
             const instance = this.db.lookup(inst);
             const item = instance.GetSpaceItem()!;
-            const curve3d = item.Cast<c3d.Curve3D>(item.IsA());
+            const curve3d = item.Cast<gk.Curve3D>(item.IsA());
             // TODO: need more tests.
             // We want to find a cut that will work for the user.
             // The current construction plane takes precendence. After that, the plane associated with the curve. Finally, the global XYZ planes.
             let planar = curve3d2curve2d(curve3d, this.constructionPlane?.placement);
             if (planar === undefined) planar = curve3d2curve2d(curve3d);
-            if (planar === undefined) planar = curve3d2curve2d(curve3d, new c3d.Placement3D());
+            if (planar === undefined) planar = curve3d2curve2d(curve3d, new gk.Placement3D());
             if (planar === undefined) throw new ValidationError("Curve cannot be converted to planar");
             result.push(planar);
         }
@@ -294,9 +294,9 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
         if (solids.length === 0) return [];
 
         const cutters = [...surfaces, ...curves, ...axes];
-        let parts: c3d.Solid[] = solids;
+        let parts: gk.Solid[] = solids;
         for (const cutter of cutters) {
-            let pass: Promise<c3d.Solid[]>[] = [];
+            let pass: Promise<gk.Solid[]>[] = [];
             for (const part of parts) {
                 const cut = new CutFactory(this.db, this.materials, this.signals);
                 cut.solid = part;
@@ -343,22 +343,22 @@ const surface_red = mesh_red.clone();
 surface_red.side = THREE.DoubleSide;
 
 const { x_placement, y_placement, z_placement } = (() => {
-    const org = new c3d.CartPoint3D(0, 0, 0);
-    const X = new c3d.Vector3D(1, 0, 0);
-    const Y = new c3d.Vector3D(0, 1, 0);
-    const Z = new c3d.Vector3D(0, 0, 1);
+    const org = new gk.CartPoint3D(0, 0, 0);
+    const X = new gk.Vector3D(1, 0, 0);
+    const Y = new gk.Vector3D(0, 1, 0);
+    const Z = new gk.Vector3D(0, 0, 1);
 
-    const x_placement = new c3d.Placement3D(org, X, false);
-    const y_placement = new c3d.Placement3D(org, Y, false);
-    const z_placement = new c3d.Placement3D(org, Z, false);
+    const x_placement = new gk.Placement3D(org, X, false);
+    const y_placement = new gk.Placement3D(org, Y, false);
+    const z_placement = new gk.Placement3D(org, Z, false);
     return { x_placement, y_placement, z_placement, };
 })();
 
-const axis2contour_placement: Record<'X' | 'Y' | 'Z', { contour: c3d.Contour, placement: c3d.Placement3D }> = (() => {
-    const line_x = new c3d.LineSegment(new c3d.CartPoint(-1000, 0), new c3d.CartPoint(1000, 0));
-    const contour_x = new c3d.Contour([line_x], false);
-    const line_y = new c3d.LineSegment(new c3d.CartPoint(0, -1000), new c3d.CartPoint(0, 1000));
-    const contour_y = new c3d.Contour([line_y], false);
+const axis2contour_placement: Record<'X' | 'Y' | 'Z', { contour: gk.Contour, placement: gk.Placement3D }> = (() => {
+    const line_x = new gk.LineSegment(new gk.CartPoint(-1000, 0), new gk.CartPoint(1000, 0));
+    const contour_x = new gk.Contour([line_x], false);
+    const line_y = new gk.LineSegment(new gk.CartPoint(0, -1000), new gk.CartPoint(0, 1000));
+    const contour_y = new gk.Contour([line_y], false);
 
     return {
         'X': { contour: contour_y, placement: z_placement },
@@ -367,7 +367,7 @@ const axis2contour_placement: Record<'X' | 'Y' | 'Z', { contour: c3d.Contour, pl
     }
 })();
 
-export function bestPlacementForCut(bbox: THREE.Box3, limit1: THREE.Vector3, limit2: THREE.Vector3): c3d.Placement3D | undefined {
+export function bestPlacementForCut(bbox: THREE.Box3, limit1: THREE.Vector3, limit2: THREE.Vector3): gk.Placement3D | undefined {
     const plane = new THREE.Plane();
     const x = plane.setFromCoplanarPoints(limit1, limit2, limit2.clone().add(X));
     if (wouldCut(bbox, x)) return x_placement;

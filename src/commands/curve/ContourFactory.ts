@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import * as visual from '../../visual_model/VisualModel';
 import { GeometryFactory } from '../../command/GeometryFactory';
 
@@ -11,14 +11,14 @@ export default class ContourFactory extends GeometryFactory {
         if (this.curves.length === 0) throw new Error("not enough curves");
 
         const spaceItem = this.db.lookup(this.curves[0]).GetSpaceItem()!;
-        const firstCurve = spaceItem.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
-        const contour = c3d.ActionCurve3D.CreateContour(firstCurve);
+        const firstCurve = spaceItem.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
+        const contour = gk.ActionCurve3D.CreateContour(firstCurve);
         for (const curve of curves.slice(1)) {
             const spaceItem = this.db.lookup(curve).GetSpaceItem();
             if (spaceItem === null) throw new Error("invalid precondition");
-            const nextCurve = spaceItem.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+            const nextCurve = spaceItem.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
             contour.AddCurveWithRuledCheck(nextCurve);
         }
-        return new c3d.SpaceInstance(contour);
+        return new gk.SpaceInstance(contour);
     }
 }

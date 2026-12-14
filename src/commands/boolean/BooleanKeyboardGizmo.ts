@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { AbstractCommandKeyboardInput, CommandKeyboardInput, EditorLike } from "../../command/CommandKeyboardInput";
 import { CancellablePromise } from "../../util/CancellablePromise";
 
@@ -31,7 +31,7 @@ export class PossiblyBooleanKeyboardGizmo extends AbstractCommandKeyboardInput<(
         }
     }
 
-    prepare(factory: { newBody: boolean; operationType: c3d.OperationType; update(): void }) {
+    prepare(factory: { newBody: boolean; operationType: gk.OperationType; update(): void }) {
         return this.execute(e => {
             switch (e.tag) {
                 case 'boolean':
@@ -73,9 +73,9 @@ function commands(name: string) {
     const commands = new Array<string>();
     const map: Record<string, number> = {};
 
-    map[`keyboard:${name}:union`] = c3d.OperationType.Union;
-    map[`keyboard:${name}:difference`] = c3d.OperationType.Difference;
-    map[`keyboard:${name}:intersect`] = c3d.OperationType.Intersect;
+    map[`keyboard:${name}:union`] = gk.OperationType.Union;
+    map[`keyboard:${name}:difference`] = gk.OperationType.Difference;
+    map[`keyboard:${name}:intersect`] = gk.OperationType.Intersect;
     for (const key in map) commands.push(key);
     commands.push(`keyboard:${name}:new-body`);
     return { commands, map }

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import Command from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
 import { SelectionMode } from "../../selection/SelectionModeSet";
@@ -28,9 +28,9 @@ export class BooleanCommand extends Command {
         keyboard.execute(e => {
             let operationType;
             switch (e) {
-                case 'union': operationType = c3d.OperationType.Union; break;
-                case 'difference': operationType = c3d.OperationType.Difference; break;
-                case 'intersect': operationType = c3d.OperationType.Intersect; break;
+                case 'union': operationType = gk.OperationType.Union; break;
+                case 'difference': operationType = gk.OperationType.Difference; break;
+                case 'intersect': operationType = gk.OperationType.Intersect; break;
                 default: throw new Error('invalid case');
             }
             boolean.operationType = operationType;

@@ -7,6 +7,8 @@ export default [
             'generate/templates/**',
             'lib/c3d/**',
             '!lib/c3d/enums.ts',
+            'backends/**',
+            'external/**',
             'dist/**',
             'out/**',
             '.webpack/**',

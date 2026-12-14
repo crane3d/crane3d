@@ -150,11 +150,10 @@
 - ✅ 已将 `LoftFactory.ts`、`DraftSolidFactory.ts`、`SlotFactory.ts` 的 `SNameMaker` 改为延迟初始化（lazy getter），解除构造函数阶段抛出的 `KernelNotMigratedError`；完善 `Loft.test.ts`（兼容二次 B 样条放样微过冲并新增双圆线性放样精确包围盒测试）。
 - ✅ 已在 SMLib C++（`ops_curves.h` / `ops_curves.cc` / `addon.cc`）新增 `MirrorCurve`，使 `MirrorHandleFn` 同时支持 `SmBrep*` 与 `SmCurve*` 句柄（返回 `kind: "curve"`）；迁移 `SymmetryFactory`（半空间布尔裁剪 + 镜像 + 并集 + 预览）与 `ProjectCurveFactory`（平面投影采样重建）至 SMLib `HandleRef`；将 `ModifyFaceFactory`/`ModifyEdgeFactory` 的 `SNameMaker` 改为惰性初始化；补齐曲线镜像分析测试（`__tests__/kernel/analytical/untested-methods.test.ts`）。
 - ✅ 已在 SMLib C++（`ops_solids.h/.cc`、`ops_curves.cc`、`addon.cc`）扩展 `ExtrudeOp`/`RevolveOp` 支持 `faceId` 与 `SmBrep*` 轮廓、修复 3 点插值样条对称抛物线采样（`SM_CP_UNIFORM`）与 `JoinCurvesOp` 双向拼接；补齐 `PlaneInstanceBuilder.fromKernelMesh` 与 `GeometryDatabase` `'region'` 渲染管线；迁移 `RegionFactory`、`SweepFactory`、`ExtrudeFactory`（含 `RegionExtrudeFactory`/`FaceExtrudeFactory`/`PossiblyBooleanExtrudeFactory`）、`ExtrudeSurfaceFactory`、`JoinCurvesFactory`、`RevolutionFactory`，并修复 `SlotFactory` 面法向切槽方向与槽底内棱倒角。
-- ✅ 已将 `Boolean.test.ts`、`TranslateEmpty.test.ts`、`Move.test.ts`、`Array.test.ts`、`Loft.test.ts`、`Mirror.test.ts`、`OffsetFace.test.ts`、`Scale.test.ts`、`Region.test.ts`、`Sweep.test.ts`、`Extrude.test.ts`、`Revolution.test.ts`、`Slot.test.ts` 纳入 `jest.ci.config.ts`；`yarn ci` 当前为 **58/58 suites passed（375 passed，2 skipped，0 failed）**。
-- ⛔ 经实测，其余 3 个候选核心命令测试仍被遗留 `gk.*` / 未迁移内核功能阻塞，暂不强行加入 CI：
-  - SMLib 内核逻辑待完善：`DraftSolid`（当前 `HandleRef` 分支仅 `cloneHandle` 占位，未执行拔模）
-  - `kernel.CartPoint3D` / `bestPlacementForCut` 未迁移：`Cut`（19 条用例）
-  - `GetSpaceItem` / `GetSurfaceCurvesData` 未迁移：`ModifyContourPoint`（含 `describe.skip('Arc3D')`，全部 29 条均受 `inst2curve` 阻塞）
+- ✅ 已在 SMLib C++（`ops_solids.h/.cc`、`addon.cc`）新增 `ImprintBrepOp`（`SmApiBooleanWithOptions` 压印分割），实现 `DraftSolidFactory` 平面拔模（`pushPullPlanarFace` + 倾斜半空间 `booleanIntersect`），并全量迁移 `CutFactory` / `SplitFactory` / `CutAndSplitFactory` / `MultiCutFactory` / `bestPlacementForCut` 至 SMLib `HandleRef`；补齐 `kernel.solids.imprintBrep` 分析测试。
+- ✅ P0 目标清单中的 **全部 14 个核心命令测试套件**（`Boolean`、`Move`、`Array`、`Loft`、`Mirror`、`OffsetFace`、`Scale`、`Region`、`Sweep`、`Extrude`、`Revolution`、`Slot`、`DraftSolid`、`Cut`）及 `TranslateEmpty.test.ts` 均已纳入 `jest.ci.config.ts`；`yarn ci` 当前为 **60/60 suites passed（398 passed，2 skipped，0 failed）**。
+- ⛔ 仅剩 1 个涉及复合轮廓段控制点数据模型的测试套件待专项架构迁移后再纳入 CI：
+  - 复合 `Contour3D` 段级控制点模型未迁移：`ModifyContourPoint`（29 条用例，含 `describe.skip('Arc3D')`，依赖 `inst2curve` / `GetSpaceItem` / `PolyCurve3D.ChangePoint`）
 
 1. 在 `__tests__/kernel/analytical/untested-methods.test.ts` 补齐 `kernel.solids.cutBrep` 与 `kernel.solids.createPlanarRegion`（带孔/无孔）。
 2. 逐个核验并将未纳入 CI 的核心命令测试接入 `jest.ci.config.ts`：`Extrude.test.ts`、`Boolean.test.ts`、`Cut.test.ts`、`Loft.test.ts`、`Sweep.test.ts`、`Revolution.test.ts`、`Mirror.test.ts`、`OffsetFace.test.ts`、`DraftSolid.test.ts`、`Region.test.ts`、`Slot.test.ts`、`Move.test.ts`、`Scale.test.ts`、`Array.test.ts`。

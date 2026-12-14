@@ -8,6 +8,7 @@
 #include <vector>
 
 class SmBrep;
+class SmCurve;
 class SmFace;
 
 namespace crane::smlib {
@@ -49,6 +50,24 @@ struct EdgeInfoData {
     std::vector<uint32_t> adjacentFaceIds;
 };
 
+struct ClosestPointData {
+    Vec3 point = {0.0, 0.0, 0.0};
+    double distance = 0.0;
+    double parameterU = 0.0;
+    bool hasParameterV = false;
+    double parameterV = 0.0;
+    bool hasNormal = false;
+    Vec3 normal = {0.0, 0.0, 1.0};
+    bool hasTangent = false;
+    Vec3 tangent = {1.0, 0.0, 0.0};
+};
+
+struct CurveIntersectionData {
+    Vec3 point = {0.0, 0.0, 0.0};
+    double paramA = 0.0;
+    double paramB = 0.0;
+};
+
 // Returns +1.0 if SmFace's surface normal points outward, -1.0 if inward.
 double GetFaceOutwardNormalSign(const SmFace* face);
 
@@ -75,6 +94,55 @@ bool GetEdgeInfo(
     SmBrep* brep,
     uint32_t edgeId,
     EdgeInfoData& outInfo,
+    MappedError& outError
+);
+
+bool ClosestPointOnCurveOp(
+    const SmCurve* curve,
+    const Vec3& queryPoint,
+    bool clampToRange,
+    double rangeMin,
+    double rangeMax,
+    ClosestPointData& outResult,
+    MappedError& outError
+);
+
+bool ClosestPointOnEdgeOp(
+    SmBrep* brep,
+    uint32_t edgeId,
+    const Vec3& queryPoint,
+    ClosestPointData& outResult,
+    MappedError& outError
+);
+
+bool ClosestPointOnFaceOp(
+    SmBrep* brep,
+    uint32_t faceId,
+    const Vec3& queryPoint,
+    ClosestPointData& outResult,
+    MappedError& outError
+);
+
+bool IntersectCurvesOp(
+    SmCurve* curveA,
+    SmCurve* curveB,
+    double tolerance,
+    std::vector<CurveIntersectionData>& outPoints,
+    MappedError& outError
+);
+
+bool IntersectCurveBrepOp(
+    SmCurve* curve,
+    SmBrep* brep,
+    double tolerance,
+    std::vector<Vec3>& outPoints,
+    MappedError& outError
+);
+
+bool ClassifyPointInSolidOp(
+    const SmBrep* brep,
+    const Vec3& queryPoint,
+    std::string& outClassification,
     MappedError& outError
 );
 

@@ -6,10 +6,14 @@
 
 #include <SmApiGeneral.h>
 #include <SmBrep.h>
+#include <SmFace.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <set>
+#include <vector>
 
 namespace {
 
@@ -41,6 +45,16 @@ double ComputeSignedVolume(const TessellationResult& mesh) {
         }
     }
     return vol;
+}
+
+std::set<uint32_t> CollectFaceIds(const SmBrep* brep) {
+    std::set<uint32_t> ids;
+    SmTArray<SmFace*> faces;
+    brep->GetFaces(faces);
+    for (ULONG i = 0; i < faces.GetSize(); ++i) {
+        ids.insert(GetTopologyId(faces[i]));
+    }
+    return ids;
 }
 
 void TestHandleTableAndBox() {
@@ -79,7 +93,17 @@ void TestHandleTableAndBox() {
     Check(GetEdgeInfo(raw, mesh.edges[0].edgeId, eInfo, err), "GetEdgeInfo succeeded");
     Check(eInfo.curveType == "line" && eInfo.adjacentFaceIds.size() == 2, "Box edge is line with 2 faces");
 
-    // Copy-on-Write transform check: translate by (+100, 0, 0), original centroid stays (0,0,0)
+    // T2.1: CloneBrep preserves all 6 faceIds 1:1
+    std::set<uint32_t> origFaceIds = CollectFaceIds(raw);
+    Check(origFaceIds.size() == 6 && origFaceIds.count(0) == 0, "Original box has 6 non-zero faceIds");
+
+    SmBrep* cloned = nullptr;
+    Check(CloneBrep(raw, cloned, err), "CloneBrep succeeded");
+    KernelHandle hCloned = HandleTable::Instance().InsertBrep(cloned);
+    std::set<uint32_t> clonedFaceIds = CollectFaceIds(cloned);
+    Check(clonedFaceIds == origFaceIds, "CloneBrep preserves all 6 faceIds identically");
+
+    // T2.1: TransformBrep preserves all 6 faceIds 1:1 and keeps original unchanged (CoW)
     std::array<double, 16> mat = {
         1, 0, 0, 0,
         0, 1, 0, 0,
@@ -89,16 +113,36 @@ void TestHandleTableAndBox() {
     SmBrep* moved = nullptr;
     Check(TransformBrep(raw, mat, moved, err), "TransformBrep succeeded");
     KernelHandle hMoved = HandleTable::Instance().InsertBrep(moved);
+    std::set<uint32_t> movedFaceIds = CollectFaceIds(moved);
+    Check(movedFaceIds == origFaceIds, "TransformBrep preserves all 6 faceIds identically");
+
     MassPropertiesData origProps, movedProps;
     Check(ComputeMassProperties(raw, origProps, err), "Original props still valid");
     Check(ComputeMassProperties(moved, movedProps, err), "Moved props valid");
     Check(std::abs(origProps.centroid[0] - 0.0) < 1.0e-4, "Original centroid unchanged (CoW)");
     Check(std::abs(movedProps.centroid[0] - 100.0) < 1.0e-4, "Moved centroid translated by +100");
 
+    // T2.1: Tracking session + fingerprint fallback test
+    auto session = BeginTopologyTracking(cloned);
+    // Strip attribute from one face to verify Layer 3 geometric fingerprint fallback restores its exact ID
+    SmTArray<SmFace*> clonedFaces;
+    cloned->GetFaces(clonedFaces);
+    uint32_t strippedId = GetTopologyId(clonedFaces[0]);
+    SmAttribute* attr = clonedFaces[0]->FindAttribute(kCraneTopologyIdAttrId);
+    if (attr != nullptr) {
+        clonedFaces[0]->RemoveAttribute(attr);
+    }
+    Check(GetTopologyId(clonedFaces[0]) == 0, "Attribute stripped before fingerprint fallback test");
+    TopologyChangeRecord record;
+    FinalizeTopologyTracking(std::move(session), cloned, record);
+    Check(GetTopologyId(clonedFaces[0]) == strippedId, "Geometric fingerprint fallback restored stripped faceId");
+    Check(record.createdFaces.empty() && record.deletedFaces.empty(), "No spurious created/deleted faces after restore");
+
     // Generational safety check
     Check(HandleTable::Instance().Dispose(h), "Dispose(h) returns true");
     Check(!HandleTable::Instance().Dispose(h), "Second Dispose(h) returns false");
     Check(HandleTable::Instance().GetBrep(h) == nullptr, "Stale handle returns nullptr");
+    Check(HandleTable::Instance().Dispose(hCloned), "Dispose(hCloned) returns true");
     Check(HandleTable::Instance().Dispose(hMoved), "Dispose(hMoved) returns true");
     Check(HandleTable::Instance().GetStats().activeBrepCount == 0, "activeBrepCount == 0");
 }

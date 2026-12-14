@@ -2,6 +2,8 @@
 
 #include "topology_id.h"
 
+#include <SmApiCurves.h>
+#include <SmApiIntersectors.h>
 #include <SmApiQueries.h>
 #include <SmBrep.h>
 #include <SmBSplineCurve.h>
@@ -16,10 +18,12 @@
 #include <SmFaceuse.h>
 #include <SmLine.h>
 #include <SmPlane.h>
+#include <SmPointClass.h>
 #include <SmRegion.h>
 #include <SmShell.h>
 #include <SmSphere.h>
 #include <SmSurface.h>
+#include <SmTol.h>
 #include <SmTorus.h>
 #include <SmVertex.h>
 
@@ -48,6 +52,13 @@ std::string ClassifyCurveType(const SmCurve* curve, bool isClosed) {
     if (curve->IsKindOf(SmEllipse_TYPE)) return "ellipse";
     if (curve->IsKindOf(SmBSplineCurve_TYPE)) return "nurbs";
     return "other";
+}
+
+double Dist3(const Vec3& a, const Vec3& b) {
+    const double dx = a[0] - b[0];
+    const double dy = a[1] - b[1];
+    const double dz = a[2] - b[2];
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
 }  // namespace
@@ -327,6 +338,313 @@ bool GetEdgeInfo(
             outInfo.adjacentFaceIds.push_back(fid);
         }
     }
+    return true;
+}
+
+bool ClosestPointOnCurveOp(
+    const SmCurve* curve,
+    const Vec3& queryPoint,
+    bool clampToRange,
+    double rangeMin,
+    double rangeMax,
+    ClosestPointData& outResult,
+    MappedError& outError
+) {
+    if (curve == nullptr) {
+        outError = {"INVALID_HANDLE", "closestPointOnCurve: invalid curve handle", 0};
+        return false;
+    }
+
+    SmPoint3d qPt(queryPoint[0], queryPoint[1], queryPoint[2]);
+    SmPoint3d closest;
+    double param = 0.0;
+    double dist = 0.0;
+
+    SmApiStatus status = SmApiCurveClosestPoint(curve, qPt, closest, param, dist);
+    if (status != SM_SUCCESS) {
+        outError = MapSmStatus(status, "closestPointOnCurve");
+        return false;
+    }
+
+    if (clampToRange && rangeMax >= rangeMin) {
+        if (param < rangeMin || param > rangeMax) {
+            SmPoint3d pMin, pMax;
+            double dMin = 1.0e300;
+            double dMax = 1.0e300;
+            if (curve->EvaluatePoint(rangeMin, pMin) == SM_SUCCESS) {
+                dMin = Dist3(queryPoint, {pMin[0], pMin[1], pMin[2]});
+            }
+            if (curve->EvaluatePoint(rangeMax, pMax) == SM_SUCCESS) {
+                dMax = Dist3(queryPoint, {pMax[0], pMax[1], pMax[2]});
+            }
+            if (dMin <= dMax) {
+                param = rangeMin;
+                closest = pMin;
+                dist = dMin;
+            } else {
+                param = rangeMax;
+                closest = pMax;
+                dist = dMax;
+            }
+        }
+    }
+
+    outResult.point = {closest[0], closest[1], closest[2]};
+    outResult.distance = std::abs(dist);
+    outResult.parameterU = param;
+    outResult.hasParameterV = false;
+    outResult.hasNormal = false;
+
+    SmVector3d evalPt;
+    SmVector3d deriv1;
+    SmVector3d* pEvalPt = &evalPt;
+    SmVector3d* pDeriv1 = &deriv1;
+    SmVector3d* pDeriv2 = nullptr;
+    if (SmApiEvaluateCurve(curve, param, pEvalPt, pDeriv1, pDeriv2) == SM_SUCCESS) {
+        const double len = std::sqrt(deriv1[0] * deriv1[0] + deriv1[1] * deriv1[1] + deriv1[2] * deriv1[2]);
+        if (len > 1.0e-12) {
+            outResult.hasTangent = true;
+            outResult.tangent = {deriv1[0] / len, deriv1[1] / len, deriv1[2] / len};
+        }
+    }
+    return true;
+}
+
+bool ClosestPointOnEdgeOp(
+    SmBrep* brep,
+    uint32_t edgeId,
+    const Vec3& queryPoint,
+    ClosestPointData& outResult,
+    MappedError& outError
+) {
+    if (brep == nullptr) {
+        outError = {"INVALID_HANDLE", "closestPointOnCurve: invalid brep handle", 0};
+        return false;
+    }
+    SmEdge* edge = FindEdgeByTopologyId(brep, edgeId);
+    if (edge == nullptr) {
+        outError = {"INVALID_INPUT", "closestPointOnCurve: edgeId not found", 0};
+        return false;
+    }
+    SmCurve* curve = edge->GetCurve();
+    if (curve == nullptr) {
+        outError = {"INTERNAL_ERROR", "closestPointOnCurve: edge has no 3D curve", 0};
+        return false;
+    }
+
+    double tMin = 0.0;
+    double tMax = 1.0;
+    bool hasRange = (SmApiEdgeParameterRange(edge, tMin, tMax) == SM_SUCCESS);
+    return ClosestPointOnCurveOp(curve, queryPoint, hasRange, tMin, tMax, outResult, outError);
+}
+
+bool ClosestPointOnFaceOp(
+    SmBrep* brep,
+    uint32_t faceId,
+    const Vec3& queryPoint,
+    ClosestPointData& outResult,
+    MappedError& outError
+) {
+    if (brep == nullptr) {
+        outError = {"INVALID_HANDLE", "closestPointOnFace: invalid brep handle", 0};
+        return false;
+    }
+    SmFace* face = FindFaceByTopologyId(brep, faceId);
+    if (face == nullptr) {
+        outError = {"INVALID_INPUT", "closestPointOnFace: faceId not found", 0};
+        return false;
+    }
+    SmSurface* surf = face->GetSurface();
+    if (surf == nullptr) {
+        outError = {"INTERNAL_ERROR", "closestPointOnFace: face has no surface", 0};
+        return false;
+    }
+
+    SmPoint3d qPt(queryPoint[0], queryPoint[1], queryPoint[2]);
+    SmPoint3d closest;
+    SmTArray<SmPoint2d> uvs;
+    double dist = 0.0;
+
+    SmApiStatus status = SmApiSurfaceClosestPoint(surf, qPt, closest, uvs, dist);
+    if (status != SM_SUCCESS) {
+        outError = MapSmStatus(status, "closestPointOnFace");
+        return false;
+    }
+
+    outResult.point = {closest[0], closest[1], closest[2]};
+    outResult.distance = std::abs(dist);
+    outResult.hasTangent = false;
+
+    if (uvs.GetSize() > 0) {
+        outResult.parameterU = uvs[0][0];
+        outResult.hasParameterV = true;
+        outResult.parameterV = uvs[0][1];
+
+        SmVector3d evalNormal;
+        if (surf->EvaluateNormal(uvs[0], TRUE, TRUE, evalNormal) == SM_SUCCESS) {
+            const double sign = GetFaceOutwardNormalSign(face);
+            evalNormal = evalNormal * sign;
+            const double nLen = std::sqrt(
+                evalNormal[0] * evalNormal[0] +
+                evalNormal[1] * evalNormal[1] +
+                evalNormal[2] * evalNormal[2]
+            );
+            if (nLen > 1.0e-12) {
+                outResult.hasNormal = true;
+                outResult.normal = {
+                    evalNormal[0] / nLen,
+                    evalNormal[1] / nLen,
+                    evalNormal[2] / nLen,
+                };
+            }
+        }
+    }
+    return true;
+}
+
+bool IntersectCurvesOp(
+    SmCurve* curveA,
+    SmCurve* curveB,
+    double tolerance,
+    std::vector<CurveIntersectionData>& outPoints,
+    MappedError& outError
+) {
+    if (curveA == nullptr || curveB == nullptr) {
+        outError = {"INVALID_HANDLE", "intersectCurves: invalid curve handle", 0};
+        return false;
+    }
+    const double dedupTol = (tolerance > 0.0) ? tolerance : 1.0e-5;
+
+    SmTArray<SmPoint3d> pts;
+    SmTArray<double> paramsA;
+    SmTArray<double> paramsB;
+    SmApiStatus status = SmApiIntersectCurves(curveA, curveB, &pts, &paramsA, &paramsB);
+    outPoints.clear();
+
+    // Per SmApiIntersectors.h: no intersections returns SM_ERR with empty arrays.
+    if (status != SM_SUCCESS && pts.GetSize() == 0) {
+        if (status == SM_ERR) {
+            return true;
+        }
+        outError = MapSmStatus(status, "intersectCurves");
+        return false;
+    }
+
+    const ULONG count = pts.GetSize();
+    outPoints.reserve(count);
+    for (ULONG i = 0; i < count; ++i) {
+        Vec3 pt = {pts[i][0], pts[i][1], pts[i][2]};
+        double pA = (i < paramsA.GetSize()) ? paramsA[i] : 0.0;
+        double pB = (i < paramsB.GetSize()) ? paramsB[i] : 0.0;
+
+        bool duplicate = false;
+        for (const auto& existing : outPoints) {
+            if (Dist3(existing.point, pt) <= dedupTol) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) {
+            outPoints.push_back({pt, pA, pB});
+        }
+    }
+    return true;
+}
+
+bool IntersectCurveBrepOp(
+    SmCurve* curve,
+    SmBrep* brep,
+    double tolerance,
+    std::vector<Vec3>& outPoints,
+    MappedError& outError
+) {
+    if (curve == nullptr || brep == nullptr) {
+        outError = {"INVALID_HANDLE", "intersectCurveBrep: invalid handle", 0};
+        return false;
+    }
+    const double dedupTol = (tolerance > 0.0) ? tolerance : 1.0e-5;
+
+    SmTArray<SmCurve*> overlapCurves;
+    SmTArray<SmPoint3d> pts;
+    SmApiStatus status = SmApiIntersectCurveBrep(curve, brep, overlapCurves, pts);
+
+    // Release caller-owned overlap curves returned by SMLib.
+    for (ULONG i = 0; i < overlapCurves.GetSize(); ++i) {
+        delete overlapCurves[i];
+    }
+
+    outPoints.clear();
+    if (status != SM_SUCCESS && pts.GetSize() == 0) {
+        if (status == SM_ERR) {
+            return true;
+        }
+        outError = MapSmStatus(status, "intersectCurveBrep");
+        return false;
+    }
+
+    outPoints.reserve(pts.GetSize());
+    for (ULONG i = 0; i < pts.GetSize(); ++i) {
+        Vec3 pt = {pts[i][0], pts[i][1], pts[i][2]};
+        bool duplicate = false;
+        for (const auto& existing : outPoints) {
+            if (Dist3(existing, pt) <= dedupTol) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate) {
+            outPoints.push_back(pt);
+        }
+    }
+    return true;
+}
+
+bool ClassifyPointInSolidOp(
+    const SmBrep* brep,
+    const Vec3& queryPoint,
+    std::string& outClassification,
+    MappedError& outError
+) {
+    if (brep == nullptr) {
+        outError = {"INVALID_HANDLE", "classifyPointInSolid: invalid brep handle", 0};
+        return false;
+    }
+
+    SmPoint3d qPt(queryPoint[0], queryPoint[1], queryPoint[2]);
+
+    // Check boundary proximity first for reliable 'on_boundary' detection.
+    SmPoint3d closest;
+    double dist = 0.0;
+    if (SmApiBrepClosestPoint(brep, qPt, closest, dist) == SM_SUCCESS) {
+        if (std::abs(dist) <= 1.0e-5) {
+            outClassification = "on_boundary";
+            return true;
+        }
+    }
+
+    SmPointClassification pc(SM_USE_DEFAULT);
+    SmStatus st = brep->Point3DClassify(qPt, SM_USE_DEFAULT, TRUE, pc);
+    if (st != SM_SUCCESS) {
+        outError = MapSmStatus(st, "classifyPointInSolid");
+        return false;
+    }
+
+    const SmPointClassificationType pClass = pc.GetPointClass();
+    if (pClass == SM_PC_FACE || pClass == SM_PC_EDGE || pClass == SM_PC_VERTEX) {
+        outClassification = "on_boundary";
+        return true;
+    }
+    if (pClass == SM_PC_REGION) {
+        auto* region = static_cast<SmRegion*>(pc.GetObject());
+        if (region != nullptr && !region->IsInfiniteRegion()) {
+            outClassification = "inside";
+            return true;
+        }
+        outClassification = "outside";
+        return true;
+    }
+
+    outClassification = "outside";
     return true;
 }
 

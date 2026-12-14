@@ -956,6 +956,7 @@ Napi::Value ExtrudeFn(const Napi::CallbackInfo& info) {
         double distanceBack = p.Get("distanceBack").IsNumber() ? p.Get("distanceBack").As<Napi::Number>().DoubleValue() : 0.0;
         double draftAngleRad = p.Get("draftAngleRad").IsNumber() ? p.Get("draftAngleRad").As<Napi::Number>().DoubleValue() : 0.0;
         bool capEnds = !p.Has("capEnds") || !p.Get("capEnds").IsBoolean() || p.Get("capEnds").As<Napi::Boolean>().Value();
+        uint32_t faceId = (p.Has("faceId") && p.Get("faceId").IsNumber()) ? p.Get("faceId").As<Napi::Number>().Uint32Value() : 0;
 
         SmCurve* profileCurve = HandleTable::Instance().GetCurve(profileH);
         SmBrep* profileBrep = HandleTable::Instance().GetBrep(profileH);
@@ -965,7 +966,7 @@ Napi::Value ExtrudeFn(const Napi::CallbackInfo& info) {
 
         SolidOpResult res;
         MappedError err;
-        if (!ExtrudeOp(profileCurve, profileBrep, direction, distance, distanceBack, draftAngleRad, capEnds, res, err)) {
+        if (!ExtrudeOp(profileCurve, profileBrep, direction, distance, distanceBack, draftAngleRad, capEnds, res, err, faceId)) {
             return MakeErrorResult(env, err.code, "extrude", err.message, err.smStatus);
         }
         KernelHandle h = HandleTable::Instance().InsertBrep(res.brep);
@@ -994,15 +995,17 @@ Napi::Value RevolveFn(const Napi::CallbackInfo& info) {
         }
         double angleRad = p.Get("angleRad").As<Napi::Number>().DoubleValue();
         bool capEnds = !p.Has("capEnds") || !p.Get("capEnds").IsBoolean() || p.Get("capEnds").As<Napi::Boolean>().Value();
+        uint32_t faceId = (p.Has("faceId") && p.Get("faceId").IsNumber()) ? p.Get("faceId").As<Napi::Number>().Uint32Value() : 0;
 
         SmCurve* profileCurve = HandleTable::Instance().GetCurve(profileH);
-        if (profileCurve == nullptr) {
-            return MakeErrorResult(env, "INVALID_HANDLE", "revolve", "Profile curve handle is stale or invalid");
+        SmBrep* profileBrep = HandleTable::Instance().GetBrep(profileH);
+        if (profileCurve == nullptr && profileBrep == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "revolve", "Profile handle is stale or invalid");
         }
 
         SolidOpResult res;
         MappedError err;
-        if (!RevolveOp(profileCurve, axisOrigin, axisDir, angleRad, capEnds, res, err)) {
+        if (!RevolveOp(profileCurve, profileBrep, axisOrigin, axisDir, angleRad, capEnds, res, err, faceId)) {
             return MakeErrorResult(env, err.code, "revolve", err.message, err.smStatus);
         }
         KernelHandle h = HandleTable::Instance().InsertBrep(res.brep);

@@ -1096,7 +1096,11 @@ Napi::Value CutBrepFn(const Napi::CallbackInfo& info) {
             if (!NapiToVec3(p.Get("planeOrigin"), origin) || !NapiToVec3(p.Get("planeNormal"), normal)) {
                 return MakeErrorResult(env, "INVALID_INPUT", "cutBrep", "Invalid planeOrigin or planeNormal");
             }
-            if (!CutBrepByPlaneOp(targetBrep, origin, normal, res, err)) {
+            bool removeCutPortions = true;
+            if (p.Has("removeCutPortions") && p.Get("removeCutPortions").IsBoolean()) {
+                removeCutPortions = p.Get("removeCutPortions").As<Napi::Boolean>().Value();
+            }
+            if (!CutBrepByPlaneOp(targetBrep, origin, normal, res, err, removeCutPortions)) {
                 return MakeErrorResult(env, err.code, "cutBrep", err.message, err.smStatus);
             }
         } else if (p.Has("cutter")) {
@@ -1969,6 +1973,504 @@ Napi::Value PushPullPlanarFaceFn(const Napi::CallbackInfo& info) {
     }
 }
 
+
+Napi::Value ExtractEdgeCurveFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "extractEdgeCurve", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        if (!NapiToHandle(params.Get("handle"), h) || !params.Get("edgeId").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "extractEdgeCurve", "Expected handle and edgeId");
+        }
+        SmBrep* brep = HandleTable::Instance().GetBrep(h);
+        if (brep == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "extractEdgeCurve", "Brep handle is stale or invalid");
+        }
+        uint32_t edgeId = params.Get("edgeId").As<Napi::Number>().Uint32Value();
+        SmCurve* outCurve = nullptr;
+        MappedError err;
+        if (!ExtractEdgeCurveOp(brep, edgeId, outCurve, err)) {
+            return MakeErrorResult(env, err.code, "extractEdgeCurve", err.message, err.smStatus, err.failingTopologyIds);
+        }
+        KernelHandle outH = HandleTable::Instance().InsertCurve(outCurve);
+        return MakeOkResult(env, HandleToNapi(env, outH));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "extractEdgeCurve", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "extractEdgeCurve", "Unknown native exception");
+    }
+}
+
+Napi::Value TrimCurveFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "trimCurve", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        if (!NapiToHandle(params.Get("handle"), h) ||
+            !params.Get("tStart").IsNumber() ||
+            !params.Get("tEnd").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "trimCurve", "Expected handle, tStart, tEnd");
+        }
+        SmCurve* curve = HandleTable::Instance().GetCurve(h);
+        if (curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "trimCurve", "Curve handle is stale or invalid");
+        }
+        double tStart = params.Get("tStart").As<Napi::Number>().DoubleValue();
+        double tEnd = params.Get("tEnd").As<Napi::Number>().DoubleValue();
+        bool normalized = true;
+        if (params.Has("normalized") && params.Get("normalized").IsBoolean()) {
+            normalized = params.Get("normalized").As<Napi::Boolean>().Value();
+        }
+        SmCurve* outCurve = nullptr;
+        MappedError err;
+        if (!TrimCurveOp(curve, tStart, tEnd, normalized, outCurve, err)) {
+            return MakeErrorResult(env, err.code, "trimCurve", err.message, err.smStatus);
+        }
+        KernelHandle outH = HandleTable::Instance().InsertCurve(outCurve);
+        return MakeOkResult(env, HandleToNapi(env, outH));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "trimCurve", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "trimCurve", "Unknown native exception");
+    }
+}
+
+Napi::Value SplitCurveFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "splitCurve", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        if (!NapiToHandle(params.Get("handle"), h) || !params.Get("t").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "splitCurve", "Expected handle and t");
+        }
+        SmCurve* curve = HandleTable::Instance().GetCurve(h);
+        if (curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "splitCurve", "Curve handle is stale or invalid");
+        }
+        double t = params.Get("t").As<Napi::Number>().DoubleValue();
+        bool normalized = true;
+        if (params.Has("normalized") && params.Get("normalized").IsBoolean()) {
+            normalized = params.Get("normalized").As<Napi::Boolean>().Value();
+        }
+        SmCurve* first = nullptr;
+        SmCurve* second = nullptr;
+        MappedError err;
+        if (!SplitCurveOp(curve, t, normalized, first, second, err)) {
+            return MakeErrorResult(env, err.code, "splitCurve", err.message, err.smStatus);
+        }
+        KernelHandle h1 = HandleTable::Instance().InsertCurve(first);
+        KernelHandle h2 = HandleTable::Instance().InsertCurve(second);
+        Napi::Array arr = Napi::Array::New(env, 2);
+        arr.Set(uint32_t{0}, HandleToNapi(env, h1));
+        arr.Set(uint32_t{1}, HandleToNapi(env, h2));
+        return MakeOkResult(env, arr);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "splitCurve", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "splitCurve", "Unknown native exception");
+    }
+}
+
+Napi::Value BlendCurvesFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "blendCurves", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        Vec3 p1, t1, p2, t2;
+        if (!NapiToVec3(params.Get("p1"), p1) || !NapiToVec3(params.Get("t1"), t1) ||
+            !NapiToVec3(params.Get("p2"), p2) || !NapiToVec3(params.Get("t2"), t2)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "blendCurves", "Expected p1, t1, p2, t2 vectors");
+        }
+        double tension1 = 1.0;
+        double tension2 = 1.0;
+        if (params.Has("tension1") && params.Get("tension1").IsNumber()) {
+            tension1 = params.Get("tension1").As<Napi::Number>().DoubleValue();
+        }
+        if (params.Has("tension2") && params.Get("tension2").IsNumber()) {
+            tension2 = params.Get("tension2").As<Napi::Number>().DoubleValue();
+        }
+        SmCurve* outCurve = nullptr;
+        MappedError err;
+        if (!BlendCurvesOp(p1, t1, p2, t2, tension1, tension2, outCurve, err)) {
+            return MakeErrorResult(env, err.code, "blendCurves", err.message, err.smStatus);
+        }
+        KernelHandle outH = HandleTable::Instance().InsertCurve(outCurve);
+        return MakeOkResult(env, HandleToNapi(env, outH));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "blendCurves", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "blendCurves", "Unknown native exception");
+    }
+}
+
+Napi::Value FilletCurvesFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "filletCurves", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        KernelHandle h1{}, h2{};
+        if (!NapiToHandle(params.Get("curve1"), h1) ||
+            !NapiToHandle(params.Get("curve2"), h2) ||
+            !params.Get("radius").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "filletCurves", "Expected curve1, curve2, radius");
+        }
+        SmCurve* c1 = HandleTable::Instance().GetCurve(h1);
+        SmCurve* c2 = HandleTable::Instance().GetCurve(h2);
+        if (c1 == nullptr || c2 == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "filletCurves", "Curve handle is stale or invalid");
+        }
+        double radius = params.Get("radius").As<Napi::Number>().DoubleValue();
+        bool trim = true;
+        bool join = false;
+        if (params.Has("trim") && params.Get("trim").IsBoolean()) {
+            trim = params.Get("trim").As<Napi::Boolean>().Value();
+        }
+        if (params.Has("join") && params.Get("join").IsBoolean()) {
+            join = params.Get("join").As<Napi::Boolean>().Value();
+        }
+        FilletCurvesOutput res;
+        MappedError err;
+        if (!FilletCurvesOp(c1, c2, radius, trim, join, res, err)) {
+            return MakeErrorResult(env, err.code, "filletCurves", err.message, err.smStatus);
+        }
+        Napi::Object out = Napi::Object::New(env);
+        out.Set("filletHandle", HandleToNapi(env, HandleTable::Instance().InsertCurve(res.filletCurve)));
+        if (res.trimmedCurve1 != nullptr) {
+            out.Set("trimmedHandle1", HandleToNapi(env, HandleTable::Instance().InsertCurve(res.trimmedCurve1)));
+        }
+        if (res.trimmedCurve2 != nullptr) {
+            out.Set("trimmedHandle2", HandleToNapi(env, HandleTable::Instance().InsertCurve(res.trimmedCurve2)));
+        }
+        return MakeOkResult(env, out);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "filletCurves", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "filletCurves", "Unknown native exception");
+    }
+}
+
+Napi::Value ProjectCurveToPlaneFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "projectCurveToPlane", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        Vec3 planeOrigin, planeNormal;
+        if (!NapiToHandle(params.Get("handle"), h) ||
+            !NapiToVec3(params.Get("planeOrigin"), planeOrigin) ||
+            !NapiToVec3(params.Get("planeNormal"), planeNormal)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "projectCurveToPlane", "Expected handle, planeOrigin, planeNormal");
+        }
+        SmCurve* curve = HandleTable::Instance().GetCurve(h);
+        if (curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "projectCurveToPlane", "Curve handle is stale or invalid");
+        }
+        Vec3 dirVal;
+        const Vec3* dirPtr = nullptr;
+        if (params.Has("direction") && !params.Get("direction").IsUndefined() && !params.Get("direction").IsNull()) {
+            if (NapiToVec3(params.Get("direction"), dirVal)) {
+                dirPtr = &dirVal;
+            }
+        }
+        SmCurve* outCurve = nullptr;
+        MappedError err;
+        if (!ProjectCurveToPlaneOp(curve, planeOrigin, planeNormal, dirPtr, outCurve, err)) {
+            return MakeErrorResult(env, err.code, "projectCurveToPlane", err.message, err.smStatus);
+        }
+        KernelHandle outH = HandleTable::Instance().InsertCurve(outCurve);
+        return MakeOkResult(env, HandleToNapi(env, outH));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "projectCurveToPlane", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "projectCurveToPlane", "Unknown native exception");
+    }
+}
+
+Napi::Value GetCurveControlPointsFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "getCurveControlPoints", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        if (!NapiToHandle(params.Get("handle"), h)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "getCurveControlPoints", "Expected handle");
+        }
+        SmCurve* curve = HandleTable::Instance().GetCurve(h);
+        if (curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "getCurveControlPoints", "Curve handle is stale or invalid");
+        }
+        CurveControlPointsData data;
+        MappedError err;
+        if (!GetCurveControlPointsOp(curve, data, err)) {
+            return MakeErrorResult(env, err.code, "getCurveControlPoints", err.message, err.smStatus);
+        }
+        Napi::Object out = Napi::Object::New(env);
+        Napi::Array pts = Napi::Array::New(env, data.points.size());
+        Napi::Array wts = Napi::Array::New(env, data.weights.size());
+        for (size_t i = 0; i < data.points.size(); ++i) {
+            pts.Set(static_cast<uint32_t>(i), Vec3ToNapi(env, data.points[i]));
+            wts.Set(static_cast<uint32_t>(i), Napi::Number::New(env, data.weights[i]));
+        }
+        out.Set("points", pts);
+        out.Set("weights", wts);
+        out.Set("degree", Napi::Number::New(env, data.degree));
+        out.Set("isRational", Napi::Boolean::New(env, data.isRational));
+        out.Set("isClosed", Napi::Boolean::New(env, data.isClosed));
+        return MakeOkResult(env, out);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getCurveControlPoints", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getCurveControlPoints", "Unknown native exception");
+    }
+}
+
+Napi::Value EditCurveControlPointsFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "editCurveControlPoints", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        if (!NapiToHandle(params.Get("handle"), h) || !params.Get("points").IsArray()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "editCurveControlPoints", "Expected handle and points array");
+        }
+        SmCurve* curve = HandleTable::Instance().GetCurve(h);
+        if (curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "editCurveControlPoints", "Curve handle is stale or invalid");
+        }
+        Napi::Array arr = params.Get("points").As<Napi::Array>();
+        std::vector<Vec3> pts;
+        pts.reserve(arr.Length());
+        for (uint32_t i = 0; i < arr.Length(); ++i) {
+            Vec3 p;
+            if (!NapiToVec3(arr.Get(i), p)) {
+                return MakeErrorResult(env, "INVALID_INPUT", "editCurveControlPoints", "Invalid point in points array");
+            }
+            pts.push_back(p);
+        }
+        SmCurve* outCurve = nullptr;
+        MappedError err;
+        if (!EditCurveControlPointsOp(curve, pts, outCurve, err)) {
+            return MakeErrorResult(env, err.code, "editCurveControlPoints", err.message, err.smStatus);
+        }
+        KernelHandle outH = HandleTable::Instance().InsertCurve(outCurve);
+        return MakeOkResult(env, HandleToNapi(env, outH));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "editCurveControlPoints", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "editCurveControlPoints", "Unknown native exception");
+    }
+}
+
+Napi::Value ExtendShellFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "extendShell", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        if (!NapiToHandle(params.Get("handle"), h) || !params.Get("distance").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "extendShell", "Expected handle and distance");
+        }
+        SmBrep* brep = HandleTable::Instance().GetBrep(h);
+        if (brep == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "extendShell", "Brep handle is stale or invalid");
+        }
+        double distance = params.Get("distance").As<Napi::Number>().DoubleValue();
+        uint32_t continuity = 1;
+        if (params.Has("continuity") && params.Get("continuity").IsNumber()) {
+            continuity = params.Get("continuity").As<Napi::Number>().Uint32Value();
+        }
+        SolidOpResult res;
+        MappedError err;
+        if (!ExtendShellOp(brep, distance, continuity, res, err)) {
+            return MakeErrorResult(env, err.code, "extendShell", err.message, err.smStatus, err.failingTopologyIds);
+        }
+        KernelHandle outH = HandleTable::Instance().InsertBrep(res.brep);
+        return MakeOkResult(env, SolidOpResultToNapi(env, res, outH));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "extendShell", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "extendShell", "Unknown native exception");
+    }
+}
+
+Napi::Value DraftFacesFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "draftFaces", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        Vec3 neutralOrigin, pullDirection;
+        if (!NapiToHandle(params.Get("handle"), h) ||
+            !NapiToVec3(params.Get("neutralOrigin"), neutralOrigin) ||
+            !NapiToVec3(params.Get("pullDirection"), pullDirection) ||
+            !params.Get("angleRad").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "draftFaces", "Expected handle, neutralOrigin, pullDirection, angleRad");
+        }
+        SmBrep* brep = HandleTable::Instance().GetBrep(h);
+        if (brep == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "draftFaces", "Brep handle is stale or invalid");
+        }
+        std::vector<uint32_t> faceIds;
+        if (params.Has("faceIds") && params.Get("faceIds").IsArray()) {
+            Napi::Array arr = params.Get("faceIds").As<Napi::Array>();
+            faceIds.reserve(arr.Length());
+            for (uint32_t i = 0; i < arr.Length(); ++i) {
+                if (arr.Get(i).IsNumber()) {
+                    faceIds.push_back(arr.Get(i).As<Napi::Number>().Uint32Value());
+                }
+            }
+        }
+        double angleRad = params.Get("angleRad").As<Napi::Number>().DoubleValue();
+        SolidOpResult res;
+        MappedError err;
+        if (!DraftFacesOp(brep, faceIds, neutralOrigin, pullDirection, angleRad, res, err)) {
+            return MakeErrorResult(env, err.code, "draftFaces", err.message, err.smStatus, err.failingTopologyIds);
+        }
+        KernelHandle outH = HandleTable::Instance().InsertBrep(res.brep);
+        return MakeOkResult(env, SolidOpResultToNapi(env, res, outH));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "draftFaces", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "draftFaces", "Unknown native exception");
+    }
+}
+
+Napi::Value GetCurveCanonicalInfoFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "getCurveCanonicalInfo", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        if (!NapiToHandle(params.Get("handle"), h)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "getCurveCanonicalInfo", "Expected handle");
+        }
+        CurveCanonicalInfoData data;
+        MappedError err;
+        bool ok = false;
+        if (params.Has("edgeId") && params.Get("edgeId").IsNumber()) {
+            SmBrep* brep = HandleTable::Instance().GetBrep(h);
+            if (brep == nullptr) {
+                return MakeErrorResult(env, "INVALID_HANDLE", "getCurveCanonicalInfo", "Brep handle is stale or invalid");
+            }
+            uint32_t edgeId = params.Get("edgeId").As<Napi::Number>().Uint32Value();
+            ok = GetEdgeCanonicalInfoOp(brep, edgeId, data, err);
+        } else {
+            SmCurve* curve = HandleTable::Instance().GetCurve(h);
+            if (curve == nullptr) {
+                return MakeErrorResult(env, "INVALID_HANDLE", "getCurveCanonicalInfo", "Curve handle is stale or invalid");
+            }
+            ok = GetCurveCanonicalInfoOp(curve, false, 0.0, 0.0, data, err);
+        }
+        if (!ok) {
+            return MakeErrorResult(env, err.code, "getCurveCanonicalInfo", err.message, err.smStatus, err.failingTopologyIds);
+        }
+        Napi::Object out = Napi::Object::New(env);
+        out.Set("curveType", Napi::String::New(env, data.curveType));
+        out.Set("isClosed", Napi::Boolean::New(env, data.isClosed));
+        out.Set("isPlanar", Napi::Boolean::New(env, data.isPlanar));
+        out.Set("length", Napi::Number::New(env, data.length));
+        out.Set("startPoint", Vec3ToNapi(env, data.startPoint));
+        out.Set("endPoint", Vec3ToNapi(env, data.endPoint));
+        out.Set("midpoint", Vec3ToNapi(env, data.midpoint));
+        if (data.hasCenter) {
+            out.Set("center", Vec3ToNapi(env, data.center));
+            out.Set("normal", Vec3ToNapi(env, data.normal));
+            out.Set("xAxis", Vec3ToNapi(env, data.xAxis));
+            out.Set("radius", Napi::Number::New(env, data.radius));
+            out.Set("majorRadius", Napi::Number::New(env, data.majorRadius));
+            out.Set("minorRadius", Napi::Number::New(env, data.minorRadius));
+            out.Set("startAngleRad", Napi::Number::New(env, data.startAngleRad));
+            out.Set("endAngleRad", Napi::Number::New(env, data.endAngleRad));
+        }
+        if (data.hasPlane) {
+            out.Set("planeOrigin", Vec3ToNapi(env, data.planeOrigin));
+            out.Set("planeNormal", Vec3ToNapi(env, data.planeNormal));
+        }
+        return MakeOkResult(env, out);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getCurveCanonicalInfo", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getCurveCanonicalInfo", "Unknown native exception");
+    }
+}
+
+Napi::Value EvaluateCurveDerivativesFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "evaluateCurveDerivatives", "Expected params object");
+        }
+        Napi::Object params = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        if (!NapiToHandle(params.Get("handle"), h) || !params.Get("t").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "evaluateCurveDerivatives", "Expected handle and t");
+        }
+        double t = params.Get("t").As<Napi::Number>().DoubleValue();
+        bool normalized = true;
+        if (params.Has("normalized") && params.Get("normalized").IsBoolean()) {
+            normalized = params.Get("normalized").As<Napi::Boolean>().Value();
+        }
+        CurveDerivativesData data;
+        MappedError err;
+        bool ok = false;
+        if (params.Has("edgeId") && params.Get("edgeId").IsNumber()) {
+            SmBrep* brep = HandleTable::Instance().GetBrep(h);
+            if (brep == nullptr) {
+                return MakeErrorResult(env, "INVALID_HANDLE", "evaluateCurveDerivatives", "Brep handle is stale or invalid");
+            }
+            uint32_t edgeId = params.Get("edgeId").As<Napi::Number>().Uint32Value();
+            ok = EvaluateEdgeDerivativesOp(brep, edgeId, t, normalized, data, err);
+        } else {
+            SmCurve* curve = HandleTable::Instance().GetCurve(h);
+            if (curve == nullptr) {
+                return MakeErrorResult(env, "INVALID_HANDLE", "evaluateCurveDerivatives", "Curve handle is stale or invalid");
+            }
+            ok = EvaluateCurveDerivativesOp(curve, t, normalized, false, 0.0, 0.0, data, err);
+        }
+        if (!ok) {
+            return MakeErrorResult(env, err.code, "evaluateCurveDerivatives", err.message, err.smStatus, err.failingTopologyIds);
+        }
+        Napi::Object out = Napi::Object::New(env);
+        out.Set("point", Vec3ToNapi(env, data.point));
+        out.Set("firstDerivative", Vec3ToNapi(env, data.firstDerivative));
+        out.Set("secondDerivative", Vec3ToNapi(env, data.secondDerivative));
+        out.Set("tangent", Vec3ToNapi(env, data.tangent));
+        out.Set("normal", Vec3ToNapi(env, data.normal));
+        out.Set("curvature", Napi::Number::New(env, data.curvature));
+        out.Set("parameter", Napi::Number::New(env, data.parameter));
+        return MakeOkResult(env, out);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "evaluateCurveDerivatives", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "evaluateCurveDerivatives", "Unknown native exception");
+    }
+}
+
 Napi::Object InitAddon(Napi::Env env, Napi::Object exports) {
     exports.Set("initContext", Napi::Function::New(env, InitContext));
     exports.Set("disposeHandle", Napi::Function::New(env, DisposeHandle));
@@ -2026,6 +2528,18 @@ Napi::Object InitAddon(Napi::Env env, Napi::Object exports) {
     exports.Set("removeFillet", Napi::Function::New(env, RemoveFilletFn));
     exports.Set("draftExtrude", Napi::Function::New(env, DraftExtrudeFn));
     exports.Set("pushPullPlanarFace", Napi::Function::New(env, PushPullPlanarFaceFn));
+    exports.Set("extractEdgeCurve", Napi::Function::New(env, ExtractEdgeCurveFn));
+    exports.Set("trimCurve", Napi::Function::New(env, TrimCurveFn));
+    exports.Set("splitCurve", Napi::Function::New(env, SplitCurveFn));
+    exports.Set("blendCurves", Napi::Function::New(env, BlendCurvesFn));
+    exports.Set("filletCurves", Napi::Function::New(env, FilletCurvesFn));
+    exports.Set("projectCurveToPlane", Napi::Function::New(env, ProjectCurveToPlaneFn));
+    exports.Set("getCurveControlPoints", Napi::Function::New(env, GetCurveControlPointsFn));
+    exports.Set("editCurveControlPoints", Napi::Function::New(env, EditCurveControlPointsFn));
+    exports.Set("extendShell", Napi::Function::New(env, ExtendShellFn));
+    exports.Set("draftFaces", Napi::Function::New(env, DraftFacesFn));
+    exports.Set("getCurveCanonicalInfo", Napi::Function::New(env, GetCurveCanonicalInfoFn));
+    exports.Set("evaluateCurveDerivatives", Napi::Function::New(env, EvaluateCurveDerivativesFn));
     return exports;
 }
 

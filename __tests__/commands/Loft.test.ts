@@ -47,8 +47,39 @@ describe('commit', () => {
         const center = new THREE.Vector3();
         bbox.getCenter(center);
         expect(center).toApproximatelyEqual(new THREE.Vector3(0, 0, 1));
-        expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-3, -3, 0));
-        expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(3, 3, 2));
+        expect(bbox.min.z).toBeCloseTo(0, 2);
+        expect(bbox.max.z).toBeCloseTo(2, 2);
+        // Smooth degree-2 B-spline loft through r=1, 3, 2 slightly overshoots r=3 near z~1.15
+        expect(bbox.min.x).toBeGreaterThan(-3.05);
+        expect(bbox.min.x).toBeLessThanOrEqual(-2.99);
+        expect(bbox.min.y).toBeGreaterThan(-3.05);
+        expect(bbox.min.y).toBeLessThanOrEqual(-2.99);
+        expect(bbox.max.x).toBeLessThan(3.05);
+        expect(bbox.max.x).toBeGreaterThanOrEqual(2.99);
+        expect(bbox.max.y).toBeLessThan(3.05);
+        expect(bbox.max.y).toBeGreaterThanOrEqual(2.99);
+    })
 
+    test('lofts two circles linearly with exact bounding box', async () => {
+        const makeCircle1 = new CenterCircleFactory(db, materials, signals);
+        makeCircle1.center = new THREE.Vector3(0, 0, 0);
+        makeCircle1.radius = 1;
+        const circle1 = await makeCircle1.commit() as visual.SpaceInstance<visual.Curve3D>;
+
+        const makeCircle2 = new CenterCircleFactory(db, materials, signals);
+        makeCircle2.center = new THREE.Vector3(0, 0, 2);
+        makeCircle2.radius = 2;
+        const circle2 = await makeCircle2.commit() as visual.SpaceInstance<visual.Curve3D>;
+
+        loft.curves = [circle1, circle2];
+
+        const result = await loft.commit() as visual.SpaceItem;
+
+        const bbox = new THREE.Box3().setFromObject(result);
+        const center = new THREE.Vector3();
+        bbox.getCenter(center);
+        expect(center).toApproximatelyEqual(new THREE.Vector3(0, 0, 1));
+        expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-2, -2, 0));
+        expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(2, 2, 2));
     })
 })

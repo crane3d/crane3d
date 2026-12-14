@@ -338,4 +338,50 @@ describe('Untested SMLib KernelResult methods', () => {
             }
         });
     });
+
+    describe('kernel.lifecycle.transformHandle (curves)', () => {
+        test('translates, rotates, and non-uniformly scales a curve handle', () => {
+            const created: RawHandle[] = [];
+            try {
+                const line = kernel.curves.createLine({ start: [0, 0, 0], end: [2, 0, 0] });
+                expect(line.ok).toBe(true);
+                if (!line.ok) return;
+                created.push(line.value);
+
+                // Column-major 4x4: rotate +90deg around Z, scale (2, 1, 1) before rotation -> x'=-y, y'=2x, translate (1, 3, 5)
+                const mat: [
+                    number, number, number, number,
+                    number, number, number, number,
+                    number, number, number, number,
+                    number, number, number, number,
+                ] = [
+                    0, 2, 0, 0,
+                    -1, 0, 0, 0,
+                    0, 0, 1, 0,
+                    1, 3, 5, 1,
+                ];
+                const xform = kernel.lifecycle.transformHandle(line.value, mat);
+                expect(xform.ok).toBe(true);
+                if (!xform.ok) return;
+                created.push(xform.value);
+
+                const sampled = kernel.curves.sampleCurve({ handle: xform.value, chordTolerance: 0.05 });
+                expect(sampled.ok).toBe(true);
+                if (!sampled.ok) return;
+                const pts = sampled.value.positions;
+                expect(pts.length).toBeGreaterThanOrEqual(6);
+                // Start point (0,0,0) -> (1, 3, 5)
+                expect(pts[0]).toBeCloseTo(1, 3);
+                expect(pts[1]).toBeCloseTo(3, 3);
+                expect(pts[2]).toBeCloseTo(5, 3);
+                // End point (2,0,0) -> (1, 3 + 4, 5) = (1, 7, 5)
+                const n = pts.length;
+                expect(pts[n - 3]).toBeCloseTo(1, 3);
+                expect(pts[n - 2]).toBeCloseTo(7, 3);
+                expect(pts[n - 1]).toBeCloseTo(5, 3);
+            } finally {
+                disposeAll(created);
+            }
+        });
+    });
 });

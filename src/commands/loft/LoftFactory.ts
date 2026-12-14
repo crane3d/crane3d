@@ -68,7 +68,11 @@ export default class LoftFactory extends GeometryFactory implements LoftParams {
         return points;
     }
 
-    private readonly names = new gk.SNameMaker(composeMainName(gk.CreatorType.CurveLoftedSolid, this.db.version), gk.ESides.SideNone, 0);
+    private _names?: gk.SNameMaker;
+    private get names(): gk.SNameMaker {
+        if (!this._names) this._names = new gk.SNameMaker(composeMainName(gk.CreatorType.CurveLoftedSolid, this.db.version), gk.ESides.SideNone, 0);
+        return this._names;
+    }
 
     async calculate() {
         if (this._curveHandles.length >= 2) {

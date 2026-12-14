@@ -18,7 +18,11 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
         this.angle = THREE.MathUtils.degToRad(degrees);
     }
 
-    private names = new gk.SNameMaker(composeMainName(gk.CreatorType.DraftSolid, this.db.version), gk.ESides.SideNone, 0);
+    private _names?: gk.SNameMaker;
+    private get names(): gk.SNameMaker {
+        if (!this._names) this._names = new gk.SNameMaker(composeMainName(gk.CreatorType.DraftSolid, this.db.version), gk.ESides.SideNone, 0);
+        return this._names;
+    }
 
     private _solid!: visual.Solid;
     private solidModel!: gk.Solid;
@@ -50,7 +54,7 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
     private readonly z = new THREE.Vector3();
     private readonly x = new THREE.Vector3();
     async calculate() {
-        const { solidModel: solid, facesModel: faces, pivot, axis, angle, names, normal, x, z } = this;
+        const { solidModel: solid, facesModel: faces, pivot, axis, angle, normal, x, z } = this;
         if ((solid as unknown) instanceof HandleRef) {
             const solidRef = solid as unknown as HandleRef;
             const kernel = getKernel();
@@ -66,6 +70,7 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
         x.crossVectors(z, axis);
         const placement = new gk.Placement3D(point2point(pivot), vec2vec(z, 1), vec2vec(x, 1), false);
 
+        const { names } = this;
         return await gk.ActionSolid.DraftSolid_async(solid, gk.CopyMode.Copy, placement, angle, faces, gk.FacePropagation.All, false, names);
     }
 

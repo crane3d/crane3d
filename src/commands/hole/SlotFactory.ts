@@ -31,7 +31,11 @@ abstract class HoleFactory extends GeometryFactory implements HoleParams {
     @derive(visual.Solid) get solid(): visual.Solid { throw '' }
     set solid(solid: visual.Solid | gk.Solid) { }
 
-    protected readonly names = new gk.SNameMaker(composeMainName(gk.CreatorType.HoleSolid, this.db.version), gk.ESides.SideNone, 0);
+    private _names?: gk.SNameMaker;
+    protected get names(): gk.SNameMaker {
+        if (!this._names) this._names = new gk.SNameMaker(composeMainName(gk.CreatorType.HoleSolid, this.db.version), gk.ESides.SideNone, 0);
+        return this._names;
+    }
 
     abstract get params(): { params: gk.HoleValues, placement: gk.Placement3D };
 

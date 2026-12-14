@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry";
-import c3d from '../../build/Release/c3d.node';
+import * as c3d from '../kernel/kernel';
+import { EdgePolylineChunk, FaceMeshChunk, KernelMeshData } from '../kernel/index';
 import { GeometryDatabase } from "../editor/GeometryDatabase";
 import { computeControlPointInfo, deunit, point2point } from "../util/Conversion";
 import { GConstructor } from "../util/Util";
@@ -27,6 +28,24 @@ export class SolidBuilder implements Builder<Solid> {
             solid.lod.addLevel(level, distance);
         }
         solid.userData.simpleName = simpleName
+        return solid;
+    }
+
+    /**
+     * Build a Three.js Solid directly from SMLib KernelMeshData (world units 1:1, zero c3d dependency).
+     */
+    static fromKernelMesh(
+        meshData: KernelMeshData,
+        simpleName: c3d.SimpleName,
+        materials: { face: THREE.Material; line: LineMaterial; occludedLine: LineMaterial },
+        topologyModel?: GeometryDatabase['topologyModel'],
+    ): Solid {
+        const faceGroup = FaceGroupBuilder.fromKernelChunks(meshData.faces, simpleName, materials.face, topologyModel);
+        const edgeGroup = CurveEdgeGroupBuilder.fromKernelChunks(meshData.edges, simpleName, materials.line, materials.occludedLine, topologyModel);
+        const solid = new Solid();
+        const level = new SolidLevel(edgeGroup, faceGroup);
+        solid.lod.addLevel(level);
+        solid.userData.simpleName = simpleName;
         return solid;
     }
 }
@@ -132,6 +151,56 @@ export class FaceGroupBuilder {
 
         merged.clearGroups();
 
+        return new FaceGroup(mesh, faces, groups);
+    }
+
+    static fromKernelChunks(
+        chunks: ReadonlyArray<FaceMeshChunk>,
+        parentId: c3d.SimpleName,
+        material: THREE.Material,
+        topologyModel?: GeometryDatabase['topologyModel'],
+    ): FaceGroup {
+        const merged = mergeKernelFaceChunks(chunks);
+        const groups = [...merged.groups];
+
+        const mesh = new THREE.Mesh(merged, material);
+        mesh.layers.set(Layers.Face);
+        mesh.renderOrder = RenderOrder.Face;
+
+        const faces: Face[] = [];
+        for (const [i, group] of groups.entries()) {
+            const chunk = chunks[i];
+            const userData = {
+                simpleName: Face.simpleName(parentId, chunk.faceId),
+                index: chunk.faceId,
+                faceId: chunk.faceId,
+            };
+            const face = new Face(group, undefined, userData);
+            const [minX, minY, minZ, maxX, maxY, maxZ] = chunk.boundingBox;
+            if (Number.isFinite(minX) && Number.isFinite(maxX) && minX <= maxX) {
+                face.boundingBox = new THREE.Box3(
+                    new THREE.Vector3(minX, minY, minZ),
+                    new THREE.Vector3(maxX, maxY, maxZ),
+                );
+            }
+            faces.push(face);
+
+            if (topologyModel !== undefined) {
+                const simpleName = userData.simpleName;
+                let topologyData = topologyModel.get(simpleName);
+                let views;
+                if (topologyData === undefined) {
+                    views = new Set<Face>();
+                    topologyData = { model: undefined as unknown as c3d.Face, views };
+                    topologyModel.set(simpleName, topologyData);
+                } else {
+                    views = topologyData.views;
+                }
+                views.add(face);
+            }
+        }
+
+        merged.clearGroups();
         return new FaceGroup(mesh, faces, groups);
     }
 }
@@ -241,6 +310,60 @@ abstract class CurveBuilder<T extends CurveEdge | CurveSegment> {
 
 export class CurveEdgeGroupBuilder extends CurveBuilder<CurveEdge> {
     get make() { return CurveEdge }
+
+    static fromKernelChunks(
+        chunks: ReadonlyArray<EdgePolylineChunk>,
+        parentId: c3d.SimpleName,
+        material: LineMaterial,
+        occludedMaterial: LineMaterial,
+        topologyModel?: GeometryDatabase['topologyModel'],
+    ): CurveGroup<CurveEdge> {
+        const validChunks = chunks.filter(c => c.positions.length >= 6);
+        if (validChunks.length === 0) {
+            const group = new THREE.Group();
+            const line = new LineSegments2(new LineSegmentsGeometry(), material);
+            const occluded = new LineSegments2(new LineSegmentsGeometry(), occludedMaterial);
+            group.add(line, occluded);
+            return new CurveGroup<CurveEdge>(group, []);
+        }
+
+        const { geometry, groups } = CurveBuilder.mergePositions(validChunks.map(c => c.positions));
+        const line = new LineSegments2(geometry, material);
+        line.layers.set(Layers.CurveEdge);
+
+        const occluded = new LineSegments2(geometry, occludedMaterial);
+        occluded.renderOrder = line.renderOrder = RenderOrder.CurveEdge;
+        occluded.layers.set(Layers.CurveEdge_XRay);
+        occluded.computeLineDistances();
+
+        const mesh = new THREE.Group();
+        mesh.add(line, occluded);
+
+        const edges: CurveEdge[] = [];
+        for (const [i, chunk] of validChunks.entries()) {
+            const userData = {
+                simpleName: CurveEdge.simpleName(parentId, chunk.edgeId),
+                index: chunk.edgeId,
+                edgeId: chunk.edgeId,
+            };
+            const edge = new CurveEdge(groups[i], userData);
+            edges.push(edge);
+            if (topologyModel !== undefined) {
+                let topologyData = topologyModel.get(edge.simpleName);
+                let views;
+                if (topologyData === undefined) {
+                    views = new Set<CurveEdge>();
+                    topologyData = { model: undefined as unknown as c3d.CurveEdge, views };
+                    topologyModel.set(edge.simpleName, topologyData);
+                } else {
+                    views = topologyData.views;
+                }
+                views.add(edge);
+            }
+        }
+
+        return new CurveGroup<CurveEdge>(mesh, edges);
+    }
 }
 
 export class CurveSegmentGroupBuilder extends CurveBuilder<CurveSegment> {
@@ -343,4 +466,42 @@ export function mergeBufferAttributes(attributes: Float32Array[]) {
     }
 
     return new THREE.BufferAttribute(array, 3);
+}
+export function mergeKernelFaceChunks(chunks: ReadonlyArray<FaceMeshChunk>): THREE.BufferGeometry {
+    const mergedGeometry = new THREE.BufferGeometry();
+    let totalIndexCount = 0;
+    let totalVertexFloats = 0;
+    for (const chunk of chunks) {
+        totalIndexCount += chunk.indices.length;
+        totalVertexFloats += chunk.positions.length;
+    }
+
+    const mergedIndex = new Uint32Array(totalIndexCount);
+    const mergedPositions = new Float32Array(totalVertexFloats);
+    const mergedNormals = new Float32Array(totalVertexFloats);
+
+    let indexOffset = 0;
+    let vertexOffset = 0;
+    let floatOffset = 0;
+    for (let i = 0; i < chunks.length; ++i) {
+        const chunk = chunks[i];
+        const count = chunk.indices.length;
+        for (let j = 0; j < count; ++j) {
+            mergedIndex[indexOffset + j] = chunk.indices[j] + vertexOffset;
+        }
+        mergedGeometry.addGroup(indexOffset, count, i);
+        indexOffset += count;
+
+        if (chunk.positions.length > 0) {
+            mergedPositions.set(chunk.positions, floatOffset);
+            mergedNormals.set(chunk.normals, floatOffset);
+            floatOffset += chunk.positions.length;
+            vertexOffset += chunk.positions.length / 3;
+        }
+    }
+
+    mergedGeometry.setIndex(new THREE.BufferAttribute(mergedIndex, 1));
+    mergedGeometry.setAttribute('position', new THREE.BufferAttribute(mergedPositions, 3));
+    mergedGeometry.setAttribute('normal', new THREE.BufferAttribute(mergedNormals, 3));
+    return mergedGeometry;
 }

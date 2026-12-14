@@ -2,9 +2,7 @@ import * as THREE from "three";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry";
-import * as c3d from '../kernel/kernel';
 import { RaycasterParams } from "../editor/snaps/SnapPicker";
-import { point2point, vec2vec } from '../util/Conversion';
 import { RaycastableTopologyItem } from "./Intersectable";
 import { ControlPointGroup, Curve3D, CurveEdge, CurveGroup, CurveSegment, Face, FaceGroup, PlaneInstance, Region, Solid, SpaceInstance } from './VisualModel';
 import { ImageEmpty } from "../editor/Empties";
@@ -77,10 +75,27 @@ Solids: {
     }
 
     Face.prototype.computeBoundingBox = function () {
-        const { grid } = this;
-        const cube = grid.GetCube();
-        const { pmin, pmax } = cube;
-        this.boundingBox = new THREE.Box3(point2point(pmin, 1), point2point(pmax, 1));
+        const parent = this.parent as FaceGroup;
+        const geometry = parent.mesh.geometry;
+        const position = geometry.attributes.position;
+        const index = geometry.index;
+        const bbox = new THREE.Box3();
+        if (position !== undefined) {
+            const start = this.group.start;
+            const end = start + this.group.count;
+            if (index !== null) {
+                for (let i = start; i < end; i++) {
+                    _v1.fromBufferAttribute(position, index.getX(i));
+                    bbox.expandByPoint(_v1);
+                }
+            } else {
+                for (let i = start; i < end; i++) {
+                    _v1.fromBufferAttribute(position, i);
+                    bbox.expandByPoint(_v1);
+                }
+            }
+        }
+        this.boundingBox = bbox;
     }
 
     Face.prototype.getBoundingBox = function () {
@@ -94,9 +109,9 @@ Solids: {
     }
 
     Face.prototype.raycast = function (raycaster: THREE.Raycaster, intersects: THREE.Intersection[]) {
-        const { grid } = this;
         const parent = this.parent as FaceGroup;
-        const { matrixWorld } = parent.mesh;
+        const { mesh } = parent;
+        const { geometry, matrixWorld } = mesh;
         if (this.boundingBox === undefined) this.computeBoundingBox();
         const boundingBox = this.boundingBox!;
 
@@ -104,17 +119,32 @@ Solids: {
         _ray.copy(raycaster.ray).applyMatrix4(_inverseMatrix);
         if (!_ray.intersectsBox(boundingBox)) return;
 
-        const line = new c3d.FloatAxis3D(point2point(_ray.origin, 1), vec2vec(_ray.direction, 1));
+        const prevGroups = geometry.groups;
+        const prevStart = geometry.drawRange.start;
+        const prevCount = geometry.drawRange.count;
+        const baseMaterial = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
 
-        const { intersected, crossPoint } = c3d.MeshGrid.LineGridIntersect(grid, line);
-        if (intersected) {
-            const point = point2point(crossPoint, 1).applyMatrix4(matrixWorld);
+        _faceMesh.geometry = geometry;
+        _faceMesh.material = baseMaterial ?? _defaultFaceMaterial;
+        _faceMesh.matrixWorld.copy(matrixWorld);
+
+        const localIntersects: THREE.Intersection[] = [];
+        try {
+            geometry.groups = [];
+            geometry.setDrawRange(this.group.start, this.group.count);
+            THREE.Mesh.prototype.raycast.call(_faceMesh, raycaster, localIntersects);
+        } finally {
+            geometry.groups = prevGroups;
+            geometry.setDrawRange(prevStart, prevCount);
+        }
+
+        for (const hit of localIntersects) {
             intersects.push({
+                ...hit,
                 object: raycastableTopologyItem,
-                distance: raycaster.ray.origin.distanceTo(point),
-                point,
                 // @ts-expect-error
                 topologyItem: this,
+                faceId: this.faceId,
             });
         }
     }
@@ -127,7 +157,7 @@ Solids: {
 
         let { linewidth } = line.material;
         const raycasterParams = raycaster.params as RaycasterParams;
-        const threshold = ('Line2' in raycasterParams !== undefined) ? raycasterParams.Line2.threshold || 0 : 0;
+        const threshold = raycasterParams.Line2?.threshold ?? 0;
         linewidth += threshold;
 
         BoundingSphere: {
@@ -406,6 +436,8 @@ _lineSegmentsGeometry.setAttribute('instanceStart', new THREE.InterleavedBufferA
 _lineSegmentsGeometry.setAttribute('instanceEnd', new THREE.InterleavedBufferAttribute(_instanceBuffer, 3, 3)); // xyz
 const _position = new THREE.Vector3();
 const raycastableTopologyItem = new RaycastableTopologyItem();
+const _defaultFaceMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+const _faceMesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material> = new THREE.Mesh(undefined, _defaultFaceMaterial);
 
 function ascSort(a: { distance: number }, b: { distance: number }) {
     return a.distance - b.distance;

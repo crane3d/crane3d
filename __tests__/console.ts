@@ -11,17 +11,7 @@ global.console = {
     timeEnd: jest.fn(),
 };
 
-try {
-    // Optional legacy C3D initialization for pre-migration test suites when c3d.node is present.
-    require('../lib/c3d/enums');
-    const license = require('../license-key.json');
-    const c3d = require('../build/Release/c3d.node');
-    if (c3d?.Enabler?.EnableMathModules && license?.name && license?.key) {
-        c3d.Enabler.EnableMathModules(license.name, license.key);
-    }
-} catch {
-    // Running without legacy c3d.node (e.g., SMLib kernel test suites).
-}
+import '../lib/c3d/enums';
 
 jest.mock('three/examples/jsm/loaders/EXRLoader.js');
 

@@ -1,1 +1,2 @@
-export * from '../../build/Release/c3d.node';
+export * from './index';
+export * from './legacy-c3d-stub';

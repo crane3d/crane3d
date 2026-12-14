@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import c3d from '../build/Release/c3d.node';
+import { getKernel } from './kernel';
 import '../lib/c3d/enums';
-//import license from '../license-key.json';
 import * as cmd from './commands/GeometryCommands';
 import Clipboard from './components/clipboard/Clipboard';
 import Creators from './components/creators/Creators';
@@ -30,7 +29,10 @@ import { Editor } from './editor/Editor';
 import { supportedExtensions } from './editor/ImporterExporter';
 import { ConfigFiles } from './startup/ConfigFiles';
 
-//c3d.Enabler.EnableMathModules(license.name, license.key);
+const kernelInit = getKernel().lifecycle.init();
+if (!kernelInit.ok) {
+    console.error('Failed to initialize SMLib kernel:', kernelInit.error);
+}
 
 ConfigFiles.loadTheme();
 ConfigFiles.loadSettings();
@@ -39,7 +41,7 @@ export const editor = new Editor();
 
 Object.defineProperty(window, 'editor', {
     value: editor,
-    writable: false
+    writable: false,
 }); // Make available to debug console
 
 Object.defineProperty(window, 'THREE', {

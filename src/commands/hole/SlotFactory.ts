@@ -111,8 +111,16 @@ export class SlotFactory extends HoleFactory implements SlotParams {
 
     protected override async calculateKernel(solidRef: HandleRef): Promise<gk.Solid> {
         const kernel = getKernel();
-        const { p1, p2, width, depth, orientation } = this;
-        const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(orientation).normalize();
+        const { p1, p2, width, depth, floorRadius, orientation } = this;
+        let normal = new THREE.Vector3(0, 0, 1).applyQuaternion(orientation).normalize();
+        const faceView = this._face?.view;
+        if (faceView !== undefined) {
+            const faceInfo = kernel.queries.getFaceInfo(solidRef.raw, faceView.index);
+            if (faceInfo.ok) {
+                const fn = faceInfo.value.normalAtCentroid;
+                normal = new THREE.Vector3(fn[0], fn[1], fn[2]).normalize();
+            }
+        }
         const yDir = p2.clone().sub(p1);
         const halfLen = yDir.length();
         const slotLen = Math.max(1e-4, halfLen * 2);
@@ -122,7 +130,7 @@ export class SlotFactory extends HoleFactory implements SlotParams {
         const xAxis = new THREE.Vector3().crossVectors(yAxis, normal).normalize();
 
         const resRef = await getKernelQueue().enqueue(() => {
-            // Create slot profile rectangle at p1, shifted slightly outward along normal for clean boolean subtract
+            // Create slot profile rectangle at p1, shifted slightly outward along outward face normal for clean boolean subtract
             const overlap = 1e-3;
             const center: [number, number, number] = [
                 p1.x + normal.x * overlap,
@@ -152,7 +160,49 @@ export class SlotFactory extends HoleFactory implements SlotParams {
             });
             kernel.lifecycle.disposeHandle(extRes.value.handle);
             if (!subRes.ok) throw new Error(subRes.error.message);
-            return new HandleRef(subRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+
+            let currentHandle = subRes.value.handle;
+            if (floorRadius > 1e-6) {
+                const effRadius = Math.min(floorRadius, slotDepth * 0.45, slotWidth * 0.45);
+                if (effRadius > 1e-6) {
+                    // Find interior bottom edges of the slot (at depth ~ slotDepth along -normal from p1)
+                    const floorEdgeIds: number[] = [];
+                    const changes = subRes.value.changes as { createdEdgeIds?: number[]; createdEdges?: number[] } | undefined;
+                    const createdEdgeIds = changes?.createdEdgeIds ?? changes?.createdEdges ?? [];
+                    for (const eid of createdEdgeIds) {
+                        const einfo = kernel.queries.getEdgeInfo(currentHandle, eid);
+                        if (!einfo.ok) continue;
+                        const s = einfo.value.startPoint;
+                        const e = einfo.value.endPoint;
+                        const ds = -( (s[0] - p1.x) * normal.x + (s[1] - p1.y) * normal.y + (s[2] - p1.z) * normal.z );
+                        const de = -( (e[0] - p1.x) * normal.x + (e[1] - p1.y) * normal.y + (e[2] - p1.z) * normal.z );
+                        if (Math.abs(ds - slotDepth) < 1e-3 && Math.abs(de - slotDepth) < 1e-3) {
+                            // Check edge is an interior slot wall-to-floor edge (at +/- slotWidth/2 along xAxis, parallel to yAxis)
+                            const xs = (s[0] - p1.x) * xAxis.x + (s[1] - p1.y) * xAxis.y + (s[2] - p1.z) * xAxis.z;
+                            const dir = new THREE.Vector3(e[0] - s[0], e[1] - s[1], e[2] - s[2]);
+                            if (
+                                Math.abs(Math.abs(xs) - slotWidth / 2) < 1e-3 &&
+                                dir.length() > 1e-4 &&
+                                Math.abs(dir.normalize().dot(yAxis)) > 0.99
+                            ) {
+                                floorEdgeIds.push(eid);
+                            }
+                        }
+                    }
+                    if (floorEdgeIds.length > 0) {
+                        const filRes = kernel.solids.filletEdges({
+                            handle: currentHandle,
+                            edgeIds: floorEdgeIds,
+                            radius: effRadius,
+                        });
+                        if (filRes.ok) {
+                            kernel.lifecycle.disposeHandle(currentHandle);
+                            currentHandle = filRes.value.handle;
+                        }
+                    }
+                }
+            }
+            return new HandleRef(currentHandle, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
         return resRef as unknown as gk.Solid;
     }

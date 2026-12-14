@@ -25,6 +25,7 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
 
     isOverlapping = false;
     isSurface = false;
+    overlapEpsilon = 0;
 
 
     protected _operationType?: gk.OperationType;
@@ -38,8 +39,6 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
 
     set tool(tool: visual.Solid | gk.Solid) { }
 
-    protected kernelProfileHandle?: HandleRef;
-
     async calculate() {
         const { contours2d, curves3d, surface, direction, distance1, thickness1, thickness2 } = this;
         let { race1, race2, distance2, } = this;
@@ -48,15 +47,38 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
 
         if (this.kernelProfileHandle !== undefined) {
             const profileRef = this.kernelProfileHandle;
+            const faceId = this.kernelFaceId;
             const kernel = getKernel();
             const targetModel = this._target?.model as unknown;
             const opType = this.operationType;
             const solidRef = await getKernelQueue().enqueue(() => {
+                if (
+                    targetModel instanceof HandleRef &&
+                    faceId !== undefined &&
+                    targetModel === profileRef &&
+                    distance2 === 0 &&
+                    race1 === 0 &&
+                    this._faceNormal !== undefined &&
+                    direction.dot(this._faceNormal) > 0.999
+                ) {
+                    const ppRes = kernel.solids.pushPullPlanarFace({
+                        handle: targetModel.raw,
+                        faceId,
+                        distance: distance1,
+                    });
+                    if (!ppRes.ok) throw new Error(ppRes.error.message);
+                    return new HandleRef(ppRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+                }
+                let effectiveDistanceBack = distance2;
+                if (this.overlapEpsilon > 0 && distance2 === 0 && distance1 !== 0) {
+                    effectiveDistanceBack = distance1 > 0 ? this.overlapEpsilon : -this.overlapEpsilon;
+                }
                 const extRes = kernel.solids.extrude({
                     profileHandle: profileRef.raw,
+                    faceId,
                     direction: [direction.x, direction.y, direction.z],
                     distance: distance1,
-                    distanceBack: distance2,
+                    distanceBack: effectiveDistanceBack,
                     draftAngleRad: race1,
                     capEnds: true,
                 });
@@ -122,7 +144,7 @@ export class CurveExtrudeFactory extends AbstractExtrudeFactory {
     set curves(curves: visual.SpaceInstance<visual.Curve3D>[]) {
         const firstHandle = curves.length > 0 ? this.db.lookupHandle?.(curves[0]) : undefined;
         if (firstHandle !== undefined) {
-            this.kernelProfileHandle = firstHandle;
+            super.curves = curves;
             this._direction = new THREE.Vector3(0, 0, 1);
             return;
         }
@@ -141,6 +163,10 @@ export class FaceExtrudeFactory extends AbstractExtrudeFactory {
     override get face() { return super.face }
     override set face(face: visual.Face) {
         super.face = face;
+        if (this.kernelProfileHandle !== undefined) {
+            this._normal = this._faceNormal ?? new THREE.Vector3(0, 0, 1);
+            return;
+        }
         const model = this.db.lookupTopologyItem(face);
         const fsurface = model.GetSurface();
 
@@ -165,6 +191,16 @@ export class RegionExtrudeFactory extends AbstractExtrudeFactory {
     override get regions() { return super.regions }
     override set regions(regions: visual.PlaneInstance<visual.Region>[]) {
         super.regions = regions;
+        if (this.kernelProfileHandle !== undefined) {
+            const infoRes = getKernel().queries.getFaceInfo(this.kernelProfileHandle.raw, 1);
+            if (infoRes.ok) {
+                const n = infoRes.value.normalAtCentroid;
+                this._direction = new THREE.Vector3(n[0], n[1], n[2]).normalize();
+            } else {
+                this._direction = new THREE.Vector3(0, 0, 1);
+            }
+            return;
+        }
         const first = regions[0];
         const inst = this.db.lookup(first);
         this._placement = inst.GetPlacement();
@@ -210,6 +246,16 @@ export class PossiblyBooleanExtrudeFactory extends PossiblyBooleanFactory<Abstra
     @delegate.get direction!: THREE.Vector3;
 
     get defaultOperationType() { return this.fantom.defaultOperationType }
+
+    override async calculate() {
+        const useOverlap = this.fantom instanceof FaceExtrudeFactory && !this.newBody && this.targets.length > 0;
+        if (useOverlap) (this.fantom as FaceExtrudeFactory).overlapEpsilon = 1e-3;
+        try {
+            return await super.calculate();
+        } finally {
+            if (useOverlap) (this.fantom as FaceExtrudeFactory).overlapEpsilon = 0;
+        }
+    }
 }
 
 export class PossiblyBooleanFaceExtrudeFactory extends PossiblyBooleanExtrudeFactory {

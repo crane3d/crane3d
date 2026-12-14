@@ -7,7 +7,7 @@ import { GeometryFactory, PhantomInfo, ValidationError } from '../../command/Geo
 import { ConstructionPlane } from "../../editor/snaps/ConstructionPlaneSnap";
 import { PlaneSnap } from "../../editor/snaps/PlaneSnap";
 import { X, Y, Z } from "../../util/Constants";
-import { composeMainName, ContourAndPlacement, curve3d2curve2d, deunit, point2point, vec2vec } from '../../util/Conversion';
+import { composeMainName, ContourAndPlacement, deunit } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 import { ExtrudeSurfaceFactory } from "../extrude/ExtrudeSurfaceFactory";
 
@@ -322,9 +322,6 @@ abstract class AbstractCutFactory extends GeometryFactory {
     mergingEdges = true;
     protected mode!: CutMode;
 
-    private fantom = new ExtrudeSurfaceFactory(this.db, this.materials, this.signals);
-    protected abstract get names(): gk.SNameMaker;
-
     private _solid!: visual.Solid;
     protected model!: gk.Solid;
     get solid(): visual.Solid { return this._solid }
@@ -337,347 +334,206 @@ abstract class AbstractCutFactory extends GeometryFactory {
         }
     }
 
-    set cutter(cutter: gk.Surface | string | ContourAndPlacement | CutPlaneSpec | CutCurveSpec) {
+    set cutter(cutter: string | CutPlaneSpec | CutCurveSpec) {
         if (typeof cutter === "string") {
             this.axis = cutter as AxisName;
         } else if (cutter && typeof cutter === "object" && "tag" in cutter && (cutter.tag === 'smlib-plane' || cutter.tag === 'smlib-curve')) {
             this.mode = cutter as CutPlaneSpec | CutCurveSpec;
-        } else if (cutter instanceof gk.Surface) {
-            this.surface = cutter;
-        } else {
-            this.curve = cutter as ContourAndPlacement;
         }
     }
 
-    set curve(inst: visual.SpaceInstance<visual.Curve3D> | ContourAndPlacement) {
-        if (inst instanceof visual.SpaceInstance) {
-            const handle = this.db.lookupHandle?.(inst) ?? (this.db.lookup(inst) as unknown);
-            if (handle instanceof HandleRef) {
-                this.mode = { tag: 'smlib-curve', curveRef: handle };
-                return;
-            }
-            const instance = this.db.lookup(inst);
-            const item = instance.GetSpaceItem()!;
-            const curve3d = item.Cast<gk.Curve3D>(item.IsA());
-            const planar = curve3d2curve2d(curve3d, this.constructionPlane?.placement ?? new gk.Placement3D());
-            if (planar === undefined) throw new ValidationError("Curve cannot be converted to planar");
-            this.mode = { tag: 'contour', contour: new gk.Contour([planar.curve], true), placement: planar.placement };
-        } else {
-            const planar = inst;
-            this.mode = { tag: 'contour', contour: new gk.Contour([planar.curve], true), placement: planar.placement };
+    set curve(inst: visual.SpaceInstance<visual.Curve3D>) {
+        const handle = this.db.lookupHandle?.(inst) ?? (this.db.lookup(inst) as unknown);
+        if (!(handle instanceof HandleRef)) {
+            throw new ValidationError("SMLib curve handle required for cut");
         }
+        this.mode = { tag: 'smlib-curve', curveRef: handle };
     }
 
-    set surface(surface: visual.Face | gk.Surface) {
-        if (surface instanceof visual.Face) {
-            const parentHandle = this.db.lookupHandle?.(surface.parentItem) ?? (this.db.lookup(surface.parentItem) as unknown);
-            if (parentHandle instanceof HandleRef) {
-                const kernel = getKernel();
-                const faceId = surface.faceId ?? surface.index;
-                const infoRes = kernel.queries.getFaceInfo(parentHandle.raw, faceId);
-                if (!infoRes.ok || !infoRes.value.isPlanar || !infoRes.value.planeOrigin || !infoRes.value.planeNormal) {
-                    throw new ValidationError("Cutting face must be planar");
-                }
-                this.mode = {
-                    tag: 'smlib-plane',
-                    origin: new THREE.Vector3(...infoRes.value.planeOrigin),
-                    normal: new THREE.Vector3(...infoRes.value.planeNormal).normalize(),
-                };
-                return;
-            }
-            const model = this.db.lookupTopologyItem(surface);
-            this.mode = { tag: 'surface', surface: model.GetSurface().GetSurface() };
-        } else {
-            this.mode = { tag: 'surface', surface };
+    set surface(surface: visual.Face) {
+        const parentHandle = this.db.lookupHandle?.(surface.parentItem) ?? (this.db.lookup(surface.parentItem) as unknown);
+        if (!(parentHandle instanceof HandleRef)) {
+            throw new ValidationError("SMLib face handle required for cut");
         }
+        const kernel = getKernel();
+        const faceId = surface.faceId ?? surface.index;
+        const infoRes = kernel.queries.getFaceInfo(parentHandle.raw, faceId);
+        if (!infoRes.ok || !infoRes.value.isPlanar || !infoRes.value.planeOrigin || !infoRes.value.planeNormal) {
+            throw new ValidationError("Cutting face must be planar");
+        }
+        this.mode = {
+            tag: 'smlib-plane',
+            origin: new THREE.Vector3(...infoRes.value.planeOrigin),
+            normal: new THREE.Vector3(...infoRes.value.planeNormal).normalize(),
+        };
     }
 
     set axis(axis: AxisName) {
         this.mode = { tag: 'axis', axisName: axis };
     }
 
-    protected computeInfo() {
-        switch (this.mode.tag) {
-            case 'contour': {
-                let { placement, contour } = this.mode;
-
-                if (contour.IsStraight()) {
-                    const bbox = new gk.Cube();
-                    this.model.AddYourGabaritTo(bbox);
-                    const inout_min = bbox.pmin, inout_max = bbox.pmax;
-
-                    const limit1 = contour.GetLimitPoint(1), limit2 = contour.GetLimitPoint(2);
-                    const limit1_world = placement.GetPointFrom(limit1.x, limit1.y, 0);
-                    const limit2_world = placement.GetPointFrom(limit2.x, limit2.y, 0);
-
-                    const l1 = point2point(limit1_world);
-                    const l2 = point2point(limit2_world);
-                    const box3 = new THREE.Box3(point2point(inout_min), point2point(inout_max));
-                    const z = vec2vec(this.mode.placement.GetAxisZ(), 1);
-                    const plane = new THREE.Plane().setFromCoplanarPoints(l1, l2, l1.clone().add(z));
-                    if (!wouldCut(box3, plane)) {
-                        const hint = bestPlacementForCut(box3, l1, l2);
-                        if (hint !== undefined) {
-                            const curve3d = new gk.PlaneCurve(placement, contour, true);
-                            const { curve, placement: newPlacement } = curve3d2curve2d(curve3d, hint as unknown as gk.Placement3D)!;
-                            this.mode.contour = new gk.Contour([curve], true);
-                            this.mode.placement = newPlacement;
-                        }
-                    }
-                }
-                placement = this.mode.placement;
-                const Z = vec2vec(placement.GetAxisZ(), 1);
-                const { dPlus, dMinus } = gk.Action.GetDistanceToCube(placement, this.model.GetShell()!);
-                const d = Math.abs(dPlus) > Math.abs(dMinus) ? dPlus : dMinus;
-                Z.multiplyScalar(deunit(d));
-                this.mode.info = { Z };
-                break;
-            }
-        }
-    }
-
     async calculatePhantoms(): Promise<PhantomInfo[]> {
-        if ((this.model as unknown) instanceof HandleRef) {
-            return [];
-        }
-        const { mode, fantom } = this;
-        const material = { surface: surface_red };
-
-        switch (mode.tag) {
-            case 'contour': {
-                const { placement, contour } = mode;
-                if (mode.info === undefined) this.computeInfo();
-                const { Z } = mode.info!;
-
-                fantom.model = new gk.PlaneCurve(placement, contour, true);
-                fantom.direction = Z;
-                const phantom = await fantom.calculate();
-                return [{ phantom, material }];
-            }
-            case 'surface': {
-                const phantom = new gk.SpaceInstance(mode.surface);
-                return [{ phantom, material }];
-            }
-            default:
-                return [];
-        }
+        return [];
     }
 
     get originalItem() { return this.solid }
 }
 
 export class CutFactory extends AbstractCutFactory {
-    private _names?: gk.SNameMaker;
-    protected get names(): gk.SNameMaker {
-        if (!this._names) this._names = new gk.SNameMaker(composeMainName(gk.CreatorType.CuttingSolid, this.db.version), gk.ESides.SideNone, 0);
-        return this._names;
-    }
-
     async calculate() {
         const { model: solid, mode } = this;
-        if ((solid as unknown) instanceof HandleRef) {
-            const solidRef = solid as unknown as HandleRef;
-            const kernel = getKernel();
-            const refs = await getKernelQueue().enqueue(() => {
-                if (mode.tag === 'axis') {
-                    const normal = mode.axisName === 'X' ? X : mode.axisName === 'Y' ? Y : Z;
-                    return cutSolidByPlaneSmlib(kernel, solidRef.raw, new THREE.Vector3(0, 0, 0), normal);
-                }
-                if (mode.tag === 'smlib-plane') {
-                    return cutSolidByPlaneSmlib(kernel, solidRef.raw, mode.origin, mode.normal);
-                }
-                if (mode.tag === 'smlib-curve') {
-                    return cutSolidByCurveSmlib(kernel, solidRef.raw, mode.curveRef.raw, this.constructionPlane);
-                }
-                throw new ValidationError("Unsupported cut mode for SMLib solid");
-            });
-            return refs as unknown as gk.Solid[];
+        if (!((solid as unknown) instanceof HandleRef)) {
+            throw new ValidationError("SMLib solid handle required for CutFactory");
         }
-
-        const { params } = this;
-        const results = await gk.ActionSolid.SolidCutting_async(solid, gk.CopyMode.Copy, params);
-        return [...results];
-    }
-
-    get params() {
-        const { mode, names } = this;
-        const flags = new gk.MergingFlags(true, true);
-        const direction = new gk.Vector3D(0, 0, 0);
-
-        switch (mode.tag) {
-            case 'contour':
-                if (mode.info === undefined) this.computeInfo();
-                const result = new gk.ShellCuttingParams(mode.placement, mode.contour, false, direction, flags, true, names);
-                result.AddSurfaceProlongType(gk.SurfaceProlongType.Contour);
-                return result;
-            case 'surface':
-                const params = new gk.ShellCuttingParams(mode.surface, false, flags, true, names);
-                params.AddSurfaceProlongType(gk.SurfaceProlongType.Extrusion);
-                return params;
-            default:
-                throw new ValidationError("Legacy cut params unavailable for SMLib mode");
-        }
+        const solidRef = solid as unknown as HandleRef;
+        const kernel = getKernel();
+        const refs = await getKernelQueue().enqueue(() => {
+            if (mode.tag === 'axis') {
+                const normal = mode.axisName === 'X' ? X : mode.axisName === 'Y' ? Y : Z;
+                return cutSolidByPlaneSmlib(kernel, solidRef.raw, new THREE.Vector3(0, 0, 0), normal);
+            }
+            if (mode.tag === 'smlib-plane') {
+                return cutSolidByPlaneSmlib(kernel, solidRef.raw, mode.origin, mode.normal);
+            }
+            if (mode.tag === 'smlib-curve') {
+                return cutSolidByCurveSmlib(kernel, solidRef.raw, mode.curveRef.raw, this.constructionPlane);
+            }
+            throw new ValidationError("Unsupported cut mode for SMLib solid");
+        });
+        return refs as unknown as gk.Solid[];
     }
 }
 
 export class SplitFactory extends AbstractCutFactory {
     private _faces!: visual.Face[];
-    private models: gk.Face[] = [];
     private faceTopologyIds: number[] = [];
     get faces() { return this._faces; }
     set faces(faces: visual.Face[]) {
         this._faces = faces;
         this.faceTopologyIds = faces.map(f => f.faceId ?? f.index);
         this.solid = faces[0].parentItem;
-        if ((this.model as unknown) instanceof HandleRef) {
-            this.models = [];
-            return;
-        }
-        const models = [];
-        for (const face of faces) {
-            models.push(this.db.lookupTopologyItem(face));
-        }
-        this.models = models;
-    }
-
-    private _names?: gk.SNameMaker;
-    protected get names(): gk.SNameMaker {
-        if (!this._names) this._names = new gk.SNameMaker(composeMainName(gk.CreatorType.CuttingSolid, this.db.version), gk.ESides.SideNone, 0);
-        return this._names;
     }
 
     async calculate() {
         const { mode, model: solid } = this;
-        if ((solid as unknown) instanceof HandleRef) {
-            const solidRef = solid as unknown as HandleRef;
-            const kernel = getKernel();
-            const resRef = await getKernelQueue().enqueue(() => {
-                if (!kernel.solids.imprintBrep) {
-                    throw new Error("imprintBrep is not available on current kernel");
-                }
-                const cloned = kernel.lifecycle.cloneHandle(solidRef.raw);
-                if (!cloned.ok) throw new Error(cloned.error.message);
-                let current: RawHandle = cloned.value;
+        if (!((solid as unknown) instanceof HandleRef)) {
+            throw new ValidationError("SMLib solid handle required for SplitFactory");
+        }
+        const solidRef = solid as unknown as HandleRef;
+        const kernel = getKernel();
+        const resRef = await getKernelQueue().enqueue(() => {
+            if (!kernel.solids.imprintBrep) {
+                throw new Error("imprintBrep is not available on current kernel");
+            }
+            const cloned = kernel.lifecycle.cloneHandle(solidRef.raw);
+            if (!cloned.ok) throw new Error(cloned.error.message);
+            let current: RawHandle = cloned.value;
 
-                const toVec3 = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
-                try {
-                    const targetFaceIds = this.faceTopologyIds.length > 0 ? this.faceTopologyIds : [1];
-                    for (const faceId of targetFaceIds) {
-                        const infoRes = kernel.queries.getFaceInfo(current, faceId);
-                        if (!infoRes.ok || !infoRes.value.isPlanar || !infoRes.value.planeOrigin || !infoRes.value.planeNormal) {
-                            continue;
+            const toVec3 = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
+            try {
+                const targetFaceIds = this.faceTopologyIds.length > 0 ? this.faceTopologyIds : [1];
+                for (const faceId of targetFaceIds) {
+                    const infoRes = kernel.queries.getFaceInfo(current, faceId);
+                    if (!infoRes.ok || !infoRes.value.isPlanar || !infoRes.value.planeOrigin || !infoRes.value.planeNormal) {
+                        continue;
+                    }
+                    const faceOrigin = new THREE.Vector3(...infoRes.value.planeOrigin);
+                    const faceNormal = new THREE.Vector3(...infoRes.value.planeNormal).normalize();
+
+                    const tempHandles: RawHandle[] = [];
+                    try {
+                        let toolSheet: RawHandle | undefined;
+                        if (mode.tag === 'smlib-curve') {
+                            const sampleRes = kernel.curves.sampleCurve({ handle: mode.curveRef.raw, chordTolerance: 0.05 });
+                            if (!sampleRes.ok) throw new Error(sampleRes.error.message);
+                            const pos = sampleRes.value.positions;
+                            const pStart = new THREE.Vector3(pos[0], pos[1], pos[2]);
+                            const distToFace = faceOrigin.clone().sub(pStart).dot(faceNormal);
+                            const bandHalf = 0.05;
+                            const shift = distToFace - bandHalf;
+                            const shiftMat = new THREE.Matrix4().makeTranslation(
+                                faceNormal.x * shift,
+                                faceNormal.y * shift,
+                                faceNormal.z * shift
+                            );
+                            const shiftedRes = kernel.lifecycle.transformHandle(mode.curveRef.raw, shiftMat.elements as unknown as Mat4);
+                            if (!shiftedRes.ok) throw new Error(shiftedRes.error.message);
+                            tempHandles.push(shiftedRes.value);
+
+                            const extRes = kernel.solids.extrude({
+                                profileHandle: shiftedRes.value,
+                                direction: toVec3(faceNormal),
+                                distance: bandHalf * 2,
+                                capEnds: false,
+                            });
+                            if (!extRes.ok) throw new Error(extRes.error.message);
+                            toolSheet = extRes.value.handle;
+                            tempHandles.push(toolSheet);
+                        } else if (mode.tag === 'smlib-plane' || mode.tag === 'axis') {
+                            const cutNormal = mode.tag === 'smlib-plane'
+                                ? mode.normal.clone().normalize()
+                                : (mode.axisName === 'X' ? X : mode.axisName === 'Y' ? Y : Z).clone();
+                            const cutOrigin = mode.tag === 'smlib-plane' ? mode.origin : new THREE.Vector3(0, 0, 0);
+                            const lineDir = new THREE.Vector3().crossVectors(faceNormal, cutNormal);
+                            if (lineDir.lengthSq() < 1e-10) continue;
+                            lineDir.normalize();
+
+                            const c = faceNormal.dot(cutNormal);
+                            const denom = 1 - c * c;
+                            if (denom < 1e-8) continue;
+                            const d1 = faceOrigin.dot(faceNormal);
+                            const d2 = cutOrigin.dot(cutNormal);
+                            const c1 = (d1 - c * d2) / denom;
+                            const c2 = (d2 - c * d1) / denom;
+                            const linePt = faceNormal.clone().multiplyScalar(c1).addScaledVector(cutNormal, c2);
+
+                            const bboxRes = kernel.queries.getBoundingBox(current);
+                            if (!bboxRes.ok) throw new Error(bboxRes.error.message);
+                            const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
+                            const diag = Math.max(
+                                new THREE.Vector3(maxX - minX, maxY - minY, maxZ - minZ).length(),
+                                1.0
+                            );
+                            const halfLen = diag * 4;
+                            const bandHalf = 0.05;
+                            const segStart = linePt.clone().addScaledVector(lineDir, -halfLen).addScaledVector(faceNormal, -bandHalf);
+                            const segEnd = linePt.clone().addScaledVector(lineDir, halfLen).addScaledVector(faceNormal, -bandHalf);
+
+                            const lr = kernel.curves.createLine({ start: toVec3(segStart), end: toVec3(segEnd) });
+                            if (!lr.ok) throw new Error(lr.error.message);
+                            tempHandles.push(lr.value);
+
+                            const extRes = kernel.solids.extrude({
+                                profileHandle: lr.value,
+                                direction: toVec3(faceNormal),
+                                distance: bandHalf * 2,
+                                capEnds: false,
+                            });
+                            if (!extRes.ok) throw new Error(extRes.error.message);
+                            toolSheet = extRes.value.handle;
+                            tempHandles.push(toolSheet);
                         }
-                        const faceOrigin = new THREE.Vector3(...infoRes.value.planeOrigin);
-                        const faceNormal = new THREE.Vector3(...infoRes.value.planeNormal).normalize();
 
-                        const tempHandles: RawHandle[] = [];
-                        try {
-                            let toolSheet: RawHandle | undefined;
-                            if (mode.tag === 'smlib-curve') {
-                                // Shift the cutting curve so its extrusion band only crosses the target face plane
-                                const sampleRes = kernel.curves.sampleCurve({ handle: mode.curveRef.raw, chordTolerance: 0.05 });
-                                if (!sampleRes.ok) throw new Error(sampleRes.error.message);
-                                const pos = sampleRes.value.positions;
-                                const pStart = new THREE.Vector3(pos[0], pos[1], pos[2]);
-                                const distToFace = faceOrigin.clone().sub(pStart).dot(faceNormal);
-                                const bandHalf = 0.05;
-                                const shift = distToFace - bandHalf;
-                                const shiftMat = new THREE.Matrix4().makeTranslation(
-                                    faceNormal.x * shift,
-                                    faceNormal.y * shift,
-                                    faceNormal.z * shift
-                                );
-                                const shiftedRes = kernel.lifecycle.transformHandle(mode.curveRef.raw, shiftMat.elements as unknown as Mat4);
-                                if (!shiftedRes.ok) throw new Error(shiftedRes.error.message);
-                                tempHandles.push(shiftedRes.value);
-
-                                const extRes = kernel.solids.extrude({
-                                    profileHandle: shiftedRes.value,
-                                    direction: toVec3(faceNormal),
-                                    distance: bandHalf * 2,
-                                    capEnds: false,
-                                });
-                                if (!extRes.ok) throw new Error(extRes.error.message);
-                                toolSheet = extRes.value.handle;
-                                tempHandles.push(toolSheet);
-                            } else if (mode.tag === 'smlib-plane' || mode.tag === 'axis') {
-                                const cutNormal = mode.tag === 'smlib-plane'
-                                    ? mode.normal.clone().normalize()
-                                    : (mode.axisName === 'X' ? X : mode.axisName === 'Y' ? Y : Z).clone();
-                                const cutOrigin = mode.tag === 'smlib-plane' ? mode.origin : new THREE.Vector3(0, 0, 0);
-                                const lineDir = new THREE.Vector3().crossVectors(faceNormal, cutNormal);
-                                if (lineDir.lengthSq() < 1e-10) continue;
-                                lineDir.normalize();
-
-                                const c = faceNormal.dot(cutNormal);
-                                const denom = 1 - c * c;
-                                if (denom < 1e-8) continue;
-                                const d1 = faceOrigin.dot(faceNormal);
-                                const d2 = cutOrigin.dot(cutNormal);
-                                const c1 = (d1 - c * d2) / denom;
-                                const c2 = (d2 - c * d1) / denom;
-                                const linePt = faceNormal.clone().multiplyScalar(c1).addScaledVector(cutNormal, c2);
-
-                                const bboxRes = kernel.queries.getBoundingBox(current);
-                                if (!bboxRes.ok) throw new Error(bboxRes.error.message);
-                                const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
-                                const diag = Math.max(
-                                    new THREE.Vector3(maxX - minX, maxY - minY, maxZ - minZ).length(),
-                                    1.0
-                                );
-                                const halfLen = diag * 4;
-                                const bandHalf = 0.05;
-                                const segStart = linePt.clone().addScaledVector(lineDir, -halfLen).addScaledVector(faceNormal, -bandHalf);
-                                const segEnd = linePt.clone().addScaledVector(lineDir, halfLen).addScaledVector(faceNormal, -bandHalf);
-
-                                const lr = kernel.curves.createLine({ start: toVec3(segStart), end: toVec3(segEnd) });
-                                if (!lr.ok) throw new Error(lr.error.message);
-                                tempHandles.push(lr.value);
-
-                                const extRes = kernel.solids.extrude({
-                                    profileHandle: lr.value,
-                                    direction: toVec3(faceNormal),
-                                    distance: bandHalf * 2,
-                                    capEnds: false,
-                                });
-                                if (!extRes.ok) throw new Error(extRes.error.message);
-                                toolSheet = extRes.value.handle;
-                                tempHandles.push(toolSheet);
+                        if (toolSheet) {
+                            const impRes = kernel.solids.imprintBrep({ target: current, tool: toolSheet });
+                            if (impRes.ok) {
+                                kernel.lifecycle.disposeHandle(current);
+                                current = impRes.value.handle;
                             }
-
-                            if (toolSheet) {
-                                const impRes = kernel.solids.imprintBrep({ target: current, tool: toolSheet });
-                                if (impRes.ok) {
-                                    kernel.lifecycle.disposeHandle(current);
-                                    current = impRes.value.handle;
-                                }
-                            }
-                        } finally {
-                            for (const h of tempHandles) {
-                                kernel.lifecycle.disposeHandle(h);
-                            }
+                        }
+                    } finally {
+                        for (const h of tempHandles) {
+                            kernel.lifecycle.disposeHandle(h);
                         }
                     }
-                    return new HandleRef(current, (h) => { kernel.lifecycle.disposeHandle(h); });
-                } catch (err) {
-                    kernel.lifecycle.disposeHandle(current);
-                    throw err;
                 }
-            });
-            return resRef as unknown as gk.Solid;
-        }
-
-        const { names, models: faces } = this;
-        const flags = new gk.MergingFlags(true, true);
-
-        switch (mode.tag) {
-            case 'contour':
-                return gk.ActionSolid.SplitSolid_async(solid, gk.CopyMode.Copy, mode.placement, gk.SenseValue.BOTH, [mode.contour], false, faces, flags, names);
-            case 'surface':
-                return gk.ActionSolid.SplitSolidBySpaceItem_async(solid, gk.CopyMode.Copy, [mode.surface], false, faces, flags, names);
-            default:
-                throw new ValidationError("Unsupported split mode");
-        }
+                return new HandleRef(current, (h) => { kernel.lifecycle.disposeHandle(h); });
+            } catch (err) {
+                kernel.lifecycle.disposeHandle(current);
+                throw err;
+            }
+        });
+        return resRef as unknown as gk.Solid;
     }
 }
 
@@ -730,9 +586,9 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
         this._solids = array;
     }
 
-    private _surfaces: (gk.Surface | CutPlaneSpec)[] = [];
+    private _surfaces: CutPlaneSpec[] = [];
     set surfaces(faces: visual.Face[]) {
-        const result: (gk.Surface | CutPlaneSpec)[] = [];
+        const result: CutPlaneSpec[] = [];
         for (const face of faces) {
             const parentHandle = this.db.lookupHandle?.(face.parentItem) ?? (this.db.lookup(face.parentItem) as unknown);
             if (parentHandle instanceof HandleRef) {
@@ -746,8 +602,6 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
                         normal: new THREE.Vector3(...infoRes.value.planeNormal).normalize(),
                     });
                 }
-            } else {
-                result.push(this.db.lookupTopologyItem(face).GetSurface().GetSurface());
             }
         }
         this._surfaces = result;
@@ -757,26 +611,17 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
     private _faces: visual.Face[] = [];
     get faces() { return this._faces }
 
-    private contours_placements: (ContourAndPlacement | CutCurveSpec)[] = [];
+    private contours_placements: CutCurveSpec[] = [];
     private _curves: visual.SpaceInstance<visual.Curve3D>[] = [];
     get curves() { return this._curves }
     set curves(curves: visual.SpaceInstance<visual.Curve3D>[]) {
         this._curves = curves;
-        const result: (ContourAndPlacement | CutCurveSpec)[] = [];
+        const result: CutCurveSpec[] = [];
         for (const inst of curves) {
             const handle = this.db.lookupHandle?.(inst) ?? (this.db.lookup(inst) as unknown);
             if (handle instanceof HandleRef) {
                 result.push({ tag: 'smlib-curve', curveRef: handle });
-                continue;
             }
-            const instance = this.db.lookup(inst);
-            const item = instance.GetSpaceItem()!;
-            const curve3d = item.Cast<gk.Curve3D>(item.IsA());
-            let planar = curve3d2curve2d(curve3d, this.constructionPlane?.placement);
-            if (planar === undefined) planar = curve3d2curve2d(curve3d);
-            if (planar === undefined) planar = curve3d2curve2d(curve3d, new gk.Placement3D());
-            if (planar === undefined) throw new ValidationError("Curve cannot be converted to planar");
-            result.push(planar);
         }
         this.contours_placements = result;
     }
@@ -803,7 +648,6 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
                 try {
                     const cutResult = await cut.calculate();
                     nextParts.push(...cutResult);
-                    // Release intermediate HandleRefs produced in earlier passes
                     if (!initialSet.has(part) && (part as unknown) instanceof HandleRef) {
                         (part as unknown as HandleRef).release();
                     }
@@ -817,19 +661,7 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
     }
 
     async calculatePhantoms(): Promise<PhantomInfo[]> {
-        const { _surfaces: surfaces, contours_placements: curves, models: solids, _axes: axes } = this;
-        if (solids.length === 0) return [];
-        const cutters = [...surfaces, ...curves, ...axes];
-
-        const first = solids[0];
-        const promises = [];
-        for (const cutter of cutters) {
-            const cut = new CutFactory(this.db, this.materials, this.signals);
-            cut.solid = first;
-            cut.cutter = cutter;
-            promises.push(cut.calculatePhantoms());
-        }
-        return (await Promise.all(promises)).flat();
+        return [];
     }
 
     protected get originalItem() {

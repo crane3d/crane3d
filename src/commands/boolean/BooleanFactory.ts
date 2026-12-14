@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, type RawHandle } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate, derive } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
 import { MultiGeometryFactory } from "../../command/MultiFactory";
 import { DatabaseLike, MaterialOverride, TemporaryObject } from "../../editor/DatabaseLike";
-import { composeMainName, vec2vec } from '../../util/Conversion';
+import { composeMainName } from '../../util/Conversion';
 import { AtomicRef } from "../../util/Util";
 import * as visual from '../../visual_model/VisualModel';
 import { MoveParams } from "../translate/TranslateItemFactory";
@@ -56,10 +56,7 @@ export class BooleanFactory extends GeometryFactory implements BooleanParams {
         this.tools = [solid] as visual.Solid[] | gk.Solid[];
     }
 
-    private _names?: gk.SNameMaker;
-    protected get names(): gk.SNameMaker {
-        return this._names ??= new gk.SNameMaker(composeMainName(gk.CreatorType.BooleanSolid, this.db.version), gk.ESides.SideNone, 0);
-    }
+
     protected _isOverlapping = false;
 
     async calculate() {
@@ -85,13 +82,7 @@ export class BooleanFactory extends GeometryFactory implements BooleanParams {
             return resRef as unknown as gk.Solid;
         }
 
-        const flags = new gk.MergingFlags();
-        flags.SetMergingFaces(mergingFaces);
-        flags.SetMergingEdges(mergingEdges);
-
-        const { result } = await gk.ActionSolid.UnionResult_async(solid, gk.CopyMode.Copy, tools, gk.CopyMode.Copy, this.operationType, true, flags, this.names, false);
-        this._isOverlapping = true;
-        return result;
+        throw new Error('BooleanFactory: solid missing SMLib HandleRef');
     }
 
     async calculatePhantoms(): Promise<PhantomInfo[]> {
@@ -176,7 +167,7 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
             const kernel = getKernel();
 
             const resRef = await getKernelQueue().enqueue(() => {
-                const tempHandles: RawHandle[] = [];
+                const tempHandles: gk.RawHandle[] = [];
                 try {
                     const rawTools = toolRefs.map(t => {
                         if (!hasMove) return t.raw;
@@ -203,41 +194,7 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
             return resRef as unknown as gk.Solid;
         }
 
-        const { names, mergingFaces, mergingEdges } = this;
-        const tools = this.moveTools();
-
-        const flags = new gk.MergingFlags();
-        flags.SetMergingFaces(mergingFaces);
-        flags.SetMergingEdges(mergingEdges);
-
-        try {
-            const { result } = await gk.ActionSolid.UnionResult_async(solid, gk.CopyMode.Copy, tools, gk.CopyMode.Copy, this.operationType, false, flags, names, false);
-            this._isOverlapping = true;
-            return result;
-        } catch (e) {
-            const error = e as { isKernelError: boolean, code: number };
-            if (error.isKernelError && error.code === 25) return solid;
-            else {
-                const classification = await solid.SolidClassification_async(toolModels[0]);
-                if (classification === gk.ItemLocation.ByItem) return solid;
-                else throw e;
-            }
-        }
-    }
-
-    private moveTools() {
-        let tools = [];
-        const { move, _tools: { models } } = this;
-        if (move.manhattanLength() > 10e-6) {
-            const transform = new gk.TransformValues();
-            transform.Move(vec2vec(move));
-            const names = new gk.SNameMaker(composeMainName(gk.CreatorType.TransformedSolid, this.db.version), gk.ESides.SideNone, 0);
-            for (const tool of models) {
-                const transformed = gk.ActionDirect.TransformedSolid(tool, gk.CopyMode.Copy, transform, names);
-                tools.push(transformed);
-            }
-        } else tools = models;
-        return tools;
+        throw new Error('MovingBooleanFactory: solid/tools missing SMLib HandleRef');
     }
 
     private readonly phantoms = new BooleanPhantomStrategy(this.db);

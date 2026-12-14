@@ -20,6 +20,17 @@
 
 ## Detailed Development Log
 
+### 2026-12-14 — Test Completion Plan P0 (`cutBrep`/`createPlanarRegion` Tests & `TranslateEmptyFactory` Migration)
+
+- **Changes**:
+  - Added analytical SMLib tests for `kernel.solids.cutBrep` (plane cut open 5-face shell with area `48`, centroid `x=-1`, `isClosed: false`; cutter BRep cut returning valid closed BRep with reduced volume) and `kernel.solids.createPlanarRegion` (outer rectangle loop area `24`, outer loop + circular inner hole area `100 - 4π`) in `__tests__/kernel/analytical/untested-methods.test.ts`.
+  - Migrated `src/commands/translate/TranslateEmptyFactory.ts` from legacy `gk.TransformValues`/`gk.Matrix3D`/`gk.Axis3D` to pure `THREE.Matrix4` math (also fixing in-place matrix mutation in `doUpdate`/`doCommit`).
+  - Unskipped and fixed all 3 skipped tests in `__tests__/commands/TranslateEmpty.test.ts` (replacing copied Solid bbox assertions with `scene.getTransform(empty)` checks).
+  - Added `__tests__/commands/Boolean.test.ts` and `__tests__/commands/TranslateEmpty.test.ts` to `jest.ci.config.ts`.
+  - Recorded exact legacy blockers for the remaining 13 un-CI'd core command suites (`Extrude`, `Cut`, `Loft`, `Sweep`, `Revolution`, `Mirror`, `OffsetFace`, `DraftSolid`, `Region`, `Slot`, `Move`, `Scale`, `Array`) and `ModifyContourPoint.test.ts` in `docs/plans/tests.md`.
+- **Verification**:
+  - `yarn ci` passes **47/47 test suites (310 passed, 2 skipped, 0 failed)** in `25.52 s`.
+
 ### 2026-12-14 — Post-Phase 4 Improvements (`PossiblyBooleanFactory` SMLib Migration, `curveSweep` Cap Fix & Test Expansion)
 
 #### `PossiblyBooleanFactory` / `MovingBooleanFactory` SMLib Migration & `curveSweep` `capEnds` Fix (`202aa70b`)

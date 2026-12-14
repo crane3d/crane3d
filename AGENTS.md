@@ -58,7 +58,7 @@ Always use **Yarn 3** (`.yarn/releases/yarn-3.1.1.cjs`) rather than `npm` or `pn
 | **Make installers** | `yarn make` | Builds platform distributables (Squirrel, DEB, RPM, ZIP, etc.) |
 | **Typecheck** | `yarn exec tsc --noEmit` | Runs TypeScript `5.9.3` strict check (`isolatedModules: true`) |
 | **Lint** | `yarn lint` | Runs `eslint .` via `eslint.config.mjs` (flat config) |
-| **Full CI test suite** | `yarn ci` | Runs all 45 migrated Jest suites (`jest.ci.config.ts`) incl. 1,000-round memory stress & perf benchmarks |
+| **Full CI test suite** | `yarn ci` | Runs all 47 migrated Jest suites (`jest.ci.config.ts`) incl. 1,000-round memory stress & perf benchmarks |
 | **Perf benchmarks** | `yarn bench` | Runs `__tests__/Performance.test.ts` |
 
 ---

@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import * as THREE from "three";
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { GizmoMaterialDatabase } from "../../src/command/GizmoMaterials";
 import CurveFactory from "../../src/commands/curve/CurveFactory";
 import { ModifyContourFactory } from "../../src/commands/modify_contour/ModifyContourFactory";
@@ -47,7 +47,7 @@ describe(ModifyContourGizmo, () => {
 
         beforeEach(async () => {
             const makeLine = new CurveFactory(db, materials, signals);
-            makeLine.type = c3d.SpaceType.Polyline3D;
+            makeLine.type = gk.SpaceType.Polyline3D;
             makeLine.points.push(new THREE.Vector3());
             makeLine.points.push(new THREE.Vector3(3, 3, 0));
             makeLine.points.push(new THREE.Vector3(-3, 0, 0));
@@ -78,7 +78,7 @@ describe(ModifyContourGizmo, () => {
 
         beforeEach(async () => {
             const makeLine = new CurveFactory(db, materials, signals);
-            makeLine.type = c3d.SpaceType.Hermit3D;
+            makeLine.type = gk.SpaceType.Hermit3D;
             makeLine.points.push(new THREE.Vector3());
             makeLine.points.push(new THREE.Vector3(3, 3, 0));
             makeLine.points.push(new THREE.Vector3(-3, 0, 0));

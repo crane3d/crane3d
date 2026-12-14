@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../build/Release/c3d.node';
+import * as gk from '../src/kernel/kernel';
 import { ThreePointBoxFactory } from "../src/commands/box/BoxFactory";
 import FilletFactory from "../src/commands/fillet/FilletFactory";
 import SphereFactory from "../src/commands/sphere/SphereFactory";
@@ -33,8 +33,8 @@ beforeEach(() => {
     makeBox = new ThreePointBoxFactory(db, materials, signals);
 })
 
-const formNote = new c3d.FormNote(true, true, false, false, false);
-const stepData = new c3d.StepData(c3d.StepType.SpaceStep, 0.25);
+const formNote = new gk.FormNote(true, true, false, false, false);
+const stepData = new gk.StepData(gk.StepType.SpaceStep, 0.25);
 
 describe(ParallelMeshCreator, () => {
     let parallel: ParallelMeshCreator;
@@ -49,7 +49,7 @@ describe(ParallelMeshCreator, () => {
         test('sphere', async () => {
             makeSphere.center = new THREE.Vector3();
             makeSphere.radius = 1;
-            const item = await makeSphere.calculate() as c3d.Solid;
+            const item = await makeSphere.calculate() as gk.Solid;
 
             const { edges: edgesParallel, faces: facesParallel } = await parallel.create(item, stepData, formNote, true, true);
             const { faces: facesBasic } = await basic.create(item, stepData, formNote, true, true);
@@ -68,7 +68,7 @@ describe(ParallelMeshCreator, () => {
             makeBox.p3 = new THREE.Vector3(1, 1, 0);
             makeBox.p4 = new THREE.Vector3(1, 1, 1);
 
-            const item = await makeBox.calculate() as c3d.Solid;
+            const item = await makeBox.calculate() as gk.Solid;
 
             const { edges: edgesParallel, faces: facesParallel } = await parallel.create(item, stepData, formNote, true, true);
             const { faces: facesBasic } = await basic.create(item, stepData, formNote, true, true);
@@ -87,7 +87,7 @@ describe(ObjectCacheMeshCreator, () => {
     let calculateGrid: jest.SpyInstance;
 
     beforeEach(() => {
-        calculateGrid = jest.spyOn(c3d.TriFace, 'CalculateGrid_async');
+        calculateGrid = jest.spyOn(gk.TriFace, 'CalculateGrid_async');
     })
 
     let cache: ObjectCacheMeshCreator;
@@ -105,9 +105,9 @@ describe(ObjectCacheMeshCreator, () => {
         makeBox.p4 = new THREE.Vector3(1, 1, 1);
     })
 
-    let item: c3d.Solid;
+    let item: gk.Solid;
     beforeEach(async () => {
-        item = await makeBox.calculate() as c3d.Solid;
+        item = await makeBox.calculate() as gk.Solid;
     })
 
     test('with cache, object hit', async () => {
@@ -127,7 +127,7 @@ describe(ObjectCacheMeshCreator, () => {
         expect(calculateGrid).toBeCalledTimes(6);
         calculateGrid.mockClear();
 
-        const stepData2 = new c3d.StepData(c3d.StepType.SpaceStep, 0.5);
+        const stepData2 = new gk.StepData(gk.StepType.SpaceStep, 0.5);
         const { edges: edges2, faces: faces2 } = await cache.create(item, stepData2, formNote, true, true);
         expect(calculateGrid).toBeCalledTimes(6);
 
@@ -140,7 +140,7 @@ describe(FaceCacheMeshCreator, () => {
     let calculateGrid: jest.SpyInstance;
 
     beforeEach(() => {
-        calculateGrid = jest.spyOn(c3d.TriFace, 'CalculateGrid_async');
+        calculateGrid = jest.spyOn(gk.TriFace, 'CalculateGrid_async');
     })
 
     let cache: FaceCacheMeshCreator;
@@ -151,7 +151,7 @@ describe(FaceCacheMeshCreator, () => {
     })
 
     let box: visual.Solid;
-    let item1: c3d.Solid, item2: c3d.Solid;
+    let item1: gk.Solid, item2: gk.Solid;
     beforeEach(async () => {
         const makeBox = new ThreePointBoxFactory(db, materials, signals);
         makeBox.p1 = new THREE.Vector3();
@@ -226,7 +226,7 @@ describe(DoCacheMeshCreator, () => {
     let calculateGrid: jest.SpyInstance;
 
     beforeEach(() => {
-        calculateGrid = jest.spyOn(c3d.TriFace, 'CalculateGrid_async');
+        calculateGrid = jest.spyOn(gk.TriFace, 'CalculateGrid_async');
     })
 
     let cache: DoCacheMeshCreator;
@@ -239,7 +239,7 @@ describe(DoCacheMeshCreator, () => {
     })
 
     let box: visual.Solid;
-    let item1: c3d.Solid, item2: c3d.Solid;
+    let item1: gk.Solid, item2: gk.Solid;
     beforeEach(async () => {
         const makeBox = new ThreePointBoxFactory(db, materials, signals);
         makeBox.p1 = new THREE.Vector3();

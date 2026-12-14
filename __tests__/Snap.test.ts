@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../src/kernel/kernel';
+import * as gk from '../src/kernel/kernel';
 import { ThreePointBoxFactory } from '../src/commands/box/BoxFactory';
 import { CenterCircleFactory } from "../src/commands/circle/CircleFactory";
 import CurveFactory from "../src/commands/curve/CurveFactory";
@@ -273,7 +273,7 @@ describe(CurveSnap, () => {
             const circle1 = await makeCircle.commit() as visual.SpaceInstance<visual.Curve3D>;
             const inst = db.lookup(circle1);
             const item = inst.GetSpaceItem()!;
-            const model1 = item.Cast<c3d.Curve3D>(item.IsA());
+            const model1 = item.Cast<gk.Curve3D>(item.IsA());
             snap1 = new CurveSnap(circle1, model1);
         }
 
@@ -284,7 +284,7 @@ describe(CurveSnap, () => {
             const circle2 = await makeCircle.commit() as visual.SpaceInstance<visual.Curve3D>;
             const inst = db.lookup(circle2);
             const item = inst.GetSpaceItem()!;
-            const model2 = item.Cast<c3d.Curve3D>(item.IsA());
+            const model2 = item.Cast<gk.Curve3D>(item.IsA());
             snap2 = new CurveSnap(circle2, model2);
         }
 

@@ -37,7 +37,7 @@ beforeEach(() => {
     exp = new ExportFactory(db, materials, signals);
 })
 
-test('invokes the appropriate c3d commands', async () => {
+test('invokes the appropriate kernel commands', async () => {
     exp.solids = [box];
     await exp.update();
 });

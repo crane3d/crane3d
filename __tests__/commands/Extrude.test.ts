@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { MultiBooleanFactory } from "../../src/commands/boolean/BooleanFactory";
 import { ThreePointBoxFactory } from "../../src/commands/box/BoxFactory";
 import { CenterCircleFactory } from "../../src/commands/circle/CircleFactory";
@@ -33,7 +33,7 @@ describe(CurveExtrudeFactory, () => {
         extrude = new CurveExtrudeFactory(db, materials, signals);
     });
 
-    test('invokes the appropriate c3d commands', async () => {
+    test('invokes the appropriate kernel commands', async () => {
         const makeCircle = new CenterCircleFactory(db, materials, signals);
         makeCircle.center = new THREE.Vector3();
         makeCircle.radius = 1;
@@ -80,7 +80,7 @@ describe(RegionExtrudeFactory, () => {
         extrude = new RegionExtrudeFactory(db, materials, signals);
     });
 
-    test('invokes the appropriate c3d commands', async () => {
+    test('invokes the appropriate kernel commands', async () => {
         const makeCircle = new CenterCircleFactory(db, materials, signals);
         const makeRegion = new RegionFactory(db, materials, signals);
 
@@ -148,7 +148,7 @@ describe(FaceExtrudeFactory, () => {
         box = await makeBox.commit() as visual.Solid;
     });
 
-    test('invokes the appropriate c3d commands to create a new body', async () => {
+    test('invokes the appropriate kernel commands to create a new body', async () => {
         extrude.face = box.faces.get(0);
         extrude.distance1 = 0.2;
         const result = await extrude.commit() as visual.SpaceItem;
@@ -169,9 +169,9 @@ describe(FaceExtrudeFactory, () => {
         extrude.face = box.faces.get(1);
         extrude.target = box;
         extrude.distance1 = 0.2;
-        expect(extrude.operationType).toBe(c3d.OperationType.Union);
+        expect(extrude.operationType).toBe(gk.OperationType.Union);
         extrude.distance1 = -0.2;
-        expect(extrude.operationType).toBe(c3d.OperationType.Difference);
+        expect(extrude.operationType).toBe(gk.OperationType.Difference);
         const result = await extrude.commit() as visual.SpaceItem;
 
         const bbox = new THREE.Box3().setFromObject(result);
@@ -224,7 +224,7 @@ describe(PossiblyBooleanExtrudeFactory, () => {
             extrude.targets = [sphere];
             extrude.distance1 = 0;
             extrude.distance2 = 1.5;
-            extrude.operationType = c3d.OperationType.Union;
+            extrude.operationType = gk.OperationType.Union;
             const results = await extrude.commit() as visual.SpaceItem[];
             expect(results.length).toBe(1);
 
@@ -243,7 +243,7 @@ describe(PossiblyBooleanExtrudeFactory, () => {
             extrude.distance1 = 0;
             extrude.distance2 = 1.5;
             extrude.newBody = true;
-            extrude.operationType = c3d.OperationType.Union;
+            extrude.operationType = gk.OperationType.Union;
             const results = await extrude.commit() as visual.SpaceItem[];
             expect(results.length).toBe(1);
 
@@ -260,7 +260,7 @@ describe(PossiblyBooleanExtrudeFactory, () => {
         test('solid=undefined', async () => {
             extrude.distance1 = 0;
             extrude.distance2 = 1.5;
-            extrude.operationType = c3d.OperationType.Union;
+            extrude.operationType = gk.OperationType.Union;
             const results = await extrude.commit() as visual.SpaceItem[];
             expect(results.length).toBe(1)
 
@@ -278,7 +278,7 @@ describe(PossiblyBooleanExtrudeFactory, () => {
             extrude.targets = [sphere];
             extrude.distance1 = 0;
             extrude.distance2 = 1.5;
-            extrude.operationType = c3d.OperationType.Difference;
+            extrude.operationType = gk.OperationType.Difference;
             const results = await extrude.commit() as visual.SpaceItem[];
             expect(results.length).toBe(1)
 
@@ -297,7 +297,7 @@ describe(PossiblyBooleanExtrudeFactory, () => {
                 extrude.targets = [sphere];
                 extrude.distance1 = 0;
                 extrude.distance2 = 1.5;
-                extrude.operationType = c3d.OperationType.Difference;
+                extrude.operationType = gk.OperationType.Difference;
                 await extrude.calculate();
                 const phantoms = await extrude.calculatePhantoms();
                 const { phantom } = phantoms[0];

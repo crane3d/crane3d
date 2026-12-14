@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import * as THREE from "three";
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { MovementInfo } from "../../src/command/AbstractGizmo";
 import { GizmoMaterialDatabase } from "../../src/command/GizmoMaterials";
 import { ThreePointBoxFactory } from "../../src/commands/box/BoxFactory";
@@ -70,7 +70,7 @@ describe(FilletSolidGizmo, () => {
             gizmo.toggle(fillet.mode);
         });
         expect(fillet.distance).toBeCloseTo(0);
-        expect(fillet.mode).toBe(c3d.CreatorType.FilletSolid);
+        expect(fillet.mode).toBe(gk.CreatorType.FilletSolid);
     })
 
     test("pulling on the distance handle works", async () => {
@@ -114,7 +114,7 @@ describe(FilletSolidGizmo, () => {
         expect(handle.value).toBeCloseTo(-1);
 
         expect(fillet.distance).toBeCloseTo(-1);
-        expect(fillet.mode).toBe(c3d.CreatorType.ChamferSolid);
+        expect(fillet.mode).toBe(gk.CreatorType.ChamferSolid);
 
         promise.finish();
         await promise;
@@ -135,13 +135,13 @@ describe(ChamferAndFilletKeyboardGizmo, () => {
 
     describe("finish", () => {
         test("it finishes in chamfer state", async () => {
-            keyboard.toggle(c3d.CreatorType.ChamferSolid);
+            keyboard.toggle(gk.CreatorType.ChamferSolid);
             promise.finish();
             await promise;
         });
 
         test("it finishes in fillet state", async () => {
-            keyboard.toggle(c3d.CreatorType.FilletSolid);
+            keyboard.toggle(gk.CreatorType.FilletSolid);
             promise.finish();
             await promise;
         });
@@ -149,13 +149,13 @@ describe(ChamferAndFilletKeyboardGizmo, () => {
 
     describe("cancel", () => {
         test("it cancels in chamfer state", async () => {
-            keyboard.toggle(c3d.CreatorType.ChamferSolid);
+            keyboard.toggle(gk.CreatorType.ChamferSolid);
             promise.cancel();
             await expect(promise).rejects.toBeInstanceOf(Cancel);
         });
 
         test("it cancels in fillet state", async () => {
-            keyboard.toggle(c3d.CreatorType.FilletSolid);
+            keyboard.toggle(gk.CreatorType.FilletSolid);
             promise.cancel();
             await expect(promise).rejects.toBeInstanceOf(Cancel);
         });

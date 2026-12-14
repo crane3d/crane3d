@@ -23,7 +23,7 @@ beforeEach(() => {
 })
 
 describe('commit', () => {
-    test('invokes the appropriate c3d commands', async () => {
+    test('invokes the appropriate kernel commands', async () => {
         const makeCircle1 = new CenterCircleFactory(db, materials, signals);
         makeCircle1.center = new THREE.Vector3();
         makeCircle1.radius = 1;

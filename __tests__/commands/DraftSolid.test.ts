@@ -34,7 +34,7 @@ beforeEach(async () => {
 });
 
 describe('commit', () => {
-    test('invokes the appropriate c3d commands', async () => {
+    test('invokes the appropriate kernel commands', async () => {
         expect(db.temporaryObjects.children.length).toBe(0);
         expect(db.items.length).toBe(1);
         expect(solid).toHaveCentroidNear(new THREE.Vector3(0.5, 0.5, 0.5))

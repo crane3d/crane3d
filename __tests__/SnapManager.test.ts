@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../src/kernel/kernel';
+import * as gk from '../src/kernel/kernel';
 import { ThreePointBoxFactory } from '../src/commands/box/BoxFactory';
 import CurveFactory from "../src/commands/curve/CurveFactory";
 import FilletFactory from "../src/commands/fillet/FilletFactory";
@@ -198,7 +198,7 @@ test("hiding is idempotent", async () => {
 
 test("adding & removing curve", async () => {
     const makeLine = new CurveFactory(db, materials, signals);
-    makeLine.type = c3d.SpaceType.Hermit3D;
+    makeLine.type = gk.SpaceType.Hermit3D;
     makeLine.points.push(new THREE.Vector3(), new THREE.Vector3(1, 0, 0));
     const line = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
 
@@ -216,7 +216,7 @@ test("adding & removing curve", async () => {
 
 test("adding & removing polyline points", async () => {
     const makeLine = new CurveFactory(db, materials, signals);
-    makeLine.type = c3d.SpaceType.Polyline3D;
+    makeLine.type = gk.SpaceType.Polyline3D;
     makeLine.points.push(new THREE.Vector3(), new THREE.Vector3(1, 0, 0), new THREE.Vector3(2, 1, 0), new THREE.Vector3(3, 0, 0));
     const line = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
 
@@ -234,7 +234,7 @@ test("adding & removing polyline points", async () => {
 
 test("enabling and disabling types adds/removes snaps", async () => {
     const makeLine = new CurveFactory(db, materials, signals);
-    makeLine.type = c3d.SpaceType.Polyline3D;
+    makeLine.type = gk.SpaceType.Polyline3D;
     makeLine.points.push(new THREE.Vector3(), new THREE.Vector3(1, 0, 0), new THREE.Vector3(2, 1, 0), new THREE.Vector3(3, 0, 0));
     const line = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
 

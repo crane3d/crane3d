@@ -22,7 +22,7 @@ beforeEach(() => {
 })
 
 describe('commit', () => {
-    test('invokes the appropriate c3d commands', async () => {
+    test('invokes the appropriate kernel commands', async () => {
         makeCurve.tMin = 0;
         makeCurve.tMax = 2*Math.PI;
         makeCurve.xFunction = "1000*cos(t)";

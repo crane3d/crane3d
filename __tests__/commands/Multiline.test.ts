@@ -7,7 +7,7 @@ import MaterialDatabase from "../../src/editor/MaterialDatabase";
 import { ParallelMeshCreator } from "../../src/editor/MeshCreator";
 import { SolidCopier } from "../../src/editor/SolidCopier";
 import { getKernel } from "../../src/kernel/index";
-import * as c3d from "../../src/kernel/kernel";
+import * as gk from "../../src/kernel/kernel";
 import * as visual from "../../src/visual_model/VisualModel";
 import { FakeMaterials } from "../../__mocks__/FakeMaterials";
 import "../matchers";
@@ -35,7 +35,7 @@ describe(MultilineFactory, () => {
 
     beforeEach(async () => {
         const makePolyline = new CurveFactory(db, materials, signals);
-        makePolyline.type = c3d.SpaceType.Polyline3D;
+        makePolyline.type = gk.SpaceType.Polyline3D;
         makePolyline.points.push(new THREE.Vector3(0, 0, 0));
         makePolyline.points.push(new THREE.Vector3(1, 1, 0));
         makePolyline.points.push(new THREE.Vector3(2, -1, 0));

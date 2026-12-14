@@ -22,7 +22,7 @@ beforeEach(() => {
 })
 
 describe('commit', () => {
-    test('invokes the appropriate c3d commands', async () => {
+    test('invokes the appropriate kernel commands', async () => {
         makeLine.p1 = new THREE.Vector3();
         makeLine.p2 = new THREE.Vector3(1, 1, 0);
         const item = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;

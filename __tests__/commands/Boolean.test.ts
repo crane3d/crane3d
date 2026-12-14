@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { EditorLike } from "../../src/command/CommandKeyboardInput";
 import { BooleanFactory, BooleanPhantomStrategy, MovingBooleanFactory, MultiBooleanFactory } from "../../src/commands/boolean/BooleanFactory";
 import { PossiblyBooleanKeyboardGizmo } from "../../src/commands/boolean/BooleanKeyboardGizmo";
@@ -29,11 +29,11 @@ describe("Intersection", () => {
     let intersect: BooleanFactory;
     beforeEach(() => {
         intersect = new BooleanFactory(db, materials, signals);
-        intersect.operationType = c3d.OperationType.Intersect;
+        intersect.operationType = gk.OperationType.Intersect;
     })
 
     describe('commit', () => {
-        test('invokes the appropriate c3d commands', async () => {
+        test('invokes the appropriate kernel commands', async () => {
             let makeSphere = new SphereFactory(db, materials, signals);
             makeSphere.center = new THREE.Vector3(-0.5, -0.5, -0.5);
             makeSphere.radius = 1;
@@ -205,7 +205,7 @@ describe(MultiBooleanFactory, () => {
     test('a + b + c, without delta', async () => {
         multi.targets = [box1];
         multi.tools = [box2, box3];
-        multi.operationType = c3d.OperationType.Union;
+        multi.operationType = gk.OperationType.Union;
         multi.move = new THREE.Vector3(0, 0, 0);
 
         const results = await multi.commit() as visual.Item[];
@@ -222,7 +222,7 @@ describe(MultiBooleanFactory, () => {
     test('a + b + c, with delta', async () => {
         multi.targets = [box1];
         multi.tools = [box2, box3];
-        multi.operationType = c3d.OperationType.Union;
+        multi.operationType = gk.OperationType.Union;
         multi.move = new THREE.Vector3(0.25, 0, 0);
 
         const results = await multi.commit() as visual.Item[];
@@ -370,7 +370,7 @@ describe(BooleanPhantomStrategy, () => {
     });
 
     test('doPhantoms', async () => {
-        strategy.operationType = c3d.OperationType.Difference;
+        strategy.operationType = gk.OperationType.Difference;
         strategy.targets = { views: [box1], models: [db.lookup(box1)] };
         strategy.tools = { views: [box2], models: [db.lookup(box2)] };
         strategy.move = new THREE.Vector3();

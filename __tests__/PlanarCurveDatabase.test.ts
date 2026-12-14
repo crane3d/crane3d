@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../build/Release/c3d.node';
+import * as gk from '../src/kernel/kernel';
 import { CenterCircleFactory } from "../src/commands/circle/CircleFactory";
 import CurveFactory from "../src/commands/curve/CurveFactory";
 import { CornerRectangleFactory } from '../src/commands/rect/RectangleFactory';
@@ -285,7 +285,7 @@ test("removing lines in reverse order works", async () => {
 
 test("simple polylines don't error", async () => {
     const makeLine = new CurveFactory(db, materials, signals);
-    makeLine.type = c3d.SpaceType.Polyline3D;
+    makeLine.type = gk.SpaceType.Polyline3D;
     makeLine.points.push(new THREE.Vector3());
     makeLine.points.push(new THREE.Vector3(-2, 4, 0));
     const line = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
@@ -297,7 +297,7 @@ test("simple polylines don't error", async () => {
 
 test("polylines are broken into their constituent segments", async () => {
     const makeLine = new CurveFactory(db, materials, signals);
-    makeLine.type = c3d.SpaceType.Polyline3D;
+    makeLine.type = gk.SpaceType.Polyline3D;
     makeLine.points.push(new THREE.Vector3());
     makeLine.points.push(new THREE.Vector3(-2, 4, 0));
     makeLine.points.push(new THREE.Vector3(-4, -4, 0));

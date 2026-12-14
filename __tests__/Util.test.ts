@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../build/Release/c3d.node';
+import * as gk from '../src/kernel/kernel';
 import { CenterPointArcFactory } from "../src/commands/arc/ArcFactory";
 import CurveFactory from "../src/commands/curve/CurveFactory";
 import JoinCurvesFactory from "../src/commands/curve/JoinCurvesFactory";
@@ -16,9 +16,9 @@ import * as visual from '../src/visual_model/VisualModel';
 import { FakeMaterials } from "../__mocks__/FakeMaterials";
 import './matchers';
 
-const origin = new c3d.CartPoint3D(0, 0, 0);
-const X = new c3d.Vector3D(1, 0, 0);
-const Y = new c3d.Vector3D(0, 1, 0);
+const origin = new gk.CartPoint3D(0, 0, 0);
+const X = new gk.Vector3D(1, 0, 0);
+const Y = new gk.Vector3D(0, 1, 0);
 
 describe('RefCounter', () => {
     let refCounter: RefCounter<unknown>;
@@ -78,9 +78,9 @@ describe("curve3d2curve2d", () => {
         const view = await makeCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
 
         const item = db.lookup(view).GetSpaceItem()!;
-        const curve = item.Cast<c3d.Curve3D>(item.IsA());
+        const curve = item.Cast<gk.Curve3D>(item.IsA());
 
-        const curve2d = curve3d2curve2d(curve, new c3d.Placement3D());
+        const curve2d = curve3d2curve2d(curve, new gk.Placement3D());
         expect(curve2d).not.toBeUndefined();
     });
 
@@ -91,9 +91,9 @@ describe("curve3d2curve2d", () => {
         const view = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
 
         const item = db.lookup(view).GetSpaceItem()!;
-        const curve = item.Cast<c3d.Curve3D>(item.IsA());
+        const curve = item.Cast<gk.Curve3D>(item.IsA());
 
-        const curve2d = curve3d2curve2d(curve, new c3d.Placement3D());
+        const curve2d = curve3d2curve2d(curve, new gk.Placement3D());
         expect(curve2d).not.toBeUndefined();
     });
 
@@ -104,9 +104,9 @@ describe("curve3d2curve2d", () => {
         const view = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
 
         const item = db.lookup(view).GetSpaceItem()!;
-        const curve = item.Cast<c3d.Curve3D>(item.IsA());
+        const curve = item.Cast<gk.Curve3D>(item.IsA());
 
-        const curve2d = curve3d2curve2d(curve, new c3d.Placement3D());
+        const curve2d = curve3d2curve2d(curve, new gk.Placement3D());
         expect(curve2d).not.toBeUndefined();
     });
 
@@ -117,9 +117,9 @@ describe("curve3d2curve2d", () => {
         const view = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
 
         const item = db.lookup(view).GetSpaceItem()!;
-        const curve = item.Cast<c3d.Curve3D>(item.IsA());
+        const curve = item.Cast<gk.Curve3D>(item.IsA());
 
-        const compatibleWithRotation = new c3d.Placement3D(origin, X, Y, false);
+        const compatibleWithRotation = new gk.Placement3D(origin, X, Y, false);
         const curve2d = curve3d2curve2d(curve, compatibleWithRotation);
         expect(curve2d).not.toBeUndefined();
     });
@@ -131,9 +131,9 @@ describe("curve3d2curve2d", () => {
         const view = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
 
         const item = db.lookup(view).GetSpaceItem()!;
-        const curve = item.Cast<c3d.Curve3D>(item.IsA());
+        const curve = item.Cast<gk.Curve3D>(item.IsA());
 
-        const incompatible = new c3d.Placement3D(origin, new c3d.Vector3D(1, 1, 1), X, false);
+        const incompatible = new gk.Placement3D(origin, new gk.Vector3D(1, 1, 1), X, false);
         const curve2d = curve3d2curve2d(curve, incompatible);
         expect(curve2d).toBeUndefined();
     });
@@ -147,9 +147,9 @@ describe("curve3d2curve2d", () => {
         const view = await makeCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
 
         const item = db.lookup(view).GetSpaceItem()!;
-        const curve = item.Cast<c3d.Curve3D>(item.IsA());
+        const curve = item.Cast<gk.Curve3D>(item.IsA());
 
-        const curve2d = curve3d2curve2d(curve, new c3d.Placement3D());
+        const curve2d = curve3d2curve2d(curve, new gk.Placement3D());
 
         expect(curve2d).toBeUndefined();
     })
@@ -159,15 +159,15 @@ describe("normalizePlacement", () => {
     let db: GeometryDatabase;
     let materials: Required<MaterialDatabase>;
     let signals: EditorSignals;
-    let existingPlacements: Set<c3d.Placement3D>;
-    let curve3d: c3d.Curve3D;
+    let existingPlacements: Set<gk.Placement3D>;
+    let curve3d: gk.Curve3D;
 
     beforeEach(() => {
         materials = new FakeMaterials();
         signals = new EditorSignals();
         db = new GeometryDatabase(new ParallelMeshCreator(), new SolidCopier(), materials, signals);
-        existingPlacements = new Set<c3d.Placement3D>();
-        existingPlacements.add(new c3d.Placement3D());
+        existingPlacements = new Set<gk.Placement3D>();
+        existingPlacements.add(new gk.Placement3D());
         expect(existingPlacements.size).toBe(1);
     })
 
@@ -178,11 +178,11 @@ describe("normalizePlacement", () => {
         const view = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
 
         const item = db.lookup(view).GetSpaceItem()!;
-        curve3d = item.Cast<c3d.Curve3D>(item.IsA());
+        curve3d = item.Cast<gk.Curve3D>(item.IsA());
     })
 
     test("when matches existing placement", async () => {
-        const { curve: curve2d, placement } = curve3d2curve2d(curve3d, new c3d.Placement3D())!;
+        const { curve: curve2d, placement } = curve3d2curve2d(curve3d, new gk.Placement3D())!;
         const start = curve2d.GetLimitPoint(1);
         expect(start.x).toBe(unit(-2));
         expect(start.y).toBe(unit(2));
@@ -197,7 +197,7 @@ describe("normalizePlacement", () => {
     })
 
     test("when matches existing placement but must be transformed", async () => {
-        const offCenterPlacement = new c3d.Placement3D(new c3d.CartPoint3D(100, 100, 0), new c3d.Vector3D(0, 0, 1), X, false);
+        const offCenterPlacement = new gk.Placement3D(new gk.CartPoint3D(100, 100, 0), new gk.Vector3D(0, 0, 1), X, false);
         const { curve: curve2d, placement } = curve3d2curve2d(curve3d, offCenterPlacement)!;
         const start = curve2d.GetLimitPoint(1);
         expect(start.x).toBe(unit(-3));
@@ -217,9 +217,9 @@ describe("normalizePlacement", () => {
         makeCurve.points.push(new THREE.Vector3(-2, 2, 2));
         const view = await makeCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
         const item = db.lookup(view).GetSpaceItem()!;
-        curve3d = item.Cast<c3d.Curve3D>(item.IsA());
+        curve3d = item.Cast<gk.Curve3D>(item.IsA());
 
-        const { curve: curve2d, placement } = curve3d2curve2d(curve3d, new c3d.Placement3D(new c3d.CartPoint3D(0, 0, 2), new c3d.Vector3D(0, 0, 1), X, false))!;
+        const { curve: curve2d, placement } = curve3d2curve2d(curve3d, new gk.Placement3D(new gk.CartPoint3D(0, 0, 2), new gk.Vector3D(0, 0, 1), X, false))!;
         normalizePlacement(curve2d, placement, existingPlacements);
 
         expect(existingPlacements.size).toBe(2);
@@ -234,9 +234,9 @@ describe("normalizePlacement", () => {
         makeCurve.points.push(new THREE.Vector3(0, 1, 1));
         const view = await makeCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
         const item = db.lookup(view).GetSpaceItem()!;
-        curve3d = item.Cast<c3d.Curve3D>(item.IsA());
+        curve3d = item.Cast<gk.Curve3D>(item.IsA());
 
-        const { curve: curve2d, placement } = curve3d2curve2d(curve3d, new c3d.Placement3D(origin, X, Y, false))!;
+        const { curve: curve2d, placement } = curve3d2curve2d(curve3d, new gk.Placement3D(origin, X, Y, false))!;
         normalizePlacement(curve2d, placement, existingPlacements);
 
         expect(existingPlacements.size).toBe(2);
@@ -248,9 +248,9 @@ describe("normalizePlacement", () => {
 
 describe('isSamePlacement', () => {
     test('it works', () => {
-        const p1 = new c3d.Placement3D(origin, X, false);
-        const p2 = new c3d.Placement3D(origin, X, false);
-        const p3 = new c3d.Placement3D(origin, new c3d.Vector3D(-1, 0, 0), false);
+        const p1 = new gk.Placement3D(origin, X, false);
+        const p2 = new gk.Placement3D(origin, X, false);
+        const p3 = new gk.Placement3D(origin, new gk.Vector3D(-1, 0, 0), false);
         expect(isSamePlacement(p1, p2)).toBe(true);
         expect(isSamePlacement(p1, p3)).toBe(true);
     })
@@ -266,9 +266,9 @@ describe('conversion', () => {
 })
 
 test('compose & decompose main name', () => {
-    const mainName = composeMainName(c3d.CreatorType.FilletSolid, 1);
+    const mainName = composeMainName(gk.CreatorType.FilletSolid, 1);
     const [type, clock] = decomposeMainName(mainName);
-    expect(type).toBe(c3d.CreatorType.FilletSolid);
+    expect(type).toBe(gk.CreatorType.FilletSolid);
     expect(clock).toBe(1);
 })
 
@@ -290,7 +290,7 @@ describe('normalizeCurve', () => {
 
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Polyline3D;
+            makeCurve.type = gk.SpaceType.Polyline3D;
 
             makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 0));
@@ -328,7 +328,7 @@ describe('normalizeCurve', () => {
 
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Polyline3D;
+            makeCurve.type = gk.SpaceType.Polyline3D;
 
             makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
             makeCurve.points.push(new THREE.Vector3(1, 0, 0));
@@ -337,7 +337,7 @@ describe('normalizeCurve', () => {
         });
 
         test('it works', async () => {
-            const model = inst2curve(db.lookup(polyline)) as c3d.Polyline3D;
+            const model = inst2curve(db.lookup(polyline)) as gk.Polyline3D;
             const contour = await normalizeCurve(model.Trimmed(0.1, 10, 1)!);
             expect(contour.GetSegmentsCount()).toBe(2);
         });
@@ -372,7 +372,7 @@ describe('normalizeCurve', () => {
         });
 
         it('works', async () => {
-            const model = inst2curve(db.lookup(contour)) as c3d.Polyline3D;
+            const model = inst2curve(db.lookup(contour)) as gk.Polyline3D;
             const normalized = await normalizeCurve(model);
             expect(normalized.IsClosed()).toBe(false);
             expect(normalized.GetSegmentsCount()).toBe(3);
@@ -414,7 +414,7 @@ describe('normalizeCurve', () => {
         });
 
         it('works', async () => {
-            const model = inst2curve(db.lookup(projected)) as c3d.PlaneCurve;
+            const model = inst2curve(db.lookup(projected)) as gk.PlaneCurve;
             const normalized = await normalizeCurve(model);
             expect(normalized.IsClosed()).toBe(false);
             expect(normalized.GetSegmentsCount()).toBe(3);
@@ -423,10 +423,10 @@ describe('normalizeCurve', () => {
 
     describe('contour on plane', () => {
         it('works', async () => {
-            const line1 = new c3d.LineSegment(new c3d.CartPoint(0, 0), new c3d.CartPoint(0, 1));
-            const line2 = new c3d.LineSegment(new c3d.CartPoint(0, 1), new c3d.CartPoint(2, 1));
-            const plane = new c3d.Plane(origin, new c3d.CartPoint3D(0, 1, 0), new c3d.CartPoint3D(1, 1, 0));
-            const contour = new c3d.ContourOnPlane(plane, new c3d.Contour([line1, line2], false), false);
+            const line1 = new gk.LineSegment(new gk.CartPoint(0, 0), new gk.CartPoint(0, 1));
+            const line2 = new gk.LineSegment(new gk.CartPoint(0, 1), new gk.CartPoint(2, 1));
+            const plane = new gk.Plane(origin, new gk.CartPoint3D(0, 1, 0), new gk.CartPoint3D(1, 1, 0));
+            const contour = new gk.ContourOnPlane(plane, new gk.Contour([line1, line2], false), false);
             const normalized = await normalizeCurve(contour);
             expect(normalized.IsClosed()).toBe(false);
             expect(normalized.GetSegmentsCount()).toBe(2);
@@ -446,23 +446,23 @@ describe('polyline2contour', () => {
         db = new GeometryDatabase(new ParallelMeshCreator(), new SolidCopier(), materials, signals);
     })
 
-    let polyline: c3d.Polyline3D;
+    let polyline: gk.Polyline3D;
 
     describe("open", () => {
         beforeEach(async () => {
             const makePolyline = new CurveFactory(db, materials, signals);
-            makePolyline.type = c3d.SpaceType.Polyline3D;
+            makePolyline.type = gk.SpaceType.Polyline3D;
             makePolyline.points.push(new THREE.Vector3());
             makePolyline.points.push(new THREE.Vector3(1, 1, 0));
             makePolyline.points.push(new THREE.Vector3(2, -1, 0));
             makePolyline.points.push(new THREE.Vector3(3, 1, 0));
             makePolyline.points.push(new THREE.Vector3(4, -1, 0));
-            polyline = inst2curve(await makePolyline.calculate() as c3d.SpaceInstance) as c3d.Polyline3D;
+            polyline = inst2curve(await makePolyline.calculate() as gk.SpaceInstance) as gk.Polyline3D;
         })
 
         test("converts", async () => {
             const contour = await polyline2contour(polyline);
-            const view = await db.addItem(new c3d.SpaceInstance(contour));
+            const view = await db.addItem(new gk.SpaceInstance(contour));
 
             const bbox = new THREE.Box3().setFromObject(view);
             const center = new THREE.Vector3();
@@ -482,19 +482,19 @@ describe('polyline2contour', () => {
     describe("closed", () => {
         beforeEach(async () => {
             const makePolyline = new CurveFactory(db, materials, signals);
-            makePolyline.type = c3d.SpaceType.Polyline3D;
+            makePolyline.type = gk.SpaceType.Polyline3D;
             makePolyline.points.push(new THREE.Vector3());
             makePolyline.points.push(new THREE.Vector3(1, 1, 0));
             makePolyline.points.push(new THREE.Vector3(2, -1, 0));
             makePolyline.points.push(new THREE.Vector3(3, 1, 0));
             makePolyline.points.push(new THREE.Vector3(4, -1, 0));
             makePolyline.closed = true;
-            polyline = inst2curve(await makePolyline.calculate() as c3d.SpaceInstance) as c3d.Polyline3D;
+            polyline = inst2curve(await makePolyline.calculate() as gk.SpaceInstance) as gk.Polyline3D;
         })
 
         test("converts", async () => {
             const contour = await polyline2contour(polyline);
-            const view = await db.addItem(new c3d.SpaceInstance(contour));
+            const view = await db.addItem(new gk.SpaceInstance(contour));
 
             const bbox = new THREE.Box3().setFromObject(view);
             const center = new THREE.Vector3();

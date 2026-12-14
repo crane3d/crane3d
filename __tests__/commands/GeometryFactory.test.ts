@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { AbstractGeometryFactory, GeometryFactory, PhantomInfo, ValidationError } from "../../src/command/GeometryFactory";
 import SphereFactory from "../../src/commands/sphere/SphereFactory";
 import { TemporaryObject } from "../../src/editor/DatabaseLike";
@@ -23,18 +23,18 @@ beforeEach(() => {
     db = new GeometryDatabase(new ParallelMeshCreator(), new SolidCopier(), materials, signals);
 })
 
-let sphere: c3d.Solid;
+let sphere: gk.Solid;
 beforeEach(async () => {
     const makeSphere = new SphereFactory(db, materials, signals);
     makeSphere.center = new THREE.Vector3(2);
     makeSphere.radius = 1;
-    sphere = await makeSphere.calculate() as c3d.Solid;
+    sphere = await makeSphere.calculate() as gk.Solid;
 })
 class ReplacingFactory extends AbstractGeometryFactory {
     finish(): void { throw new Error("Method not implemented."); }
     interrupt(): void { throw new Error("Method not implemented."); }
     from!: visual.Solid[]
-    to!: c3d.Solid[]
+    to!: gk.Solid[]
 
     async calculate() {
         return this.to;
@@ -48,8 +48,8 @@ class ReplacingFactory extends AbstractGeometryFactory {
 describe(AbstractGeometryFactory, () => {
     let sphere1: visual.Solid;
     let sphere2: visual.Solid;
-    let replacement1: c3d.Solid;
-    let replacement2: c3d.Solid;
+    let replacement1: gk.Solid;
+    let replacement2: gk.Solid;
 
     describe('doCommit', () => {
         beforeEach(async () => {
@@ -66,12 +66,12 @@ describe(AbstractGeometryFactory, () => {
             const makeSphere3 = new SphereFactory(db, materials, signals);
             makeSphere3.center = new THREE.Vector3(2);
             makeSphere3.radius = 1;
-            replacement1 = await makeSphere3.calculate() as c3d.Solid;
+            replacement1 = await makeSphere3.calculate() as gk.Solid;
 
             const makeSphere4 = new SphereFactory(db, materials, signals);
             makeSphere4.center = new THREE.Vector3(3);
             makeSphere4.radius = 1;
-            replacement2 = await makeSphere4.calculate() as c3d.Solid;
+            replacement2 = await makeSphere4.calculate() as gk.Solid;
         });
 
         test("it replaces the original item", async () => {
@@ -154,12 +154,12 @@ describe(AbstractGeometryFactory, () => {
             const makeSphere3 = new SphereFactory(db, materials, signals);
             makeSphere3.center = new THREE.Vector3(2);
             makeSphere3.radius = 1;
-            replacement1 = await makeSphere3.calculate() as c3d.Solid;
+            replacement1 = await makeSphere3.calculate() as gk.Solid;
 
             const makeSphere4 = new SphereFactory(db, materials, signals);
             makeSphere4.center = new THREE.Vector3(3);
             makeSphere4.radius = 1;
-            replacement2 = await makeSphere4.calculate() as c3d.Solid;
+            replacement2 = await makeSphere4.calculate() as gk.Solid;
         });
 
         test("it replaces the original item", async () => {
@@ -386,12 +386,12 @@ describe(GeometryFactory, () => {
         expect(factory.updateCount).toBe(1);
     });
 
-    test("update swallows c3d errors", async () => {
+    test("update swallows kernel errors", async () => {
         const first = factory.update();
-        const c3dErr = new Error();
+        const kernelErr = new Error();
         // @ts-expect-error
-        c3dErr.isC3dError = true;
-        calcDelay1.reject(c3dErr);
+        kernelErr.isKernelError = true;
+        calcDelay1.reject(kernelErr);
         await expect(first).resolves.not.toThrow();
 
         expect(factory.updateCount).toBe(1);

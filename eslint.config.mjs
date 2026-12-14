@@ -4,9 +4,6 @@ import tsPlugin from '@typescript-eslint/eslint-plugin';
 export default [
     {
         ignores: [
-            'generate/templates/**',
-            'lib/c3d/**',
-            '!lib/c3d/enums.ts',
             'backends/**',
             'external/**',
             'dist/**',

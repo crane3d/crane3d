@@ -20,6 +20,22 @@
 
 ## Detailed Development Log
 
+### 2026-12-14 — Full Legacy Compat Proxy Elimination (P0–P4: Zero Proxy Calls, Zero TS Errors, CI 61/61 & Electron 35 Verified)
+
+- **Changes**:
+  - Added TypeScript AST scanner `tools/audit-kernel.cjs` to track every `compat-types.ts` proxy reference and legacy C3D method call across `src/` (baseline: 59 files, 1,073 hits, 193 compat proxy symbols).
+  - **P0 (Core Editor, Snaps, PointPicker & Selection)**: Migrated `CrossPointDatabase`, `PointPickerModel`, `SnapManager`, `Snaps`, `GeometryFactory`, `FactoryBuilder`, `History`, `GeometryDatabase`, `MeshCreator`, `SolidCopier`, `VisualModelBuilder`, `Clipboard`, `ConstructionPlaneGenerator`, `SelectionExtensionStrategy`, and `SelectionConversionStrategy` to SMLib `HandleRef` / native queries; updated and enabled `__tests__/commands/PointPicker.test.ts` (45/45 passed) in `jest.ci.config.ts`.
+  - **P1 (Curves, Contours & Planar Regions)**: Migrated `CurveFactory`, `ContourFactory`, `JoinCurvesFactory`, `TrimFactory`, `BridgeCurvesFactory`, `CharacterCurveFactory`, `MultilineFactory`, `PlanarCurveDatabase`, `RegionManager`, `ContourFilletFactory`, `ModifyContourFactory`, `ModifyContourPointFactory`, and `ModifyContourSegmentFactory` to SMLib curves and `PlanarRegionExtractor`.
+  - **P2 (Solid Modeling Commands)**: Stripped all remaining legacy C3D fallbacks across `PossiblyBooleanFactory`, `BooleanFactory`, `CutFactory`, `RegionFactory`, `ExtrudeFactory`, `ExtrudeSurfaceFactory`, `ThinSolidFactory`, `DraftSolidFactory`, `FilletFactory`, `FilletGizmo`, `RevolutionFactory`, and `SlotFactory`; updated `__tests__/commands/Cut.test.ts`.
+  - **P3 (Sweep, Transform, Offset, Loft, Mirror, Export & UI)**: Migrated and cleaned `OffsetContourFactory` (via `kernel.curves.offsetCurve`), `SweepFactory`, `EvolutionFactory` (via `kernel.solids.curveSweep`), `PipeFactory`, `MirrorFactory`, `OffsetFaceFactory`, `ModifyFaceFactory`, `ModifyFaceCommand`, `OffsetFaceGizmo`, `TranslateItemFactory`, `TranslateCommand`, `FreestyleTranslateCommand`, `ProjectCurveFactory`, `ArrayFactory`, `LoftFactory`, `ExtensionShellFactory`, `PlaceFactory`, `ExportFactory` (via `kernel.tessellation.tessellate`), `RebuildFactory`, and `Creators.tsx`.
+  - **P4 (Conversion Cleanup & Compat Proxy Removal)**: Cleaned `src/util/Conversion.ts` to pure math + `HandleRef` helpers and removed `createKernelCompatProxy`, `kernelCompat`, `KernelNotMigratedError`, and all 193 runtime proxy exports from `src/kernel/compat-types.ts` (retaining only pure TypeScript type aliases and real `compat-enums.ts` re-exports).
+- **Verification**:
+  - `node tools/audit-kernel.cjs --summary`: **0 compat proxy symbols, 0 files, 0 hits**.
+  - `yarn exec tsc --noEmit`: **0 TypeScript errors**.
+  - `yarn ci`: **61/61 test suites passed (443 passed, 2 skipped, 0 failed)** in `23.837 s`.
+  - `yarn test:smlib:cpp`: `smlib_smoke` + `smlib_unit_tests` passed (`faces=6, volume=6000.000000, area=2200.000000, triangles=12`).
+  - Electron v35.7.5 verification: `smlib.node` loaded all 56 native exports; 10/10 core modeling suites (**132/132 tests**: MVP modeling loop, Box, Boolean, Extrude, Fillet, Cut, Sweep, Loft, Mirror, PointPicker) passed inside Electron v35.7.5 in `3.005 s`; `webpack.main.config.js` (600 ms) and `webpack.renderer.config.js` (`electron-renderer`, 334 modules, 15.59 s) compiled with **0 errors**.
+
 ### 2026-12-14 — Test Completion Plan P0 (Batch 6: `ImprintBrepOp` C++ Support, `DraftSolid`/`Cut`/`Split`/`MultiCut` SMLib Migration, CI 60/60 Green)
 
 - **Changes**:

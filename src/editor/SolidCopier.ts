@@ -1,11 +1,11 @@
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 
 export class SolidCopier {
     private _faces?: Map<bigint, bigint> = undefined;
     get faces(): ReadonlyMap<bigint, bigint> { return this._faces ?? new Map() }
 
-    pool(solid: c3d.Solid, size: number) {
-        const underlying = new c3d.SolidPool(solid);
+    pool(solid: gk.Solid, size: number) {
+        const underlying = new gk.SolidPool(solid);
         return new SolidCopierPool(underlying, this._faces);
     }
 
@@ -23,11 +23,11 @@ export class SolidCopier {
 const defaultPoolSize = 10;
 const refillAt = 5;
 export class SolidCopierPool {
-    constructor(private readonly pool: c3d.SolidPool, private readonly faceHistory: Map<bigint, bigint> | undefined) {
+    constructor(private readonly pool: gk.SolidPool, private readonly faceHistory: Map<bigint, bigint> | undefined) {
         this.pool.Alloc_async(defaultPoolSize);
     }
 
-    async Pop(): Promise<c3d.Solid> {
+    async Pop(): Promise<gk.Solid> {
         const result = await this.pool.Pop_async();
         if (this.pool.Count() == refillAt) this.pool.Alloc_async(defaultPoolSize);
         const { faceHistory } = this;

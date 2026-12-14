@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import { assertUnreachable } from '../util/Util';
 import * as visual from '../visual_model/VisualModel';
 import { EditorSignals } from './EditorSignals';
@@ -10,7 +10,7 @@ import { MementoOriginator, NodeMemento } from './History';
 import MaterialDatabase from './MaterialDatabase';
 
 export type NodeDekey =
-    { tag: 'Item', id: c3d.SimpleName } |
+    { tag: 'Item', id: gk.SimpleName } |
     { tag: 'Group', id: GroupId } |
     { tag: 'VirtualGroup', id: GroupId, type: VirtualGroupType } |
     { tag: 'Empty', id: EmptyId };
@@ -31,7 +31,7 @@ export class Nodes implements MementoOriginator<NodeMemento> {
         }
     }
 
-    static itemKey(id: c3d.SimpleName): NodeKey { return this.key({ tag: 'Item', id }) }
+    static itemKey(id: gk.SimpleName): NodeKey { return this.key({ tag: 'Item', id }) }
     static groupKey(id: GroupId): NodeKey { return this.key({ tag: 'Group', id }) }
     static emptyKey(id: EmptyId): NodeKey { return this.key({ tag: 'Empty', id }) }
 
@@ -264,7 +264,7 @@ export class Nodes implements MementoOriginator<NodeMemento> {
         console.groupEnd();
     }
 
-    private item2id(item: visual.Item): c3d.SimpleName {
+    private item2id(item: visual.Item): gk.SimpleName {
         const { db } = this;
         const version = item.simpleName;
         const result = db.lookupId(version);

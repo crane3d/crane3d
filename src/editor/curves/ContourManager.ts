@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { HandleRef } from '../../kernel/index';
 import { DatabaseProxy } from '../DatabaseProxy';
 import { GeometryDatabase } from '../GeometryDatabase';
@@ -22,7 +22,7 @@ import { EditorSignals } from '../EditorSignals';
  */
 
 export type Transaction = { dirty: CurveSet, added: CurveSet, deleted: CurveSet }
-type CurveSet = Set<c3d.SimpleName>;
+type CurveSet = Set<gk.SimpleName>;
 type State = { tag: 'none' } | { tag: 'transaction', transaction: Transaction }
 
 export default class ContourManager extends DatabaseProxy {
@@ -53,12 +53,12 @@ export default class ContourManager extends DatabaseProxy {
         }
     }
 
-    async addItem(model: c3d.Solid, agent?: Agent): Promise<visual.Solid>;
-    async addItem(model: c3d.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
-    async addItem(model: c3d.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
+    async addItem(model: gk.Solid, agent?: Agent): Promise<visual.Solid>;
+    async addItem(model: gk.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
+    async addItem(model: gk.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
     async addItem(model: HandleRef, agent?: Agent): Promise<visual.Solid>;
-    async addItem(model: c3d.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
-    async addItem(model: c3d.Item | HandleRef, agent: Agent = 'user'): Promise<visual.Item> {
+    async addItem(model: gk.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
+    async addItem(model: gk.Item | HandleRef, agent: Agent = 'user'): Promise<visual.Item> {
         const result = await this.db.addItem(model, agent);
         if (result instanceof visual.SpaceInstance) {
             await this.addCurve(result);
@@ -66,13 +66,13 @@ export default class ContourManager extends DatabaseProxy {
         return result;
     }
 
-    async replaceItem(from: visual.Solid, model: c3d.Solid, agent?: Agent): Promise<visual.Solid>;
-    async replaceItem<T extends visual.SpaceItem>(from: visual.SpaceInstance<T>, model: c3d.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
-    async replaceItem<T extends visual.PlaneItem>(from: visual.PlaneInstance<T>, model: c3d.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
-    async replaceItem(from: visual.Item, model: c3d.Item, agent?: Agent): Promise<visual.Item>;
+    async replaceItem(from: visual.Solid, model: gk.Solid, agent?: Agent): Promise<visual.Solid>;
+    async replaceItem<T extends visual.SpaceItem>(from: visual.SpaceInstance<T>, model: gk.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
+    async replaceItem<T extends visual.PlaneItem>(from: visual.PlaneInstance<T>, model: gk.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
+    async replaceItem(from: visual.Item, model: gk.Item, agent?: Agent): Promise<visual.Item>;
     async replaceItem(from: visual.Solid, model: HandleRef, agent?: Agent): Promise<visual.Solid>;
-    async replaceItem(from: visual.Item, model: c3d.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
-    async replaceItem(from: visual.Item, to: c3d.Item | HandleRef): Promise<visual.Item> {
+    async replaceItem(from: visual.Item, model: gk.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
+    async replaceItem(from: visual.Item, to: gk.Item | HandleRef): Promise<visual.Item> {
         const result = await this.db.replaceItem(from, to);
         if (from instanceof visual.SpaceInstance) {
             await this.removeCurve(from);
@@ -120,7 +120,7 @@ export default class ContourManager extends DatabaseProxy {
                 this.state = { tag: 'transaction', transaction: transaction };
                 try {
                     await f();
-                    const placements = new Set<c3d.Placement3D>();
+                    const placements = new Set<gk.Placement3D>();
                     this.placementsAffectedByTransaction(transaction.dirty, placements);
                     this.placementsAffectedByTransaction(transaction.deleted, placements);
                     await this.curves.commit(transaction);
@@ -137,7 +137,7 @@ export default class ContourManager extends DatabaseProxy {
         }
     }
 
-    private placementsAffectedByTransaction(dirty: CurveSet, placements: Set<c3d.Placement3D>) {
+    private placementsAffectedByTransaction(dirty: CurveSet, placements: Set<gk.Placement3D>) {
         for (const c of dirty) {
             const info = this.curves.lookup(c);
             if (info !== undefined) placements.add(info.placement);

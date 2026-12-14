@@ -1,6 +1,6 @@
 import { freeze, X, Y, Z } from "../../util/Constants";
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel } from '../../kernel';
 import { HandleRef } from '../../kernel/smlib/handle-ref';
 import { curve3d2curve2d, isSamePlacement, normalizePlacement, point2point, vec2vec } from "../../util/Conversion";
@@ -12,7 +12,7 @@ import { PointSnap } from "./PointSnap";
 import { ChoosableSnap, RaycastableSnap, OrRestriction, Restriction, Snap, SnapProjection } from "./Snap";
 
 export class CircleCenterPointSnap extends PointSnap {
-    constructor(model: c3d.Arc3D, private readonly view: visual.CurveEdge) {
+    constructor(model: gk.Arc3D, private readonly view: visual.CurveEdge) {
         super("Center",
             point2point(model.GetCentre()),
             vec2vec(model.GetPlaneCurve(false).placement.GetAxisZ(), 1).normalize()
@@ -23,7 +23,7 @@ export class CircleCenterPointSnap extends PointSnap {
 }
 
 export class CircleCurveCenterPointSnap extends PointSnap {
-    constructor(model: c3d.Arc3D, readonly curveSnap: CurveSnap) {
+    constructor(model: gk.Arc3D, readonly curveSnap: CurveSnap) {
         super("Center",
             point2point(model.GetCentre()),
             vec2vec(model.GetPlaneCurve(false).placement.GetAxisZ(), 1).normalize()
@@ -148,7 +148,7 @@ export class FaceCenterPointSnap extends PointSnap {
 export class CurveEdgeSnap extends Snap {
     readonly name = "Edge";
 
-    constructor(readonly view: visual.CurveEdge, private readonly model: c3d.CurveEdge | HandleRef) {
+    constructor(readonly view: visual.CurveEdge, private readonly model: gk.CurveEdge | HandleRef) {
         super();
     }
 
@@ -260,7 +260,7 @@ const zero = new THREE.Vector3();
 export class CurveSnap extends Snap {
     readonly name = "Curve";
 
-    constructor(readonly view: visual.SpaceInstance<visual.Curve3D>, readonly model: c3d.Curve3D | HandleRef) {
+    constructor(readonly view: visual.SpaceInstance<visual.Curve3D>, readonly model: gk.Curve3D | HandleRef) {
         super();
     }
 
@@ -391,20 +391,20 @@ export class CurveSnap extends Snap {
         if (model instanceof HandleRef) {
             return [];
         }
-        const planarized = curve3d2curve2d(model, new c3d.Placement3D());
+        const planarized = curve3d2curve2d(model, new gk.Placement3D());
         if (planarized === undefined) return [];
         const { curve, placement } = planarized;
 
         const point = point2point(last);
         const location = placement.PointRelative(point);
-        if (location !== c3d.ItemLocation.OnItem) return [];
+        if (location !== gk.ItemLocation.OnItem) return [];
         placement.GetPointInto(point);
-        const lastPoint2d = new c3d.CartPoint(point.x, point.y);
+        const lastPoint2d = new gk.CartPoint(point.x, point.y);
 
-        const lines = c3d.CurveTangent.LinePointTangentCurve(lastPoint2d, curve, true);
+        const lines = gk.CurveTangent.LinePointTangentCurve(lastPoint2d, curve, true);
         const result = [];
         for (const line of lines) {
-            const { result1: intersections } = c3d.ActionPoint.CurveCurveIntersection2D(curve, line, 10e-6, 10e-6, true);
+            const { result1: intersections } = gk.ActionPoint.CurveCurveIntersection2D(curve, line, 10e-6, 10e-6, true);
             for (const t of intersections) {
                 const point2d = curve.PointOn(t);
                 const lineDirection = point2point(point2d).sub(point2point(lastPoint2d)).normalize();
@@ -427,12 +427,12 @@ export class CurveSnap extends Snap {
             if (!isSamePlacement(placement, lastPlacement)) return result;
             normalizePlacement(lastCurve, lastPlacement, new Set([placement]));
 
-            const { pLine, secondPoint } = c3d.CurveTangent.LineTangentTwoCurves(lastCurve, curve);
+            const { pLine, secondPoint } = gk.CurveTangent.LineTangentTwoCurves(lastCurve, curve);
             for (const [i, point2d] of secondPoint.entries()) {
                 const point2 = point2point(placement.GetPointFrom(point2d.x, point2d.y, 0));
 
                 const line = pLine[i];
-                const { result2: intersections } = c3d.ActionPoint.CurveCurveIntersection2D(line, lastCurve, 10e-6, 10e-6, true);
+                const { result2: intersections } = gk.ActionPoint.CurveCurveIntersection2D(line, lastCurve, 10e-6, 10e-6, true);
                 const t = intersections[0];
                 const intersectionPoint2d = lastCurve.PointOn(t);
                 const point1 = point2point(placement.GetPointFrom(intersectionPoint2d.x, intersectionPoint2d.y, 0));
@@ -473,7 +473,7 @@ export class TanTanSnap extends PointSnap {
 export class FaceSnap extends Snap implements ChoosableSnap {
     readonly name = "Face";
 
-    constructor(readonly view: visual.Face, private readonly model: c3d.Face | HandleRef) {
+    constructor(readonly view: visual.Face, private readonly model: gk.Face | HandleRef) {
         super();
     }
 
@@ -513,11 +513,11 @@ export class FaceSnap extends Snap implements ChoosableSnap {
             }
             return { position: point.clone(), orientation: new THREE.Quaternion() };
         }
-        const { u, v, normal: normal_c3d } = model.NearPointProjection(point2point(point));
+        const { u, v, normal: normalKernel } = model.NearPointProjection(point2point(point));
         const { faceU, faceV } = model.GetFaceParam(u, v);
         const projected = point2point(model.Point(faceU, faceV));
         const position = projected;
-        const normal = vec2vec(normal_c3d, 1);
+        const normal = vec2vec(normalKernel, 1);
         mat.lookAt(new THREE.Vector3(), normal, new THREE.Vector3(0, 0, 1));
         const orientation = new THREE.Quaternion().setFromRotationMatrix(mat);
         return { position, orientation };
@@ -606,6 +606,6 @@ export class FaceSnap extends Snap implements ChoosableSnap {
         }
         if (!this.model.IsPlanar()) return undefined;
         const { point, normal } = this.model.GetAnyPointOn();
-        return new c3d.Placement3D(point, normal, false);
+        return new gk.Placement3D(point, normal, false);
     }
 }

@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { HandleRef } from '../../kernel/smlib/handle-ref';
 import { inst2curve } from "../../util/Conversion";
 import * as intersectable from "../../visual_model/Intersectable";
@@ -12,7 +12,7 @@ export class SnapIdentityMap {
 
     constructor(private readonly db: DatabaseLike) { }
 
-    readonly FaceSnap = (view: visual.Face, model: c3d.Face | HandleRef) => {
+    readonly FaceSnap = (view: visual.Face, model: gk.Face | HandleRef) => {
         const { identityMap } = this;
         if (identityMap.has(view)) return identityMap.get(view)! as snaps.FaceSnap;
         const result = new snaps.FaceSnap(view, model);
@@ -20,7 +20,7 @@ export class SnapIdentityMap {
         return result;
     }
 
-    readonly CurveEdgeSnap = (view: visual.CurveEdge, model: c3d.CurveEdge | HandleRef) => {
+    readonly CurveEdgeSnap = (view: visual.CurveEdge, model: gk.CurveEdge | HandleRef) => {
         const { identityMap } = this;
         if (identityMap.has(view)) return identityMap.get(view)! as snaps.CurveEdgeSnap;
         const result = new snaps.CurveEdgeSnap(view, model);
@@ -28,7 +28,7 @@ export class SnapIdentityMap {
         return result;
     }
 
-    readonly CurveSnap = (view: visual.SpaceInstance<visual.Curve3D>, model: c3d.Curve3D | HandleRef) => {
+    readonly CurveSnap = (view: visual.SpaceInstance<visual.Curve3D>, model: gk.Curve3D | HandleRef) => {
         const { identityMap } = this;
         const underlying = view.underlying;
         if (identityMap.has(underlying)) return identityMap.get(underlying)! as snaps.CurveSnap;

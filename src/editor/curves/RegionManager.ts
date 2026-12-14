@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { getKernel, HandleRef } from '../../kernel/index';
 import { PlanarRegionExtractor } from '../../kernel/geometry2d/PlanarRegionExtractor';
 import { isSamePlacement } from '../../util/Conversion';
@@ -12,18 +12,18 @@ export class RegionManager {
         private readonly curves: PlanarCurveDatabase
     ) { }
 
-    updatePlacement(placement: c3d.Placement3D): Promise<void> {
+    updatePlacement(placement: gk.Placement3D): Promise<void> {
         return this.db.queue.enqueue(async () => {
             this.removeOnPlacement(placement);
 
             const coplanarCurves = this.curves.findWithSamePlacement(placement);
 
-            // NOTE: per c3d documentation, contours need to be turned into segments before calling
+            // NOTE: per kernel documentation, contours need to be turned into segments before calling
             // OuterContoursBuilder
-            const decontour: c3d.Curve[] = [];
+            const decontour: gk.Curve[] = [];
             for (const curve of coplanarCurves) {
-                if (curve.IsA() === c3d.PlaneType.Contour) {
-                    const contour = curve.Cast<c3d.Contour>(c3d.PlaneType.Contour);
+                if (curve.IsA() === gk.PlaneType.Contour) {
+                    const contour = curve.Cast<gk.Contour>(gk.PlaneType.Contour);
                     for (let i = 0, l = contour.GetSegmentsCount(); i < l; i++) {
                         const segment = contour.GetSegment(i)!;
                         decontour.push(segment)
@@ -33,16 +33,16 @@ export class RegionManager {
                 }
             }
 
-            const { contours } = c3d.ContourGraph.OuterContoursBuilder(decontour);
+            const { contours } = gk.ContourGraph.OuterContoursBuilder(decontour);
 
-            const regions = c3d.ActionRegion.GetCorrectRegions(contours, false);
+            const regions = gk.ActionRegion.GetCorrectRegions(contours, false);
             for (const region of regions) {
-                this.db.addItem(new c3d.PlaneInstance(region, placement), 'automatic');
+                this.db.addItem(new gk.PlaneInstance(region, placement), 'automatic');
             }
         });
     }
 
-    private removeOnPlacement(placement: c3d.Placement3D) {
+    private removeOnPlacement(placement: gk.Placement3D) {
         const oldRegions = this.db.find(visual.PlaneInstance, true);
         for (const { model, view } of oldRegions) {
             const p = model.GetPlacement();
@@ -63,7 +63,7 @@ export class RegionManager {
         for (const desc of res.value) {
             if (desc.brepHandle) {
                 const ref = new HandleRef(desc.brepHandle, (h) => { kernel.lifecycle.disposeHandle(h); });
-                await this.db.addItem(ref as unknown as c3d.Item, 'automatic');
+                await this.db.addItem(ref as unknown as gk.Item, 'automatic');
                 added++;
             }
         }

@@ -1,5 +1,5 @@
 import { Signal } from "signals";
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import { HandleRef } from '../kernel/index';
 import { Measure } from "../components/stats/Measure";
 import { DatabaseLike, MaterialOverride, TemporaryObject } from "../editor/DatabaseLike";
@@ -27,7 +27,7 @@ type State = { tag: 'none', last: undefined }
  * A typical subclass only implements the calculate() template method. So the default superclass update()
  * and commit() (which call calculate()) are sufficient in 90% of cases; the exceptions are usually to allow
  * update() to have optimizations. Scale, for example, can show results to the user without having to invoke
- * c3d commands (which are often slower and always generate a lot of garbage).
+ * kernel commands (which are often slower and always generate a lot of garbage).
  * 
  * Further, one should be aware that some factories create objects (like a new sphere), some create
  * and CONSUME objects such as boolean union (where two objects become one), some replace like fillet, and so
@@ -151,17 +151,17 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
     }
 
     protected async doCommit(): Promise<visual.Item | visual.Item[]> {
-        let geometries: (c3d.Item | HandleRef)[] = [];
+        let geometries: (gk.Item | HandleRef)[] = [];
         try {
             const unarray = await this.calculate();
             geometries = toArray(unarray);
-            let detached: (c3d.Item | HandleRef)[] = [];
-            const hasLegacySolid = geometries.some(item => !(item instanceof HandleRef) && item instanceof c3d.Solid);
+            let detached: (gk.Item | HandleRef)[] = [];
+            const hasLegacySolid = geometries.some(item => !(item instanceof HandleRef) && item instanceof gk.Solid);
             if (hasLegacySolid) {
-                const names = new c3d.SNameMaker(c3d.CreatorType.DetachSolid, c3d.ESides.SideNone, 0);
+                const names = new gk.SNameMaker(gk.CreatorType.DetachSolid, gk.ESides.SideNone, 0);
                 for (const item of geometries) {
-                    if (!(item instanceof HandleRef) && item instanceof c3d.Solid) {
-                        const { parts } = c3d.ActionSolid.DetachParts(item, false, names);
+                    if (!(item instanceof HandleRef) && item instanceof gk.Solid) {
+                        const { parts } = gk.ActionSolid.DetachParts(item, false, names);
                         detached = detached.concat(parts);
                         detached.push(item);
                     } else {
@@ -212,7 +212,7 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
 
     dispose() { }
 
-    private zip(originals: visual.Item[], replacements: (c3d.Item | HandleRef)[], shouldRemoveOriginal: boolean) {
+    private zip(originals: visual.Item[], replacements: (gk.Item | HandleRef)[], shouldRemoveOriginal: boolean) {
         if (shouldRemoveOriginal) {
             return zip(originals, replacements);
         } else {
@@ -220,11 +220,11 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
         }
     }
 
-    calculate(options?: any): Promise<c3d.Item | HandleRef | (c3d.Item | HandleRef)[]> { throw new Error("Implement this for simple factories"); }
+    calculate(options?: any): Promise<gk.Item | HandleRef | (gk.Item | HandleRef)[]> { throw new Error("Implement this for simple factories"); }
     calculatePhantoms(): Promise<PhantomInfo[]> { return Promise.resolve([]) }
 
     protected get cacheKey(): string | undefined { return undefined }
-    calculateWithCache(options?: any): Promise<c3d.Item | HandleRef | (c3d.Item | HandleRef)[]> {
+    calculateWithCache(options?: any): Promise<gk.Item | HandleRef | (gk.Item | HandleRef)[]> {
         let result;
         const cacheKey = this.cacheKey;
         if (cacheKey !== undefined) {
@@ -334,7 +334,7 @@ export abstract class GeometryFactory extends AbstractGeometryFactory {
             case 'failed':
                 const e = this.state.error;
                 if (!(e instanceof NoOpError)) {
-                    if (e instanceof ValidationError || e.isC3dError) {
+                    if (e instanceof ValidationError || e.isKernelError) {
                         console.warn(`${this.constructor.name}: ${e.message}`);
                     }
                 }
@@ -342,7 +342,7 @@ export abstract class GeometryFactory extends AbstractGeometryFactory {
                 for (const temp of this.temps) temp.hide();
 
                 if (!(e instanceof NoOpError)) {
-                    if (e instanceof ValidationError || e.isC3dError) {
+                    if (e instanceof ValidationError || e.isKernelError) {
                         this.signals.factoryUpdateFailed.dispatch(e);
                     } else throw e;
                 }
@@ -433,5 +433,5 @@ export class NoOpError extends ValidationError {
 
 type SubStep = 'begin' | 'phantoms-completed' | 'calculate-completed' | 'all-completed';
 
-export type PhantomInfo = { phantom: c3d.Item, material: MaterialOverride, ancestor?: visual.Item }
-export type GeometryFactoryCache = Map<string, Promise<c3d.Item | HandleRef | (c3d.Item | HandleRef)[]>>;
+export type PhantomInfo = { phantom: gk.Item, material: MaterialOverride, ancestor?: visual.Item }
+export type GeometryFactoryCache = Map<string, Promise<gk.Item | HandleRef | (gk.Item | HandleRef)[]>>;

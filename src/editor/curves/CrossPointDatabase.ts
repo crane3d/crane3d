@@ -1,12 +1,12 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { point2point } from '../../util/Conversion';
 import { CrossPointMemento, MementoOriginator } from '../History';
 import { Transaction } from './ContourManager';
 
 export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> {
-    private readonly curve2touched = new Map<c3d.SimpleName, ReadonlySet<c3d.SimpleName>>();
-    private readonly id2cross = new Map<c3d.SimpleName, ReadonlySet<CrossPoint>>();
-    private readonly id2curve = new Map<c3d.SimpleName, c3d.Curve3D>();
+    private readonly curve2touched = new Map<gk.SimpleName, ReadonlySet<gk.SimpleName>>();
+    private readonly id2cross = new Map<gk.SimpleName, ReadonlySet<CrossPoint>>();
+    private readonly id2curve = new Map<gk.SimpleName, gk.Curve3D>();
     private readonly _crosses: Set<CrossPoint> = new Set();
     get crosses(): ReadonlySet<CrossPoint> { return this._crosses }
 
@@ -16,7 +16,7 @@ export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> 
         }
     }
 
-    add(id: c3d.SimpleName, curve: c3d.Curve3D) {
+    add(id: gk.SimpleName, curve: gk.Curve3D) {
         const { curve2touched, _crosses: allCrosses, id2cross } = this;
         const { crosses: newCrosses, touched } = this.calculate(id, curve);
 
@@ -45,13 +45,13 @@ export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> 
         return newCrosses;
     }
 
-    private calculate(name: c3d.SimpleName, curve: c3d.Curve3D): { crosses: Set<CrossPoint>, touched: Set<c3d.SimpleName> } {
+    private calculate(name: gk.SimpleName, curve: gk.Curve3D): { crosses: Set<CrossPoint>, touched: Set<gk.SimpleName> } {
         const { allCurves } = this;
-        const touched = new Set<c3d.SimpleName>();
+        const touched = new Set<gk.SimpleName>();
 
         const crosses = new Set<CrossPoint>();
         for (const { id: otherName, curve: other } of allCurves) {
-            const { count, result1, result2 } = c3d.ActionPoint.CurveCurveIntersection3D(curve, other, 10e-3,)
+            const { count, result1, result2 } = gk.ActionPoint.CurveCurveIntersection3D(curve, other, 10e-3,)
             if (count > 0) {
                 touched.add(otherName);
                 for (let i = 0; i < count; i++) {
@@ -71,10 +71,10 @@ export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> 
         return [...this.id2curve.entries()].map(([id, curve]) => { return { id, curve } });
     }
 
-    remove(id: c3d.SimpleName) {
+    remove(id: gk.SimpleName) {
         const data = this.cascade(id);
 
-        const readd = new Map<c3d.SimpleName, c3d.Curve3D>();
+        const readd = new Map<gk.SimpleName, gk.Curve3D>();
         for (const touchee of data.dirty) {
             readd.set(touchee, this.id2curve.get(touchee)!);
             this.removeInfo(touchee);
@@ -89,7 +89,7 @@ export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> 
         }
     }
 
-    private cascade(id: c3d.SimpleName, transaction: Transaction = { dirty: new Set(), deleted: new Set(), added: new Set() }) {
+    private cascade(id: gk.SimpleName, transaction: Transaction = { dirty: new Set(), deleted: new Set(), added: new Set() }) {
         const { curve2touched } = this;
         const { dirty, deleted } = transaction;
 
@@ -111,7 +111,7 @@ export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> 
         return transaction;
     }
 
-    private removeInfo(id: c3d.SimpleName) {
+    private removeInfo(id: gk.SimpleName) {
         const { curve2touched, id2curve, id2cross, _crosses: crosses } = this;
         id2curve.delete(id);
         curve2touched.delete(id);
@@ -161,7 +161,7 @@ export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> 
 
 export class PointOnCurve {
     constructor(
-        readonly id: c3d.SimpleName,
+        readonly id: gk.SimpleName,
         readonly t: number,
         readonly tmin: number,
         readonly tmax: number

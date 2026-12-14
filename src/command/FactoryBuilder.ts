@@ -1,6 +1,6 @@
 import { GeometryFactory } from './GeometryFactory';
 import * as visual from '../visual_model/VisualModel';
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import { inst2curve } from '../util/Conversion';
 import { SolidCopierPool } from '../editor/SolidCopier';
 
@@ -77,8 +77,8 @@ export function derive<T extends Derivable>(type: T) {
         switch (type) {
             case visual.Solid:
                 descriptor.set = function (this: GeometryFactory, t: any) {
-                    const value: { view?: visual.Solid, model?: c3d.Solid, pool?: SolidCopierPool } = {};
-                    if (t instanceof c3d.Solid) value.model = t;
+                    const value: { view?: visual.Solid, model?: gk.Solid, pool?: SolidCopierPool } = {};
+                    if (t instanceof gk.Solid) value.model = t;
                     else {
                         value.view = t;
                         value.model = this.db.lookup(t);
@@ -89,8 +89,8 @@ export function derive<T extends Derivable>(type: T) {
                 break;
             case visual.Face:
                 descriptor.set = function (this: GeometryFactory, t: any) {
-                    const value: { view?: visual.Face, model?: c3d.Face } = {};
-                    if (t instanceof c3d.Face) value.model = t;
+                    const value: { view?: visual.Face, model?: gk.Face } = {};
+                    if (t instanceof gk.Face) value.model = t;
                     else {
                         value.view = t;
                         value.model = this.db.lookupTopologyItem(t);
@@ -101,8 +101,8 @@ export function derive<T extends Derivable>(type: T) {
                 break;
             case visual.Curve3D:
                 descriptor.set = function (this: GeometryFactory, t: any) {
-                    const value: { view?: visual.SpaceInstance<visual.Curve3D>, model?: c3d.Curve3D } = {};
-                    if (t instanceof c3d.Curve3D) value.model = t;
+                    const value: { view?: visual.SpaceInstance<visual.Curve3D>, model?: gk.Curve3D } = {};
+                    if (t instanceof gk.Curve3D) value.model = t;
                     else {
                         value.view = t;
                         value.model = inst2curve(this.db.lookup(t));

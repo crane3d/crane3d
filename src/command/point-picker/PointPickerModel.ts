@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import CommandRegistry from '../../components/atom/CommandRegistry';
 import { CrossPoint, CrossPointDatabase } from '../../editor/curves/CrossPointDatabase';
 import { DatabaseLike } from "../../editor/DatabaseLike";
@@ -166,10 +166,10 @@ export class PointPickerModel {
     }
 
     private counter = -1; // counter descends from -1 to avoid conflicting with objects in the geometry database
-    private readonly cross2axis = new Map<c3d.SimpleName, AxisSnap>();
+    private readonly cross2axis = new Map<gk.SimpleName, AxisSnap>();
     private addAxisCrosses(axis: AxisSnap, into = this.crosses): Set<CrossPoint> {
         const counter = this.counter--;
-        const crosses = into.add(counter, new c3d.Line3D(point2point(axis.o), point2point(axis.o.clone().add(axis.n))));
+        const crosses = into.add(counter, new gk.Line3D(point2point(axis.o), point2point(axis.o.clone().add(axis.n))));
         this.cross2axis.set(counter, axis);
         return crosses;
     }

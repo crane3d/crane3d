@@ -71,6 +71,13 @@ bool CutBrepByBrepOp(
     MappedError& outError
 );
 
+bool ImprintBrepOp(
+    const SmBrep* target,
+    const SmBrep* tool,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
 bool MirrorBrepOp(
     const SmBrep* source,
     const Vec3& planeOrigin,

@@ -49,6 +49,13 @@ export class SmlibSolids implements IKernelSolids {
         return this.binding.cutBrep(params);
     }
 
+    imprintBrep(params: {
+        readonly target: RawHandle;
+        readonly tool: RawHandle;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.imprintBrep(params);
+    }
+
     mirrorHandle(params: {
         readonly handle: RawHandle;
         readonly planeOrigin: Vec3;

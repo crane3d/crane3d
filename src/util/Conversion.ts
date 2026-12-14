@@ -26,8 +26,12 @@ export function vec2vec(from: THREE.Vector3 | gk.Vector3D | gk.Vector, factor = 
         return new THREE.Vector3(from.x / factor, from.y / factor, from.z / factor);
     } else if (from instanceof gk.Vector) {
         return new THREE.Vector2(from.x / factor, from.y / factor);
-    } else {
+    } else if (from instanceof THREE.Vector3) {
         return new gk.Vector3D(from.x * factor, from.y * factor, from.z * factor);
+    } else if (from && typeof (from as any).x === 'number' && typeof (from as any).y === 'number' && typeof (from as any).z === 'number') {
+        return new THREE.Vector3((from as any).x / factor, (from as any).y / factor, (from as any).z / factor);
+    } else {
+        return new gk.Vector3D((from as any).x * factor, (from as any).y * factor, (from as any).z * factor);
     }
 }
 

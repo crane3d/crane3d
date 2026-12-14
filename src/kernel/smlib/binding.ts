@@ -1,3 +1,4 @@
+import path from 'path';
 import type {
     BoundingBox3,
     ClosestPointResult,
@@ -101,6 +102,10 @@ export interface SmlibNativeBinding {
         readonly planeOrigin?: Vec3;
         readonly planeNormal?: Vec3;
     }): KernelResult<SolidOperationOutput>;
+    imprintBrep(params: {
+        readonly target: RawHandle;
+        readonly tool: RawHandle;
+    }): KernelResult<SolidOperationOutput>;
     mirrorHandle(params: {
         readonly handle: RawHandle;
         readonly planeOrigin: Vec3;
@@ -174,7 +179,6 @@ export interface SmlibNativeBinding {
         readonly faceId: number;
         readonly point: Vec3;
     }): KernelResult<ClosestPointResult>;
-    intersectAxes(originA: Vec3, directionA: Vec3, originB: Vec3, directionB: Vec3): KernelResult<CurveIntersectionPoint | null>;
     intersectCurves(params: {
         readonly curveA: RawHandle;
         readonly curveB: RawHandle;
@@ -200,6 +204,7 @@ export function loadSmlibBinding(): SmlibNativeBinding {
         return cachedBinding;
     }
 
-    cachedBinding = require('../../../build/Release/smlib.node') as SmlibNativeBinding;
+    const addonPath = path.resolve(__dirname, '../../../build/Release/smlib.node');
+    cachedBinding = require(addonPath) as SmlibNativeBinding;
     return cachedBinding;
 }

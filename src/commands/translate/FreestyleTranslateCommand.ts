@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { getKernel, HandleRef } from '../../kernel/index';
 import Command from "../../command/Command";
 import { AxisHelper } from "../../command/MiniGizmos";
 import { PointPicker } from "../../command/point-picker/PointPicker";
@@ -6,7 +7,6 @@ import { AxisSnap } from "../../editor/snaps/AxisSnap";
 import { PlaneSnap } from "../../editor/snaps/PlaneSnap";
 import { PointSnap } from "../../editor/snaps/PointSnap";
 import { Y, Z } from "../../util/Constants";
-import { vec2vec } from "../../util/Conversion";
 import * as visual from "../../visual_model/VisualModel";
 import { PhantomLineFactory } from '../line/LineFactory';
 import { DraftSolidFactory } from "../modifyface/DraftSolidFactory";
@@ -233,8 +233,14 @@ export class FreestyleDraftSolidCommand extends AbstractFreestyleRotateCommand {
         const parent = faces[0].parentItem as visual.Solid;
 
         const face = faces[0];
-        const faceModel = this.editor.db.lookupTopologyItem(face);
-        const normal = vec2vec(faceModel.Normal(0.5, 0.5), 1);
+        let normal = new THREE.Vector3(0, 0, 1);
+        const solidRef = this.editor.db.lookupHandle?.(parent) ?? (this.editor.db.lookup(parent) as unknown);
+        if (solidRef instanceof HandleRef) {
+            const info = getKernel().queries.getFaceInfo(solidRef.raw, face.faceId ?? face.index);
+            if (info.ok) {
+                normal = new THREE.Vector3(...info.value.normalAtCentroid).normalize();
+            }
+        }
 
         const draftSolid = new DraftSolidFactory(this.editor.db, this.editor.materials, this.editor.signals).resource(this);
         draftSolid.solid = parent;

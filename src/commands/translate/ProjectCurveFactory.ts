@@ -3,7 +3,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, Vec3 } from '../../kernel/index';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import { X, Y, Z } from "../../util/Constants";
-import { inst2curve, point2point, vec2vec } from "../../util/Conversion";
+import { inst2curve } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 import { BasicScaleFactory, FreestyleScaleFactory } from "./TranslateItemFactory";
 
@@ -80,16 +80,7 @@ export class ProjectCurveFactory extends GeometryFactory {
                 return out;
             });
         }
-        const result = [];
-        for (const curve of curves) {
-            const placement = new gk.Placement3D(point2point(origin), vec2vec(normal), false);
-            const projected = curve.GetProjection(placement);
-            if (projected === null)
-                throw new ValidationError();
-            const planar = new gk.PlaneCurve(placement, projected, true);
-            result.push(new gk.SpaceInstance(planar));
-        }
-        return result;
+        throw new ValidationError("SMLib curve handles required for ProjectCurveFactory");
     }
 }
 function partition(items: visual.Item[]): [visual.SpaceInstance<visual.Curve3D>[], visual.Item[]] {

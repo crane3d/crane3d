@@ -4,7 +4,7 @@ import { TemporaryObject } from "../../editor/DatabaseLike";
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, Mat4 } from '../../kernel/index';
 import { identityMatrix, X } from "../../util/Constants";
-import { composeMainName, mat2mat, point2point, unit, vec2vec } from "../../util/Conversion";
+import { composeMainName, unit } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 
 abstract class TranslateFactory extends GeometryFactory {
@@ -21,15 +21,9 @@ abstract class TranslateFactory extends GeometryFactory {
         this.models = models;
     }
 
-    private _names?: gk.SNameMaker;
-    private get names() { return this._names ??= new gk.SNameMaker(composeMainName(gk.CreatorType.TransformedSolid, this.db.version), gk.ESides.SideNone, 0); }
-
     protected readonly _matrix = new THREE.Matrix4();
     get matrix(): THREE.Matrix4 {
-        const { transform, _matrix } = this;
-        const mat = transform.GetMatrix();
-        mat2mat(mat, _matrix);
-        return _matrix;
+        return this._matrix;
     }
 
     // SMLib operates in 1:1 world units; return the matrix directly without legacy cm->m scaling.
@@ -64,27 +58,17 @@ abstract class TranslateFactory extends GeometryFactory {
 
         const result = [];
         for (const model of models) {
-            if ((model as unknown) instanceof HandleRef) {
-                const ref = model as unknown as HandleRef;
-                const kernel = getKernel();
-                const transformedRef = await getKernelQueue().enqueue(() => {
-                    const res = kernel.lifecycle.transformHandle(ref.raw, matrix.elements as unknown as Mat4);
-                    if (!res.ok) throw new Error(res.error.message);
-                    return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
-                });
-                result.push(transformedRef as unknown as gk.Item);
-                continue;
+            if (!((model as unknown) instanceof HandleRef)) {
+                throw new Error("SMLib handle required for TranslateFactory");
             }
-            const mat = mat2mat(matrix);
-            let transformed;
-            if (model instanceof gk.Solid) {
-                const transform = new gk.TransformValues(mat);
-                transformed = gk.ActionDirect.TransformedSolid(model, gk.CopyMode.Copy, transform, this.names);
-            } else if (model instanceof gk.SpaceInstance) {
-                transformed = model.Duplicate().Cast<gk.SpaceInstance>(gk.SpaceType.SpaceInstance);
-                transformed.Transform(mat);
-            } else throw new Error("invalid precondition");
-            result.push(transformed);
+            const ref = model as unknown as HandleRef;
+            const kernel = getKernel();
+            const transformedRef = await getKernelQueue().enqueue(() => {
+                const res = kernel.lifecycle.transformHandle(ref.raw, matrix.elements as unknown as Mat4);
+                if (!res.ok) throw new Error(res.error.message);
+                return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            result.push(transformedRef as unknown as gk.Item);
         }
         return Promise.all(result);
     }
@@ -105,8 +89,6 @@ abstract class TranslateFactory extends GeometryFactory {
         super.doCancel();
         this.reset();
     }
-
-    protected abstract get transform(): gk.TransformValues
 
     get originalItem() { return this.items }
 
@@ -143,15 +125,6 @@ export class MoveItemFactory extends TranslateFactory implements MoveFactoryLike
         return new THREE.Matrix4().makeTranslation(this.move.x, this.move.y, this.move.z);
     }
 
-    protected get transform(): gk.TransformValues {
-        const { move } = this;
-
-        if (move.manhattanLength() < 10e-6) throw new NoOpError();
-
-        const params = new gk.TransformValues();
-        params.Move(vec2vec(move));
-        return params;
-    }
 }
 
 export interface RotateParams {
@@ -200,19 +173,6 @@ export class RotateItemFactory extends TranslateFactory implements RotateFactory
         return Promise.all(result);
     }
 
-    protected get transform(): gk.TransformValues {
-        const { axis, angle, pivot: point } = this;
-
-        if (angle === 0) throw new NoOpError();
-
-        const mat = new gk.Matrix3D();
-        const p = point2point(point);
-        const v = vec2vec(axis, 1);
-        const axi = new gk.Axis3D(p, v);
-        const rotation = mat.Rotate(axi, angle);
-
-        return new gk.TransformValues(rotation);
-    }
 }
 
 export interface ScaleParams {
@@ -231,10 +191,7 @@ export class BasicScaleFactory extends TranslateFactory implements ScaleParams {
         const t2 = new THREE.Matrix4().makeTranslation(pv.x, pv.y, pv.z);
         return t2.multiply(sc).multiply(t1);
     }
-    protected get transform(): gk.TransformValues {
-        const { scale, pivot } = this;
-        return new gk.TransformValues(scale.x, scale.y, scale.z, point2point(pivot));
-    }
+
 }
 
 export interface FreestyleScaleFactoryLike extends ScaleParams, GeometryFactory {
@@ -298,9 +255,6 @@ export class FreestyleScaleFactory extends TranslateFactory implements Freestyle
         _matrix.premultiply(translateTo);
     }
 
-    protected get transform(): gk.TransformValues {
-        throw new Error("Method not implemented.");
-    }
 }
 
 function translateTemporary(item: THREE.Object3D, mat: THREE.Matrix4) {

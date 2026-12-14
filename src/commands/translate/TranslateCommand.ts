@@ -1,7 +1,7 @@
 import * as THREE from "three";
+import { getKernel, HandleRef } from '../../kernel/index';
 import Command from "../../command/Command";
 import { PointPicker } from "../../command/point-picker/PointPicker";
-import { point2point, vec2vec } from "../../util/Conversion";
 import { GConstructor } from "../../util/Util";
 import * as visual from "../../visual_model/VisualModel";
 import { DraftSolidFactory } from "../modifyface/DraftSolidFactory";
@@ -267,9 +267,16 @@ export class DraftSolidCommand extends Command implements PivotCommand {
         const parent = faces[0].parentItem as visual.Solid;
 
         const face = faces[0];
-        const faceModel = this.editor.db.lookupTopologyItem(face);
-        const midpoint = point2point(faceModel.Point(0.5, 0.5));
-        const normal = vec2vec(faceModel.Normal(0.5, 0.5), 1);
+        let midpoint = new THREE.Vector3();
+        let normal = new THREE.Vector3(0, 0, 1);
+        const solidRef = this.editor.db.lookupHandle?.(parent) ?? (this.editor.db.lookup(parent) as unknown);
+        if (solidRef instanceof HandleRef) {
+            const info = getKernel().queries.getFaceInfo(solidRef.raw, face.faceId ?? face.index);
+            if (info.ok) {
+                midpoint = new THREE.Vector3(...info.value.centroid);
+                normal = new THREE.Vector3(...info.value.normalAtCentroid).normalize();
+            }
+        }
 
         const draft = new DraftSolidFactory(this.editor.db, this.editor.materials, this.editor.signals).resource(this);
         draft.solid = parent;

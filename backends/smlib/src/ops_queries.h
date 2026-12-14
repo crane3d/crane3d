@@ -123,9 +123,6 @@ bool ClosestPointOnFaceOp(
     MappedError& outError
 );
 
-bool IntersectAxes(const Vec3& originA, const Vec3& directionA, const Vec3& originB,
-                   const Vec3& directionB, CurveIntersectionData& hit);
-
 bool IntersectCurvesOp(
     SmCurve* curveA,
     SmCurve* curveB,
@@ -146,6 +143,75 @@ bool ClassifyPointInSolidOp(
     const SmBrep* brep,
     const Vec3& queryPoint,
     std::string& outClassification,
+    MappedError& outError
+);
+
+
+struct CurveCanonicalInfoData {
+    std::string curveType = "other";  // line | circle | arc | ellipse | nurbs | other
+    bool isClosed = false;
+    bool isPlanar = false;
+    double length = 0.0;
+    Vec3 startPoint = {0.0, 0.0, 0.0};
+    Vec3 endPoint = {0.0, 0.0, 0.0};
+    Vec3 midpoint = {0.0, 0.0, 0.0};
+    bool hasCenter = false;
+    Vec3 center = {0.0, 0.0, 0.0};
+    Vec3 normal = {0.0, 0.0, 1.0};
+    Vec3 xAxis = {1.0, 0.0, 0.0};
+    double radius = 0.0;
+    double majorRadius = 0.0;
+    double minorRadius = 0.0;
+    double startAngleRad = 0.0;
+    double endAngleRad = 0.0;
+    bool hasPlane = false;
+    Vec3 planeOrigin = {0.0, 0.0, 0.0};
+    Vec3 planeNormal = {0.0, 0.0, 1.0};
+};
+
+struct CurveDerivativesData {
+    Vec3 point = {0.0, 0.0, 0.0};
+    Vec3 firstDerivative = {1.0, 0.0, 0.0};
+    Vec3 secondDerivative = {0.0, 0.0, 0.0};
+    Vec3 tangent = {1.0, 0.0, 0.0};
+    Vec3 normal = {0.0, 0.0, 0.0};
+    double curvature = 0.0;
+    double parameter = 0.0;
+};
+
+bool GetCurveCanonicalInfoOp(
+    const SmCurve* curve,
+    bool hasRange,
+    double rangeMin,
+    double rangeMax,
+    CurveCanonicalInfoData& outInfo,
+    MappedError& outError
+);
+
+bool GetEdgeCanonicalInfoOp(
+    SmBrep* brep,
+    uint32_t edgeId,
+    CurveCanonicalInfoData& outInfo,
+    MappedError& outError
+);
+
+bool EvaluateCurveDerivativesOp(
+    const SmCurve* curve,
+    double t,
+    bool normalized,
+    bool hasRange,
+    double rangeMin,
+    double rangeMax,
+    CurveDerivativesData& outData,
+    MappedError& outError
+);
+
+bool EvaluateEdgeDerivativesOp(
+    SmBrep* brep,
+    uint32_t edgeId,
+    double t,
+    bool normalized,
+    CurveDerivativesData& outData,
     MappedError& outError
 );
 

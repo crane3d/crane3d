@@ -61,7 +61,8 @@ bool CutBrepByPlaneOp(
     const Vec3& planeOrigin,
     const Vec3& planeNormal,
     SolidOpResult& outResult,
-    MappedError& outError
+    MappedError& outError,
+    bool removeCutPortions = true
 );
 
 bool CutBrepByBrepOp(
@@ -175,6 +176,25 @@ bool PushPullPlanarFaceOp(
     const SmBrep* source,
     uint32_t faceId,
     double distance,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+
+bool ExtendShellOp(
+    const SmBrep* source,
+    double distance,
+    uint32_t continuity,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool DraftFacesOp(
+    const SmBrep* source,
+    const std::vector<uint32_t>& faceIds,
+    const Vec3& neutralOrigin,
+    const Vec3& pullDirection,
+    double angleRad,
     SolidOpResult& outResult,
     MappedError& outError
 );

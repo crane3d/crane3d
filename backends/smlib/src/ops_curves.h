@@ -159,4 +159,89 @@ bool MirrorCurve(
     MappedError& outError
 );
 
+
+struct CurveControlPointsData {
+    std::vector<Vec3> points;
+    std::vector<double> weights;
+    uint32_t degree = 1;
+    bool isRational = false;
+    bool isClosed = false;
+};
+
+struct FilletCurvesOutput {
+    SmCurve* filletCurve = nullptr;
+    SmCurve* trimmedCurve1 = nullptr;
+    SmCurve* trimmedCurve2 = nullptr;
+};
+
+// Native SMLib curve & edge operators (Phase A)
+
+bool ExtractEdgeCurveOp(
+    SmBrep* brep,
+    uint32_t edgeId,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool TrimCurveOp(
+    const SmCurve* curve,
+    double tStart,
+    double tEnd,
+    bool normalized,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool SplitCurveOp(
+    const SmCurve* curve,
+    double tSplit,
+    bool normalized,
+    SmCurve*& outFirst,
+    SmCurve*& outSecond,
+    MappedError& outError
+);
+
+bool BlendCurvesOp(
+    const Vec3& p1,
+    const Vec3& t1,
+    const Vec3& p2,
+    const Vec3& t2,
+    double tension1,
+    double tension2,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool FilletCurvesOp(
+    const SmCurve* curve1,
+    const SmCurve* curve2,
+    double radius,
+    bool trim,
+    bool join,
+    FilletCurvesOutput& outResult,
+    MappedError& outError
+);
+
+bool ProjectCurveToPlaneOp(
+    const SmCurve* curve,
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    const Vec3* direction,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool GetCurveControlPointsOp(
+    const SmCurve* curve,
+    CurveControlPointsData& outData,
+    MappedError& outError
+);
+
+bool EditCurveControlPointsOp(
+    const SmCurve* curve,
+    const std::vector<Vec3>& newPoints,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
 }  // namespace crane::smlib

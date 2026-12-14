@@ -5,6 +5,7 @@
 #include <SmApiCurves.h>
 #include <SmApiIntersectors.h>
 #include <SmApiQueries.h>
+#include <SmAxis2Placement.h>
 #include <SmBrep.h>
 #include <SmBSplineCurve.h>
 #include <SmBSplineSurface.h>
@@ -16,7 +17,6 @@
 #include <SmEllipse.h>
 #include <SmFace.h>
 #include <SmFaceuse.h>
-#include <SmGeomUtility.h>
 #include <SmLine.h>
 #include <SmPlane.h>
 #include <SmPointClass.h>
@@ -503,23 +503,6 @@ bool ClosestPointOnFaceOp(
     return true;
 }
 
-bool IntersectAxes(const Vec3& originA, const Vec3& directionA, const Vec3& originB,
-                   const Vec3& directionB, CurveIntersectionData& hit) {
-    const SmPoint3d a(originA[0], originA[1], originA[2]);
-    const SmPoint3d b(originB[0], originB[1], originB[2]);
-    const SmVector3d u(directionA[0], directionA[1], directionA[2]);
-    const SmVector3d v(directionB[0], directionB[1], directionB[2]);
-    if (smgu_LineLineClosestPoint(a, u, b, v, hit.paramA, hit.paramB) != SM_SUCCESS) {
-        return false; // Parallel or coincident axes have no unique intersection.
-    }
-    Vec3 other;
-    for (size_t i = 0; i < 3; ++i) {
-        hit.point[i] = originA[i] + hit.paramA * directionA[i];
-        other[i] = originB[i] + hit.paramB * directionB[i];
-    }
-    return Dist3(hit.point, other) <= 1e-6;
-}
-
 bool IntersectCurvesOp(
     SmCurve* curveA,
     SmCurve* curveB,
@@ -664,6 +647,270 @@ bool ClassifyPointInSolidOp(
 
     outClassification = "outside";
     return true;
+}
+
+
+bool GetCurveCanonicalInfoOp(
+    const SmCurve* curve,
+    bool hasRange,
+    double rangeMin,
+    double rangeMax,
+    CurveCanonicalInfoData& outInfo,
+    MappedError& outError
+) {
+    outInfo = CurveCanonicalInfoData{};
+    if (curve == nullptr) {
+        outError = {"INVALID_HANDLE", "getCurveCanonicalInfo: invalid curve handle", 0};
+        return false;
+    }
+
+    SmExtent1d natIvl = curve->GetNaturalInterval();
+    double tMin = hasRange ? rangeMin : natIvl.GetMin();
+    double tMax = hasRange ? rangeMax : natIvl.GetMax();
+    if (!std::isfinite(tMin) || !std::isfinite(tMax) || tMax < tMin) {
+        tMin = natIvl.GetMin();
+        tMax = natIvl.GetMax();
+    }
+    SmExtent1d ivl(tMin, tMax);
+
+    double exactLength = 0.0;
+    if (curve->Length(ivl, 1.0e-6, exactLength) != SM_SUCCESS || !std::isfinite(exactLength)) {
+        exactLength = curve->ApproximateLength(ivl, 64);
+    }
+    outInfo.length = std::abs(exactLength);
+    outInfo.isClosed = (curve->IsClosed(ivl, 1.0e-5) == TRUE);
+
+    SmPoint3d pStart, pEnd, pMid;
+    if (curve->EvaluatePoint(tMin, pStart) == SM_SUCCESS) {
+        outInfo.startPoint = {pStart[0], pStart[1], pStart[2]};
+    }
+    if (curve->EvaluatePoint(tMax, pEnd) == SM_SUCCESS) {
+        outInfo.endPoint = {pEnd[0], pEnd[1], pEnd[2]};
+    }
+    if (curve->EvaluatePoint(0.5 * (tMin + tMax), pMid) == SM_SUCCESS) {
+        outInfo.midpoint = {pMid[0], pMid[1], pMid[2]};
+    }
+
+    SmPoint3d plPt;
+    SmVector3d plNorm;
+    if (curve->IsPlanar(1.0e-4, &plPt, &plNorm) == TRUE) {
+        outInfo.isPlanar = true;
+        outInfo.hasPlane = true;
+        outInfo.planeOrigin = {plPt[0], plPt[1], plPt[2]};
+        double nLen = std::sqrt(plNorm[0] * plNorm[0] + plNorm[1] * plNorm[1] + plNorm[2] * plNorm[2]);
+        if (nLen > 1.0e-12) {
+            outInfo.planeNormal = {plNorm[0] / nLen, plNorm[1] / nLen, plNorm[2] / nLen};
+        }
+    }
+
+    constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
+
+    // 1. Exact analytic SmLine or linear test
+    if (curve->IsKindOf(SmLine_TYPE)) {
+        outInfo.curveType = "line";
+        return true;
+    }
+
+    // 2. Exact analytic SmCircle
+    if (curve->IsKindOf(SmCircle_TYPE)) {
+        auto* circle = static_cast<const SmCircle*>(curve);
+        SmAxis2Placement pos = circle->GetPosition();
+        SmPoint3d c = pos.GetOrigin();
+        SmVector3d x = pos.GetXAxis();
+        SmVector3d z = pos.GetZAxis();
+        outInfo.curveType = outInfo.isClosed ? "circle" : "arc";
+        outInfo.hasCenter = true;
+        outInfo.center = {c[0], c[1], c[2]};
+        outInfo.xAxis = {x[0], x[1], x[2]};
+        outInfo.normal = {z[0], z[1], z[2]};
+        outInfo.radius = circle->GetRadius();
+        outInfo.majorRadius = outInfo.radius;
+        outInfo.minorRadius = outInfo.radius;
+        outInfo.startAngleRad = circle->GetStartAngleDeg() * kDegToRad;
+        outInfo.endAngleRad = circle->GetEndAngleDeg() * kDegToRad;
+        return true;
+    }
+
+    // 3. Exact analytic SmEllipse
+    if (curve->IsKindOf(SmEllipse_TYPE)) {
+        auto* ell = static_cast<const SmEllipse*>(curve);
+        SmAxis2Placement pos;
+        double r1 = 0.0, r2 = 0.0;
+        SmExtent1d dom;
+        if (ell->GetCanonical(pos, r1, r2, &dom) == SM_SUCCESS) {
+            SmPoint3d c = pos.GetOrigin();
+            SmVector3d x = pos.GetXAxis();
+            SmVector3d z = pos.GetZAxis();
+            bool isCirc = std::abs(r1 - r2) <= 1.0e-6 * std::max(1.0, std::max(r1, r2));
+            outInfo.curveType = isCirc ? (outInfo.isClosed ? "circle" : "arc") : "ellipse";
+            outInfo.hasCenter = true;
+            outInfo.center = {c[0], c[1], c[2]};
+            outInfo.xAxis = {x[0], x[1], x[2]};
+            outInfo.normal = {z[0], z[1], z[2]};
+            outInfo.radius = 0.5 * (r1 + r2);
+            outInfo.majorRadius = std::max(r1, r2);
+            outInfo.minorRadius = std::min(r1, r2);
+            outInfo.startAngleRad = dom.GetMin() * kDegToRad;
+            outInfo.endAngleRad = dom.GetMax() * kDegToRad;
+            return true;
+        }
+    }
+
+    // 4. Native SMLib arc/circle recognition on NURBS curves (e.g. SmApiCreateCircle / SmApiCreateArc / BRep edges)
+    SmAxis2Placement arcFrame;
+    double arcRadius = 0.0;
+    double startDeg = 0.0;
+    double endDeg = 0.0;
+    if (curve->IsArc(16, 1.0e-4, arcFrame, arcRadius, startDeg, endDeg) == TRUE && arcRadius > 1.0e-9) {
+        SmPoint3d c = arcFrame.GetOrigin();
+        SmVector3d x = arcFrame.GetXAxis();
+        SmVector3d z = arcFrame.GetZAxis();
+        double sweepDeg = std::abs(endDeg - startDeg);
+        bool fullCircle = outInfo.isClosed || sweepDeg >= 359.99;
+        outInfo.curveType = fullCircle ? "circle" : "arc";
+        outInfo.hasCenter = true;
+        outInfo.center = {c[0], c[1], c[2]};
+        outInfo.xAxis = {x[0], x[1], x[2]};
+        outInfo.normal = {z[0], z[1], z[2]};
+        outInfo.radius = arcRadius;
+        outInfo.majorRadius = arcRadius;
+        outInfo.minorRadius = arcRadius;
+        outInfo.startAngleRad = startDeg * kDegToRad;
+        outInfo.endAngleRad = endDeg * kDegToRad;
+        return true;
+    }
+
+    // 5. Native SMLib linear recognition on degree-1 / NURBS segments
+    if (curve->IsLinear(1.0e-5) == TRUE) {
+        outInfo.curveType = "line";
+        return true;
+    }
+
+    outInfo.curveType = ClassifyCurveType(curve, outInfo.isClosed);
+    return true;
+}
+
+bool GetEdgeCanonicalInfoOp(
+    SmBrep* brep,
+    uint32_t edgeId,
+    CurveCanonicalInfoData& outInfo,
+    MappedError& outError
+) {
+    if (brep == nullptr) {
+        outError = {"INVALID_HANDLE", "getCurveCanonicalInfo: invalid brep handle", 0};
+        return false;
+    }
+    SmEdge* edge = FindEdgeByTopologyId(brep, edgeId);
+    if (edge == nullptr) {
+        outError = {"INVALID_INPUT", "getCurveCanonicalInfo: edgeId not found", 0, {edgeId}};
+        return false;
+    }
+    SmCurve* curve = edge->GetCurve();
+    if (curve == nullptr) {
+        outError = {"DEGENERATE_GEOMETRY", "getCurveCanonicalInfo: edge has no 3D curve", 0, {edgeId}};
+        return false;
+    }
+    double tMin = 0.0, tMax = 1.0;
+    bool hasRange = (SmApiEdgeParameterRange(edge, tMin, tMax) == SM_SUCCESS);
+    return GetCurveCanonicalInfoOp(curve, hasRange, tMin, tMax, outInfo, outError);
+}
+
+bool EvaluateCurveDerivativesOp(
+    const SmCurve* curve,
+    double t,
+    bool normalized,
+    bool hasRange,
+    double rangeMin,
+    double rangeMax,
+    CurveDerivativesData& outData,
+    MappedError& outError
+) {
+    outData = CurveDerivativesData{};
+    if (curve == nullptr) {
+        outError = {"INVALID_HANDLE", "evaluateCurveDerivatives: invalid curve handle", 0};
+        return false;
+    }
+    if (!std::isfinite(t)) {
+        outError = {"INVALID_INPUT", "evaluateCurveDerivatives: t must be finite", 0};
+        return false;
+    }
+
+    SmExtent1d natIvl = curve->GetNaturalInterval();
+    double tMin = hasRange ? rangeMin : natIvl.GetMin();
+    double tMax = hasRange ? rangeMax : natIvl.GetMax();
+    if (!std::isfinite(tMin) || !std::isfinite(tMax) || tMax < tMin) {
+        tMin = natIvl.GetMin();
+        tMax = natIvl.GetMax();
+    }
+
+    double u = normalized ? (tMin + (tMax - tMin) * std::clamp(t, 0.0, 1.0))
+                          : std::clamp(t, tMin, tMax);
+
+    SmVector3d ptVal(0.0, 0.0, 0.0);
+    SmVector3d d1Val(1.0, 0.0, 0.0);
+    SmVector3d d2Val(0.0, 0.0, 0.0);
+    SmVector3d* pPt = &ptVal;
+    SmVector3d* pD1 = &d1Val;
+    SmVector3d* pD2 = &d2Val;
+    SmApiStatus status = SmApiEvaluateCurve(curve, u, pPt, pD1, pD2);
+    if (status != SM_SUCCESS) {
+        outError = MapSmStatus(status, "evaluateCurveDerivatives");
+        return false;
+    }
+
+    outData.parameter = u;
+    outData.point = {ptVal[0], ptVal[1], ptVal[2]};
+    outData.firstDerivative = {d1Val[0], d1Val[1], d1Val[2]};
+    outData.secondDerivative = {d2Val[0], d2Val[1], d2Val[2]};
+
+    double d1Len = std::sqrt(d1Val[0] * d1Val[0] + d1Val[1] * d1Val[1] + d1Val[2] * d1Val[2]);
+    if (d1Len > 1.0e-12) {
+        outData.tangent = {d1Val[0] / d1Len, d1Val[1] / d1Len, d1Val[2] / d1Len};
+        // Cross product d1 x d2
+        double cx = d1Val[1] * d2Val[2] - d1Val[2] * d2Val[1];
+        double cy = d1Val[2] * d2Val[0] - d1Val[0] * d2Val[2];
+        double cz = d1Val[0] * d2Val[1] - d1Val[1] * d2Val[0];
+        double crossLen = std::sqrt(cx * cx + cy * cy + cz * cz);
+        outData.curvature = crossLen / (d1Len * d1Len * d1Len);
+
+        // Principal normal = normalize(d2 - (d2 . T) T)
+        double d2DotT = d2Val[0] * outData.tangent[0] + d2Val[1] * outData.tangent[1] + d2Val[2] * outData.tangent[2];
+        double nx = d2Val[0] - d2DotT * outData.tangent[0];
+        double ny = d2Val[1] - d2DotT * outData.tangent[1];
+        double nz = d2Val[2] - d2DotT * outData.tangent[2];
+        double nLen = std::sqrt(nx * nx + ny * ny + nz * nz);
+        if (nLen > 1.0e-12) {
+            outData.normal = {nx / nLen, ny / nLen, nz / nLen};
+        }
+    }
+    return true;
+}
+
+bool EvaluateEdgeDerivativesOp(
+    SmBrep* brep,
+    uint32_t edgeId,
+    double t,
+    bool normalized,
+    CurveDerivativesData& outData,
+    MappedError& outError
+) {
+    if (brep == nullptr) {
+        outError = {"INVALID_HANDLE", "evaluateCurveDerivatives: invalid brep handle", 0};
+        return false;
+    }
+    SmEdge* edge = FindEdgeByTopologyId(brep, edgeId);
+    if (edge == nullptr) {
+        outError = {"INVALID_INPUT", "evaluateCurveDerivatives: edgeId not found", 0, {edgeId}};
+        return false;
+    }
+    SmCurve* curve = edge->GetCurve();
+    if (curve == nullptr) {
+        outError = {"DEGENERATE_GEOMETRY", "evaluateCurveDerivatives: edge has no 3D curve", 0, {edgeId}};
+        return false;
+    }
+    double tMin = 0.0, tMax = 1.0;
+    bool hasRange = (SmApiEdgeParameterRange(edge, tMin, tMax) == SM_SUCCESS);
+    return EvaluateCurveDerivativesOp(curve, t, normalized, hasRange, tMin, tMax, outData, outError);
 }
 
 }  // namespace crane::smlib

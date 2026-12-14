@@ -218,8 +218,47 @@ describe(PossiblyBooleanCenterBoxFactory, () => {
         }
     });
 
-    test.skip('boolean union with existing solid [Phase 2 T2.3]', async () => {
-        // Deferred to Phase 2 T2.3 when booleanUnion is migrated to SMLib
+    test('boolean union with existing solid via SMLib', async () => {
+        const kernel = getKernel();
+        const baseline = kernel.lifecycle.getHandleStats();
+        const baselineActive = baseline.ok ? baseline.value.activeBrepCount : 0;
+
+        // First box: [0,2] x [0,2] x [0,2], volume = 8
+        const box1Factory = new ThreePointBoxFactory(db, materials, signals);
+        box1Factory.p1 = new THREE.Vector3(0, 0, 0);
+        box1Factory.p2 = new THREE.Vector3(2, 0, 0);
+        box1Factory.p3 = new THREE.Vector3(2, 2, 0);
+        box1Factory.p4 = new THREE.Vector3(2, 2, 2);
+        const solid1 = await box1Factory.commit() as visual.Solid;
+        const h1 = db.lookupHandle(solid1)!;
+
+        // Second box: [1,3] x [0,2] x [0,2], volume = 8, overlap = [1,2]x[0,2]x[0,2] = 4 => union = 12
+        const box2Factory = new ThreePointBoxFactory(db, materials, signals);
+        box2Factory.p1 = new THREE.Vector3(1, 0, 0);
+        box2Factory.p2 = new THREE.Vector3(3, 0, 0);
+        box2Factory.p3 = new THREE.Vector3(3, 2, 0);
+        box2Factory.p4 = new THREE.Vector3(3, 2, 2);
+        const solid2 = await box2Factory.commit() as visual.Solid;
+        const h2 = db.lookupHandle(solid2)!;
+
+        const unionRes = kernel.solids.booleanUnion({ target: h1.raw, tools: [h2.raw] });
+        expect(unionRes.ok).toBe(true);
+        if (unionRes.ok) {
+            const props = kernel.queries.computeMassProperties(unionRes.value.handle);
+            expect(props.ok).toBe(true);
+            if (props.ok) {
+                expect(props.value.volume).toBeCloseTo(12, 2);
+            }
+            kernel.lifecycle.disposeHandle(unionRes.value.handle);
+        }
+
+        await db.removeItem(solid1);
+        await db.removeItem(solid2);
+        const after = kernel.lifecycle.getHandleStats();
+        expect(after.ok).toBe(true);
+        if (after.ok) {
+            expect(after.value.activeBrepCount).toBe(baselineActive);
+        }
     });
 });
 

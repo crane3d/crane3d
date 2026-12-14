@@ -136,8 +136,47 @@ describe(PossiblyBooleanCylinderFactory, () => {
             }
         });
 
-        test.skip('boolean union with existing solid [Phase 2 T2.3]', async () => {
-            // Deferred to Phase 2 T2.3 when booleanUnion is migrated to SMLib
+        test('boolean union with existing solid via SMLib', async () => {
+            const kernel = getKernel();
+            const baseline = kernel.lifecycle.getHandleStats();
+            const baselineActive = baseline.ok ? baseline.value.activeBrepCount : 0;
+
+            // Cylinder r=1, h=4, volume = 4*pi
+            const cylFactory = new CylinderFactory(db, materials, signals);
+            cylFactory.p0 = new THREE.Vector3(0, 0, 0);
+            cylFactory.p1 = new THREE.Vector3(1, 0, 0);
+            cylFactory.p2 = new THREE.Vector3(0, 0, 4);
+            const cylSolid = await cylFactory.commit() as visual.Solid;
+            const cylHandle = db.lookupHandle(cylSolid)!;
+
+            // Coaxial taller cylinder r=1, h=6 shifted +2 in Z (covers [2,6], overlap [2,4] = 2*pi => union = 6*pi)
+            const cyl2Res = kernel.primitives.createCylinder({
+                origin: [0, 0, 2],
+                axis: [0, 0, 1],
+                radius: 1,
+                height: 4,
+            });
+            expect(cyl2Res.ok).toBe(true);
+            if (!cyl2Res.ok) return;
+
+            const unionRes = kernel.solids.booleanUnion({ target: cylHandle.raw, tools: [cyl2Res.value] });
+            expect(unionRes.ok).toBe(true);
+            if (unionRes.ok) {
+                const props = kernel.queries.computeMassProperties(unionRes.value.handle);
+                expect(props.ok).toBe(true);
+                if (props.ok) {
+                    expect(props.value.volume).toBeCloseTo(Math.PI * 6, 1);
+                }
+                kernel.lifecycle.disposeHandle(unionRes.value.handle);
+            }
+
+            kernel.lifecycle.disposeHandle(cyl2Res.value);
+            await db.removeItem(cylSolid);
+            const after = kernel.lifecycle.getHandleStats();
+            expect(after.ok).toBe(true);
+            if (after.ok) {
+                expect(after.value.activeBrepCount).toBe(baselineActive);
+            }
         });
     });
 });

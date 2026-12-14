@@ -1,33 +1,23 @@
-# Crane3D 升级待办事项 (TODO)
+# Crane3D 升级与演进待办事项 (TODO)
 
-## 待升级组件：`electron`（当前暂锁版本：`^19.1.9`）与原生模块 `c3d.node`
+## 已完成里程碑
 
-### 1. 暂缓升级的原因
-- 目前项目使用的是预编译的 `build/Release/c3d.node`，且工作区缺少 `vendor/c3d` 头文件与库文件，暂时无法重新编译 C++ 原生模块。
-- **Electron 21+（例如 `electron@^35.7.5`）默认强制启用了 V8 Memory Cage / Sandbox**，禁止通过 `napi_create_external_arraybuffer` 将 V8 堆外的 C++ 裸指针直接包装为外部 `ArrayBuffer`（渲染进程会抛出 `Error: External buffers are not allowed`）。
-- 现成 `c3d.node` 中存在外部 `ArrayBuffer` 包装逻辑，在开启 `NAPI_DISABLE_CPP_EXCEPTIONS` 的情况下会触发：
-  - `FATAL ERROR: Error::New napi_get_last_error_info`（调用链：`MeshCreator.ts` -> `Mesh::GetBuffers` / `Grid::GetBuffers`）。
-- **Electron `19.1.9`** 是强制限制之前的稳定版本，因此先将 `electron` 回退到 `^19.1.9` 保证现有预编译 `c3d.node` 正常启动与建模渲染。
-
-### 2. 后续升级 `electron` 到 `35.x+` 的步骤
-在具备 `vendor/c3d` 编译环境后，按以下步骤完成升级：
-
-1. **准备 C3D 内核依赖**
-   - 将对应平台的 C3D 头文件与库文件放入 `vendor/c3d/`（参考 `.github/workflows/ci.yml` 与 `generate/templates/binding.gyp`）。
-2. **改造 C++ 绑定中的 External ArrayBuffer**
-   - 修改 `generate/manual/src/MeshAddon.cc`：
-     - `Grid::GetBuffers`（第 18–23 行）与 `getBuffer`（第 36–41 行）中的 `Napi::ArrayBuffer::New(env, (void *)ptr, byteLength)`，改为先分配 V8 托管内存 `Napi::ArrayBuffer::New(env, byteLength)` 再使用 `memcpy(buf.Data(), ptr, byteLength)`（或 `Napi::ArrayBuffer::Copy`）。
-   - 修改 `generate/manual/src/SolidDuplicateAddon.cc`：
-     - `_SolidDuplicate::GetBuffers`（第 16–26 行）中的 `originalFaceIds`、`copyFaceIds`、`originalEdgeIds`、`copyEdgeIds` 同理改为 V8 托管 `ArrayBuffer` + 拷贝（并注意修正原代码第 22 行 `oeBuf` 误用了 `copyEdgeIds` 的问题）。
-3. **重新生成并编译 `c3d.node`**
-   - 运行 `yarn generate` 更新 `lib/c3d/` 与 `binding.gyp`。
-   - 运行 `yarn rebuild`（或 `@electron/rebuild`）重新生成 `build/Release/c3d.node`。
-4. **升级 `electron`**
-   - 执行 `yarn add -D electron@^35.7.5`（或目标 LTS 版本）。
-   - 验证 `yarn start`、`yarn package` 以及实际建模（生成网格 / 复制实体）操作无崩溃。
+- [x] **几何内核全面迁移至开源 SMLib (`external/usd-brep`)**：
+  - 实现纯 C++17 N-API 原生模块 `backends/smlib` (`build/Release/smlib.node`)，采用 V8 托管 `ArrayBuffer` 拷贝方案，完全兼容 Electron 21+ V8 Memory Cage / Sandbox。
+  - 移除所有旧版专有内核代码生成器 (`generate/`)、类型定义 (`lib/c3d/`) 与预编译二进制 (`c3d.node`)。
+  - 完成全量图元、曲线、扫掠/放样/布尔/圆角/倒角/抽壳、2D DCEL 区域提取、直接建模、`CSMB` v2 `.plasticity` 持久化、跨进程 STEP/IGES 转换桥以及 1,000 轮内存压力与性能基准测试。
+- [x] **升级 `electron` 至 Electron 35 LTS (`^35.7.5`)**：
+  - 已解除旧版 `electron@^19.1.9` 锁定，并完成三平台（Ubuntu / Windows / macOS）CI 构建与 `yarn package` 打包闭环。
+- [x] **解除测试对根目录 `license-key.json` 的依赖**：
+  - `yarn ci` 与 `yarn test:smlib:cpp` 均可在无专有许可证文件的开源环境中零依赖运行。
 
 ---
 
-## 其他后续升级项
-- **`three` (`^0.140.0`) 与 `@types/three` (`0.139.0`)**：API 跨版本变更较大，后续单独升级并适配渲染与几何模块。
-- **Jest 单元测试运行时依赖**：目前运行 `yarn test` 仍需在根目录提供 `license-key.json`（见 `__tests__/console.ts`）。
+## 后续演进项
+
+- **`three` (`^0.140.0`) 与 `@types/three` (`0.139.0`) 升级**：
+  - 视口着色器与几何管线（`OutlinePass.js`、`Viewport.tsx`、`VisualModel.ts`、`ExportFactory.ts`）依赖 Three.js r140 内部 API，后续可独立规划升级至现代 Three.js 版本。
+- **剩余历史 jsdom 视口测试适配**：
+  - 部分旧版 UI 视口测试依赖原生 `canvas.node`，后续可按需迁移至无头 WebGL / 轻量 mock 环境并逐步并入 `jest.ci.config.ts`。
+- **外部 STEP/IGES 转换器扩展**：
+  - `tools/cad-converter/` 已提供标准 JSON 协议与 `.smb` 透传管线，后续可按需接入 OpenCASCADE (OCCT) 编译后端以支持完整的原生 STEP/IGES 双向转换。

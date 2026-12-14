@@ -14,11 +14,36 @@
 | **Phase 1** | Sever `c3d.node`, connect visual/editor stack to SMLib & Electron 35 LTS | `T1.1`, `T1.2`, `T1.3`, `T1.4` | **Completed (4/4)** |
 | **Phase 2** | MVP modeling loop vertical slice (topology tracking, curves, booleans, snaps, `.smb`) | `T2.1`, `T2.2`, `T2.3`, `T2.4`, `T2.5` | **Completed (5/5)** |
 | **Phase 3** | Advanced features, 2D DCEL region engine & STEP/IGES | `T3.1`, `T3.2`, `T3.3` | **Completed (3/3)** |
-| **Phase 4** | Full C3D asset removal & cross-platform CI closure | `T4.1`, `T4.2` | Pending (0/2) |
+| **Phase 4** | Full C3D asset removal & cross-platform CI closure | `T4.1`, `T4.2` | **Completed (2/2)** |
 
 ---
 
 ## Detailed Development Log
+
+### 2026-12-14 — Phase 4 Completed (`T4.1` – `T4.2`, Full C3D Asset Removal & 3-Platform CI Closure — Migration 100% Complete)
+
+#### `T4.1` Full C3D Asset Removal & Documentation Sync
+- **Changes**:
+  - Removed all 44 legacy C3D source, codegen, and test assets (`src/kernel/legacy-c3d-stub.ts`, `lib/c3d/enums.ts`, `lib/c3d/c3d.d.ts`, entire `generate/` directory of 39 files, `__tests__/MeshAddon.test.ts`, `__tests__/Experiment.test.ts`).
+  - Migrated enum definitions into self-contained `src/kernel/compat-enums.ts` and made `src/kernel/compat-types.ts` completely standalone with branded kernel compatibility constructors and typed `MeshBuffer` / `EdgeBuffer` / `KernelCompatObject` interfaces.
+  - Renamed all remaining `c3d` namespace imports, `isC3dError`, `Chunkifier` / `PlasticityDocument` binary payload fields (`geometry`), and file dialog filters (`SMLib files (.smb)`) across `src/` and `__tests__/`.
+  - Cleaned legacy C3D npm scripts (`generate`, `build`, `rebuild`, `watch-generate`, `watch-build`, `gbs`, `backtrace`, `backtrace-lib`) from `package.json` while keeping `yarn.lock` immutable.
+  - Updated `AGENTS.md`, `TODO.md`, and `docs/deisgn/02-c3d-kernel-and-codegen.md` to reflect the SMLib + Electron 35 LTS architecture.
+- **Verification**:
+  - `git grep -I -iw "c3d" src/ backends/ __tests__/` returns **0 matches**.
+  - `build/Release/` and packaged `out/` contain only `smlib.node` (zero `c3d.node` / `c3d.dll`).
+  - `yarn lint` and `yarn exec tsc --noEmit` both pass with **0 errors**.
+
+#### `T4.2` 1,000-Round Memory Stress Test, Performance Benchmarks & 3-Platform CI Closure
+- **Changes**:
+  - Rewrote `__tests__/MemoryManagement.test.ts` to run 1,000 continuous rounds of `createBox + createCylinder -> booleanSubtract -> filletEdges -> tessellate -> disposeHandle`, verifying active BRep/Curve/Surface handle counts return to `0` at rounds 250, 500, 750, and 1,000 with bounded RSS growth, plus `HandleRef` double-release idempotency and `disposeAll()` reclamation.
+  - Rewrote `__tests__/Performance.test.ts` with SMLib benchmarks covering 100x primitive creation (`321 ms`), 50x boolean subtract + fillet (`326 ms`), cold vs. 100x LRU-cached tessellation (`18 ms`), and 50x `.smb` binary serialization roundtrip (`36 ms`).
+  - Added `jest.ci.config.ts` and updated `package.json` `"ci"` script to run all 42 migrated SMLib, visual, editor, command, memory-stress, and performance suites cleanly.
+  - Updated `.github/workflows/ci.yml` for `ubuntu-latest`, `windows-latest`, and `macos-latest` with `actions/checkout@v4` (`submodules: recursive`), `yarn install --immutable`, `yarn build:smlib`, `yarn test:smlib:cpp`, `yarn lint && yarn exec tsc --noEmit`, `yarn ci`, and `yarn package`.
+- **Verification**:
+  - `yarn build:smlib` and `yarn test:smlib:cpp` (`smlib_smoke` + `smlib_unit_tests`) pass.
+  - `yarn ci` passes **42/42 test suites (231 passed, 4 skipped, 0 failed)** in `44.5 s`.
+  - `yarn package` builds the Electron 35 LTS bundle (`out/plasticity-linux-x64/resources/app/.webpack/renderer/smlib.node`) cleanly.
 
 ### 2026-12-14 — Phase 3 Completed (`T3.1` – `T3.3`, Advanced Features, 2D DCEL & Direct Modeling / I/O)
 

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { GeometryFactory } from '../../command/GeometryFactory';
 import { composeMainName, normalizePlacement, point2point } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
@@ -16,15 +16,15 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
     set thickness(thickness: number) {
         this.thickness1 = this.thickness2 = Math.max(0, thickness);
     }
-    private _names?: c3d.SNameMaker;
-    protected get names(): c3d.SNameMaker { return this._names ??= new c3d.SNameMaker(composeMainName(c3d.CreatorType.CurveRevolutionSolid, this.db.version), c3d.ESides.SideNone, 0); }
+    private _names?: gk.SNameMaker;
+    protected get names(): gk.SNameMaker { return this._names ??= new gk.SNameMaker(composeMainName(gk.CreatorType.CurveRevolutionSolid, this.db.version), gk.ESides.SideNone, 0); }
 
-    protected surface!: c3d.Surface;
-    protected contours2d: c3d.Contour[] = [];
-    protected curves3d: c3d.Curve3D[] = [];
+    protected surface!: gk.Surface;
+    protected contours2d: gk.Contour[] = [];
+    protected curves3d: gk.Curve3D[] = [];
     protected _center!: THREE.Vector3;
 
-    protected _placement!: c3d.Placement3D;
+    protected _placement!: gk.Placement3D;
     get placement() { return this._placement; }
 
     private _curves!: visual.SpaceInstance<visual.Curve3D>[];
@@ -34,9 +34,9 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
             return;
 
         this._curves = curves;
-        const contours2d: c3d.Contour[] = [];
-        const curves3d: c3d.Curve3D[] = [];
-        const placements = new Set<c3d.Placement3D>();
+        const contours2d: gk.Contour[] = [];
+        const curves3d: gk.Curve3D[] = [];
+        const placements = new Set<gk.Placement3D>();
 
         const bbox = new THREE.Box3();
         for (const curve of curves) {
@@ -44,24 +44,24 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
             const inst = this.db.lookup(curve);
             const item = inst.GetSpaceItem()!;
 
-            if (item.IsA() === c3d.SpaceType.ContourOnSurface || item.IsA() === c3d.SpaceType.ContourOnPlane) {
-                const model = item.Cast<c3d.ContourOnSurface>(item.IsA());
+            if (item.IsA() === gk.SpaceType.ContourOnSurface || item.IsA() === gk.SpaceType.ContourOnPlane) {
+                const model = item.Cast<gk.ContourOnSurface>(item.IsA());
                 contours2d.push(model.GetContour());
-            } else if (item.IsA() === c3d.SpaceType.Contour3D) {
-                const model = item.Cast<c3d.Contour3D>(item.IsA());
+            } else if (item.IsA() === gk.SpaceType.Contour3D) {
+                const model = item.Cast<gk.Contour3D>(item.IsA());
                 if (model.IsPlanar()) {
                     const { curve2d, placement } = model.GetPlaneCurve(false);
                     normalizePlacement(curve2d, placement, placements);
-                    contours2d.push(new c3d.Contour([curve2d], true));
+                    contours2d.push(new gk.Contour([curve2d], true));
                 } else {
                     curves3d.push(model);
                 }
             } else {
-                const model = item.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+                const model = item.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
                 if (model.IsPlanar()) {
                     const { curve2d, placement } = model.GetPlaneCurve(false);
                     normalizePlacement(curve2d, placement, placements);
-                    contours2d.push(new c3d.Contour([curve2d], true));
+                    contours2d.push(new gk.Contour([curve2d], true));
                 } else {
                     curves3d.push(model);
                 }
@@ -75,21 +75,21 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
         const item = inst.GetSpaceItem()!;
 
         let placement;
-        if (item.IsA() === c3d.SpaceType.ContourOnPlane) {
-            const model = item.Cast<c3d.ContourOnPlane>(item.IsA());
+        if (item.IsA() === gk.SpaceType.ContourOnPlane) {
+            const model = item.Cast<gk.ContourOnPlane>(item.IsA());
             this.surface = model.GetSurface();
             placement = model.GetPlacement();
-        } else if (item.IsA() === c3d.SpaceType.ContourOnSurface) {
-            const model = item.Cast<c3d.ContourOnSurface>(item.IsA());
+        } else if (item.IsA() === gk.SpaceType.ContourOnSurface) {
+            const model = item.Cast<gk.ContourOnSurface>(item.IsA());
             this.surface = model.GetSurface();
-            placement = new c3d.Placement3D();
+            placement = new gk.Placement3D();
         } else {
-            const curve = item.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+            const curve = item.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
             if (curve.IsPlanar()) {
                 placement = curve.GetPlaneCurve(false).placement;
-                this.surface = new c3d.Plane(placement, 0);
+                this.surface = new gk.Plane(placement, 0);
             } else {
-                placement = new c3d.Placement3D();
+                placement = new gk.Placement3D();
             }
         }
         this._placement = placement;
@@ -107,11 +107,11 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
 
         this._regions = regions;
         const contours = [];
-        const placements = new Set<c3d.Placement3D>();
+        const placements = new Set<gk.Placement3D>();
         for (const region of regions) {
             const inst = this.db.lookup(region);
             const item = inst.GetPlaneItem()!;
-            const model = item.Cast<c3d.Region>(c3d.PlaneType.Region);
+            const model = (item as gk.KernelCompatObject).Cast<gk.Region>(gk.PlaneType.Region);
             const placement = inst.GetPlacement();
             for (let i = 0, l = model.GetContoursCount(); i < l; i++) {
                 const contour = model.GetContour(i)!;
@@ -122,7 +122,7 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
         if (placements.size > 1)
             throw new Error("All regions must be on same placement");
         this.contours2d = contours;
-        this.surface = new c3d.Plane([...placements][0], 0);
+        this.surface = new gk.Plane([...placements][0], 0);
 
         const bbox = new THREE.Box3();
         for (const region of regions)
@@ -143,7 +143,7 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
         const fsurface = model.GetSurface();
 
         const u = fsurface.GetUMid(), v = fsurface.GetVMid();
-        const p = fsurface.PointOn(new c3d.CartPoint(u, v));
+        const p = fsurface.PointOn(new gk.CartPoint(u, v));
         this._center = point2point(p);
     }
 

@@ -1,7 +1,7 @@
 import { CompositeDisposable, Disposable } from 'event-kit';
 import { render } from 'preact';
 import _ from "underscore-plus";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import * as cmd from "../../command/Command";
 import { EditorLike } from '../../command/Command';
 import { RebuildCommand } from '../../commands/CommandLike';
@@ -19,17 +19,17 @@ export class Model {
         const { editor: { db }, solid } = this;
         if (solid === undefined) return [];
 
-        const result: c3d.Creator[] = [];
+        const result: gk.Creator[] = [];
         const model = db.lookup(solid);
         for (let i = 0, l = model.GetCreatorsCount(); i < l; i++) {
             const creator = model.GetCreator(i)!;
-            result.push(creator.Cast<c3d.Creator>(creator.IsA()));
+            result.push(creator.Cast<gk.Creator>(creator.IsA()));
         }
 
         return result;
     }
 
-    hoverCreator(creator: c3d.Creator, e: MouseEvent) {
+    hoverCreator(creator: gk.Creator, e: MouseEvent) {
         const { solid, editor: { db, selection: { hovered } } } = this;
         if (solid === undefined) throw new Error("invalid precondition");
 
@@ -39,14 +39,14 @@ export class Model {
 
         for (const topo of model.GetItems()) {
             if (name.IsChild(topo)) {
-                if (topo.IsA() === c3d.TopologyType.Face) {
-                    const index = model.GetFaceIndex(topo.Cast<c3d.Face>(c3d.TopologyType.Face));
+                if (topo.IsA() === gk.TopologyType.Face) {
+                    const index = model.GetFaceIndex((topo as gk.KernelCompatObject).Cast<gk.Face>(gk.TopologyType.Face));
                     const { views } = db.lookupTopologyItemById(visual.Face.simpleName(solid.simpleName, index))
                     const view = views.values().next().value as visual.Face;
                     hovered.addFace(view);
                     result.push(view);
-                } else if (topo.IsA() === c3d.TopologyType.CurveEdge) {
-                    const index = model.GetEdgeIndex(topo.Cast<c3d.CurveEdge>(c3d.TopologyType.CurveEdge));
+                } else if (topo.IsA() === gk.TopologyType.CurveEdge) {
+                    const index = model.GetEdgeIndex((topo as gk.KernelCompatObject).Cast<gk.CurveEdge>(gk.TopologyType.CurveEdge));
                     const id = visual.CurveEdge.simpleName(solid.simpleName, index);
                     if (db.hasTopologyItem(id)) {
                         const { views } = db.lookupTopologyItemById(id)
@@ -67,7 +67,7 @@ export class Model {
         this.editor.enqueue(command);
     }
 
-    selectCreator(creator: c3d.Creator, e: MouseEvent) {
+    selectCreator(creator: gk.Creator, e: MouseEvent) {
         const selected = this.hoverCreator(creator, e);
         const editor = this.editor;
         editor.enqueue(new CreatorChangeSelectionCommand(editor, selected, this.keypress.event2modifier(e)));
@@ -110,7 +110,7 @@ export default (editor: Editor) => {
 
             const result = <ol class="h-[42px] absolute bottom-0 w-full pl-2 py-0.5 flex flex-row justify-start space-x-0.5 items-center overflow-x-auto">
                 {creators.map((creator, index) => {
-                    const Z = `plasticity-creator-${_.dasherize(c3d.CreatorType[creator.IsA()])}`;
+                    const Z = `plasticity-creator-${_.dasherize(gk.CreatorType[creator.IsA()])}`;
                     // @ts-expect-error("not sure how to type this")
                     return <li><Z creator={creator} index={index} item={solid} model={model}></Z></li>
                 })}
@@ -125,9 +125,9 @@ export default (editor: Editor) => {
         set index(index: number) { this._index = index }
         get index() { return this._index }
 
-        private _creator!: c3d.Creator;
+        private _creator!: gk.Creator;
         get creator() { return this._creator }
-        set creator(p: c3d.Creator) { this._creator = p }
+        set creator(p: gk.Creator) { this._creator = p }
 
         private _item!: visual.Item;
         get item() { return this._item }
@@ -150,8 +150,8 @@ export default (editor: Editor) => {
         render() {
             render(
                 <button class="p-2 shadow-lg first:rounded-l last:rounded-r bg-neutral-800 group hover:bg-neutral-700" onPointerEnter={this.pointerEnter} onPointerLeave={this.pointerLeave} onPointerDown={this.pointerDown} tabIndex={-1}>
-                    <plasticity-icon name={_.dasherize(c3d.CreatorType[this.creator.IsA()])}></plasticity-icon>
-                    <plasticity-tooltip placement="top">{c3d.CreatorType[this.creator.IsA()]}</plasticity-tooltip>
+                    <plasticity-icon name={_.dasherize(gk.CreatorType[this.creator.IsA()])}></plasticity-icon>
+                    <plasticity-tooltip placement="top">{gk.CreatorType[this.creator.IsA()]}</plasticity-tooltip>
                 </button>
                 , this);
         }
@@ -176,7 +176,7 @@ export default (editor: Editor) => {
     }
     customElements.define('plasticity-creator', Creator);
 
-    for (const key in c3d.CreatorType) {
+    for (const key in gk.CreatorType) {
         class Anon extends Creator { };
         customElements.define(`plasticity-creator-${_.dasherize(key)}`, Anon);
     }

@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import * as gk from '../../kernel/kernel';
 import { AbstractFactory } from "../../command/AbstractFactory";
 import { NoOpError } from '../../command/GeometryFactory';
 import { TemporaryObject } from "../../editor/DatabaseLike";
@@ -7,7 +6,6 @@ import { EditorSignals } from "../../editor/EditorSignals";
 import { Empty } from "../../editor/Empties";
 import MaterialDatabase from "../../editor/MaterialDatabase";
 import { Scene } from "../../editor/Scene";
-import { deunit, mat2mat, point2point, vec2vec } from "../../util/Conversion";
 import { MoveParams, RotateParams, ScaleParams } from "./TranslateItemFactory";
 
 abstract class EmptyFactory extends AbstractFactory<Empty> {
@@ -36,47 +34,59 @@ abstract class TranslateFactory extends EmptyFactory {
 
     protected readonly _matrix = new THREE.Matrix4();
     get matrix(): THREE.Matrix4 {
-        const { transform, _matrix } = this;
-        const mat = transform.GetMatrix();
-        mat2mat(mat, _matrix);
-        return _matrix;
+        return this.computeMatrix(this._matrix);
     }
 
-    // This is confusing. But view units are meters and model units are centimeters, as per usual.
-    // this.matrix pivot is in model units. So any view level transforms (e.g., update) need to deunit just that part.
+    // View units are meters and model units are centimeters; TranslateEmpty operates
+    // in view coordinates directly via THREE.Matrix4.
     private readonly tmp = new THREE.Matrix4();
     get deunitMatrix() {
-        const { tmp, matrix } = this;
-        const de = deunit(1);
-        tmp.copy(matrix);
-        tmp.elements[12] *= de;
-        tmp.elements[13] *= de;
-        tmp.elements[14] *= de;
-        return tmp
+        return this.tmp.copy(this.matrix);
     }
 
     async doUpdate(abortEarly: () => boolean) {
-        const { items, originalTransforms, deunitMatrix: mat } = this;
+        const { items, originalTransforms } = this;
         let result: TemporaryObject[] = [];
+        let delta: THREE.Matrix4;
+        try {
+            delta = this.deunitMatrix;
+        } catch (e) {
+            if (e instanceof NoOpError) {
+                delta = new THREE.Matrix4();
+            } else {
+                throw e;
+            }
+        }
+        const combined = new THREE.Matrix4();
         for (const [i, item] of items.entries()) {
-            mat.multiply(originalTransforms[i]);
-            const temp = translateTemporary(item, mat);
+            combined.copy(delta).multiply(originalTransforms[i]);
+            const temp = translateTemporary(item, combined);
             result.push(temp);
         }
         return await Promise.all(result);
     }
 
     protected async doCommit() {
-        const { items, originalTransforms, deunitMatrix: mat } = this;
-        const transform = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), scale: new THREE.Vector3 };
+        const { items, originalTransforms } = this;
+        const delta = this.deunitMatrix;
+        const combined = new THREE.Matrix4();
+        const transform = {
+            position: new THREE.Vector3(),
+            quaternion: new THREE.Quaternion(),
+            scale: new THREE.Vector3(1, 1, 1),
+        };
         for (const [i, item] of items.entries()) {
-            mat.multiply(originalTransforms[i]).decompose(transform.position, transform.quaternion, transform.scale)
-            this.scene.setTransform(this.items[0], transform);
+            combined.copy(delta).multiply(originalTransforms[i]).decompose(transform.position, transform.quaternion, transform.scale);
+            this.scene.setTransform(item, {
+                position: transform.position.clone(),
+                quaternion: transform.quaternion.clone(),
+                scale: transform.scale.clone(),
+            });
         }
         return this.items;
     }
 
-    protected abstract get transform(): gk.TransformValues
+    protected abstract computeMatrix(target: THREE.Matrix4): THREE.Matrix4;
 
     get originalItem() { return this.items }
 }
@@ -85,28 +95,29 @@ export class MoveEmptyFactory extends TranslateFactory implements MoveParams {
     move = new THREE.Vector3();
     pivot!: THREE.Vector3;
 
-    protected get transform(): gk.TransformValues {
+    protected computeMatrix(target: THREE.Matrix4): THREE.Matrix4 {
         const { move } = this;
-
         if (move.manhattanLength() < 10e-6) throw new NoOpError();
-
-        const params = new gk.TransformValues();
-        params.Move(vec2vec(move));
-        return params;
+        return target.makeTranslation(move.x, move.y, move.z);
     }
 }
 
 export class ScaleEmptyFactory extends TranslateFactory implements ScaleParams {
     pivot = new THREE.Vector3();
     scale = new THREE.Vector3(1, 1, 1);
-    protected get transform(): gk.TransformValues {
+
+    protected computeMatrix(target: THREE.Matrix4): THREE.Matrix4 {
         const { scale, pivot } = this;
-        return new gk.TransformValues(scale.x, scale.y, scale.z, point2point(pivot));
+        if (scale.x === 1 && scale.y === 1 && scale.z === 1) throw new NoOpError();
+        _sub.makeTranslation(-pivot.x, -pivot.y, -pivot.z);
+        _mul.makeScale(scale.x, scale.y, scale.z);
+        _add.makeTranslation(pivot.x, pivot.y, pivot.z);
+        return target.copy(_add).multiply(_mul).multiply(_sub);
     }
 }
 
 export class RotateEmptyFactory extends TranslateFactory implements RotateParams {
-    pivot!: THREE.Vector3
+    pivot = new THREE.Vector3();
     axis = new THREE.Vector3(1, 0, 0);
     angle = 0;
 
@@ -115,8 +126,6 @@ export class RotateEmptyFactory extends TranslateFactory implements RotateParams
         this.angle = THREE.MathUtils.degToRad(degrees);
     }
 
-    // I'm honestly not sure why we can't use apply matrices as in TranslateFactory above,
-    // but this works instead.
     async doUpdate(abortEarly: () => boolean) {
         const { items, pivot: point, axis, angle, originalTransforms } = this;
         axis.normalize();
@@ -128,18 +137,14 @@ export class RotateEmptyFactory extends TranslateFactory implements RotateParams
         return await Promise.all(result);
     }
 
-    protected get transform(): gk.TransformValues {
-        const { axis, angle, pivot: point } = this;
-
+    protected computeMatrix(target: THREE.Matrix4): THREE.Matrix4 {
+        const { axis, angle, pivot } = this;
         if (angle === 0) throw new NoOpError();
-
-        const mat = new gk.Matrix3D();
-        const p = point2point(point);
-        const v = vec2vec(axis, 1);
-        const axi = new gk.Axis3D(p, v);
-        const rotation = mat.Rotate(axi, angle);
-
-        return new gk.TransformValues(rotation);
+        const normalizedAxis = axis.clone().normalize();
+        _sub.makeTranslation(-pivot.x, -pivot.y, -pivot.z);
+        _mul.makeRotationAxis(normalizedAxis, angle);
+        _add.makeTranslation(pivot.x, pivot.y, pivot.z);
+        return target.copy(_add).multiply(_mul).multiply(_sub);
     }
 }
 

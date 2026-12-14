@@ -195,4 +195,147 @@ describe('Untested SMLib KernelResult methods', () => {
             }
         });
     });
+    describe('kernel.solids.cutBrep', () => {
+        test('plane cut splits 4x4x4 box into valid half-volume BRep', () => {
+            const created: RawHandle[] = [];
+            try {
+                const box = kernel.primitives.createBox({ center: [0, 0, 0], size: [4, 4, 4] });
+                expect(box.ok).toBe(true);
+                if (!box.ok) return;
+                created.push(box.value);
+
+                expect(kernel.solids.cutBrep).toBeDefined();
+                const cutRes = kernel.solids.cutBrep!({
+                    target: box.value,
+                    planeOrigin: [0, 0, 0],
+                    planeNormal: [1, 0, 0],
+                });
+                expect(cutRes.ok).toBe(true);
+                if (!cutRes.ok) return;
+                created.push(cutRes.value.handle);
+
+                const props = kernel.queries.computeMassProperties(cutRes.value.handle);
+                expect(props.ok).toBe(true);
+                if (props.ok) {
+                    // SmApiCut trims the positive half-space without capping the cut plane (5-face open shell).
+                    expect(props.value.faceCount).toBe(5);
+                    expect(props.value.surfaceArea).toBeCloseTo(48, 1);
+                    expect(props.value.centroid[0]).toBeCloseTo(-1, 2);
+                    expect(props.value.boundingBox[0]).toBeCloseTo(-2, 2);
+                    expect(props.value.boundingBox[3]).toBeCloseTo(0, 2);
+                    expect(props.value.isClosed).toBe(false);
+                    expect(props.value.volume).toBe(0);
+                }
+            } finally {
+                disposeAll(created);
+            }
+        });
+
+        test('cutter BRep cut produces valid split result', () => {
+            const created: RawHandle[] = [];
+            try {
+                const box = kernel.primitives.createBox({ center: [0, 0, 0], size: [4, 4, 4] });
+                const cutter = kernel.primitives.createBox({ center: [2, 0, 0], size: [4, 6, 6] });
+                expect(box.ok && cutter.ok).toBe(true);
+                if (!box.ok || !cutter.ok) return;
+                created.push(box.value, cutter.value);
+
+                const cutRes = kernel.solids.cutBrep!({
+                    target: box.value,
+                    cutter: cutter.value,
+                });
+                expect(cutRes.ok).toBe(true);
+                if (!cutRes.ok) return;
+                created.push(cutRes.value.handle);
+
+                const props = kernel.queries.computeMassProperties(cutRes.value.handle);
+                expect(props.ok).toBe(true);
+                if (props.ok) {
+                    expect(props.value.volume).toBeGreaterThan(0);
+                    expect(props.value.volume).toBeLessThan(64);
+                    expect(props.value.isClosed).toBe(true);
+                }
+            } finally {
+                disposeAll(created);
+            }
+        });
+    });
+
+    describe('kernel.solids.createPlanarRegion', () => {
+        test('creates planar region from outer rectangle loop without holes', () => {
+            const created: RawHandle[] = [];
+            try {
+                const outer = kernel.curves.createRectangle({
+                    center: [0, 0, 0],
+                    normal: [0, 0, 1],
+                    xAxis: [1, 0, 0],
+                    width: 6,
+                    height: 4,
+                });
+                expect(outer.ok).toBe(true);
+                if (!outer.ok) return;
+                created.push(outer.value);
+
+                expect(kernel.solids.createPlanarRegion).toBeDefined();
+                const region = kernel.solids.createPlanarRegion!({
+                    planeOrigin: [0, 0, 0],
+                    planeNormal: [0, 0, 1],
+                    outerLoopCurves: [outer.value],
+                });
+                expect(region.ok).toBe(true);
+                if (!region.ok) return;
+                created.push(region.value.handle);
+
+                const props = kernel.queries.computeMassProperties(region.value.handle);
+                expect(props.ok).toBe(true);
+                if (props.ok) {
+                    expect(props.value.surfaceArea).toBeCloseTo(24, 1);
+                    expect(props.value.faceCount).toBe(1);
+                }
+            } finally {
+                disposeAll(created);
+            }
+        });
+
+        test('creates planar region with inner circular hole subtracting area accurately', () => {
+            const created: RawHandle[] = [];
+            try {
+                const outer = kernel.curves.createRectangle({
+                    center: [0, 0, 0],
+                    normal: [0, 0, 1],
+                    xAxis: [1, 0, 0],
+                    width: 10,
+                    height: 10,
+                });
+                const hole = kernel.curves.createCircle({
+                    center: [0, 0, 0],
+                    normal: [0, 0, 1],
+                    radius: 2,
+                });
+                expect(outer.ok && hole.ok).toBe(true);
+                if (!outer.ok || !hole.ok) return;
+                created.push(outer.value, hole.value);
+
+                const region = kernel.solids.createPlanarRegion!({
+                    planeOrigin: [0, 0, 0],
+                    planeNormal: [0, 0, 1],
+                    outerLoopCurves: [outer.value],
+                    innerHoleLoops: [[hole.value]],
+                });
+                expect(region.ok).toBe(true);
+                if (!region.ok) return;
+                created.push(region.value.handle);
+
+                const props = kernel.queries.computeMassProperties(region.value.handle);
+                expect(props.ok).toBe(true);
+                if (props.ok) {
+                    const expectedArea = 100 - Math.PI * 4;
+                    expect(props.value.surfaceArea).toBeCloseTo(expectedArea, 1);
+                    expect(props.value.faceCount).toBe(1);
+                }
+            } finally {
+                disposeAll(created);
+            }
+        });
+    });
 });

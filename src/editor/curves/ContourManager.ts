@@ -1,4 +1,5 @@
 import * as c3d from '../../kernel/kernel';
+import { HandleRef } from '../../kernel/index';
 import { DatabaseProxy } from '../DatabaseProxy';
 import { GeometryDatabase } from '../GeometryDatabase';
 import * as visual from "../../visual_model/VisualModel";
@@ -55,7 +56,9 @@ export default class ContourManager extends DatabaseProxy {
     async addItem(model: c3d.Solid, agent?: Agent): Promise<visual.Solid>;
     async addItem(model: c3d.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
     async addItem(model: c3d.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
-    async addItem(model: c3d.Item, agent: Agent = 'user'): Promise<visual.Item> {
+    async addItem(model: HandleRef, agent?: Agent): Promise<visual.Solid>;
+    async addItem(model: c3d.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
+    async addItem(model: c3d.Item | HandleRef, agent: Agent = 'user'): Promise<visual.Item> {
         const result = await this.db.addItem(model, agent);
         if (result instanceof visual.SpaceInstance) {
             await this.addCurve(result);
@@ -67,7 +70,9 @@ export default class ContourManager extends DatabaseProxy {
     async replaceItem<T extends visual.SpaceItem>(from: visual.SpaceInstance<T>, model: c3d.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
     async replaceItem<T extends visual.PlaneItem>(from: visual.PlaneInstance<T>, model: c3d.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
     async replaceItem(from: visual.Item, model: c3d.Item, agent?: Agent): Promise<visual.Item>;
-    async replaceItem(from: visual.Item, to: c3d.Item): Promise<visual.Item> {
+    async replaceItem(from: visual.Solid, model: HandleRef, agent?: Agent): Promise<visual.Solid>;
+    async replaceItem(from: visual.Item, model: c3d.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
+    async replaceItem(from: visual.Item, to: c3d.Item | HandleRef): Promise<visual.Item> {
         const result = await this.db.replaceItem(from, to);
         if (from instanceof visual.SpaceInstance) {
             await this.removeCurve(from);

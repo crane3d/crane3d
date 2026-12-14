@@ -1,4 +1,5 @@
 import * as c3d from '../kernel/kernel';
+import { HandleRef } from '../kernel/index';
 import { GConstructor } from "../util/Util";
 import { Agent, ControlPointData, DatabaseLike, MaterialOverride, TemporaryObject, TopologyData } from "./DatabaseLike";
 import * as visual from "../visual_model/VisualModel";
@@ -11,7 +12,9 @@ export class DatabaseProxy implements DatabaseLike {
     async addItem(model: c3d.Solid, agent?: Agent): Promise<visual.Solid>;
     async addItem(model: c3d.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
     async addItem(model: c3d.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
-    async addItem(model: c3d.Item, agent: Agent = 'user'): Promise<visual.Item> {
+    async addItem(model: HandleRef, agent?: Agent): Promise<visual.Solid>;
+    async addItem(model: c3d.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
+    async addItem(model: c3d.Item | HandleRef, agent: Agent = 'user'): Promise<visual.Item> {
         return this.db.addItem(model, agent);
     }
 
@@ -19,7 +22,9 @@ export class DatabaseProxy implements DatabaseLike {
     async replaceItem<T extends visual.SpaceItem>(from: visual.SpaceInstance<T>, model: c3d.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
     async replaceItem<T extends visual.PlaneItem>(from: visual.PlaneInstance<T>, model: c3d.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
     async replaceItem(from: visual.Item, model: c3d.Item, agent?: Agent): Promise<visual.Item>;
-    async replaceItem(from: visual.Item, to: c3d.Item): Promise<visual.Item> {
+    async replaceItem(from: visual.Solid, model: HandleRef, agent?: Agent): Promise<visual.Solid>;
+    async replaceItem(from: visual.Item, model: c3d.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
+    async replaceItem(from: visual.Item, to: c3d.Item | HandleRef): Promise<visual.Item> {
         return this.db.replaceItem(from, to);
     }
 
@@ -36,15 +41,15 @@ export class DatabaseProxy implements DatabaseLike {
         return this.db.duplicate(item);
     }
 
-    addPhantom(object: c3d.Item, materials?: MaterialOverride): Promise<TemporaryObject> {
+    addPhantom(object: c3d.Item | HandleRef, materials?: MaterialOverride): Promise<TemporaryObject> {
         return this.db.addPhantom(object, materials);
     }
 
-    addTemporaryItem(object: c3d.Item): Promise<TemporaryObject> {
+    addTemporaryItem(object: c3d.Item | HandleRef): Promise<TemporaryObject> {
         return this.db.addTemporaryItem(object);
     }
 
-    replaceWithTemporaryItem(from: visual.Item, to: c3d.Item): Promise<TemporaryObject> {
+    replaceWithTemporaryItem(from: visual.Item, to: c3d.Item | HandleRef): Promise<TemporaryObject> {
         return this.db.replaceWithTemporaryItem(from, to);
     }
 
@@ -65,6 +70,10 @@ export class DatabaseProxy implements DatabaseLike {
     lookup(object: visual.Item): c3d.Item;
     lookup(object: visual.Item): c3d.Item {
         return this.db.lookup(object);
+    }
+
+    lookupHandle(object: visual.Item): HandleRef | undefined {
+        return this.db.lookupHandle?.(object);
     }
 
     lookupItemById(id: c3d.SimpleName): { view: visual.Item, model: c3d.Item } {

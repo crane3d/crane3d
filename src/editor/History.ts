@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { ProxyCamera } from '../components/viewport/ProxyCamera';
 import * as c3d from '../kernel/kernel';
+import { HandleRef } from '../kernel/index';
 import { RefCounter } from '../util/Util';
 import * as visual from "../visual_model/VisualModel";
 import ContourManager from './curves/ContourManager';
@@ -28,6 +29,10 @@ export class Memento {
         readonly crosses: CrossPointMemento,
         readonly curves: CurveMemento,
     ) { }
+
+    dispose() {
+        this.db.dispose();
+    }
 }
 
 export class GeometryMemento {
@@ -38,7 +43,17 @@ export class GeometryMemento {
         readonly topologyModel: ReadonlyMap<string, TopologyData>,
         readonly controlPointModel: ReadonlyMap<string, ControlPointData>,
         readonly automatics: ReadonlySet<c3d.SimpleName>,
+        readonly handleModel: ReadonlyMap<c3d.SimpleName, HandleRef> = new Map(),
     ) { }
+
+    private _disposed = false;
+    dispose() {
+        if (this._disposed) return;
+        this._disposed = true;
+        for (const handle of this.handleModel.values()) {
+            handle.release();
+        }
+    }
 
     async serialize(): Promise<Buffer> {
         const { memory } = await c3d.Writer.WriteItems_async(this.model);
@@ -303,8 +318,25 @@ export class History {
         const after = this.originator.saveToMemento();
         const item = { name, before, after };
         this._undoStack.push(item);
+        for (const dropped of this._redoStack) {
+            dropped.before.dispose();
+            dropped.after.dispose();
+        }
         this._redoStack.length = 0;
         this.signals.historyAdded.dispatch();
+    }
+
+    clear() {
+        for (const item of this._undoStack) {
+            item.before.dispose();
+            item.after.dispose();
+        }
+        for (const item of this._redoStack) {
+            item.before.dispose();
+            item.after.dispose();
+        }
+        this._undoStack.length = 0;
+        this._redoStack.length = 0;
     }
 
     undo(): boolean {

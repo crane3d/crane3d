@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial';
 import * as c3d from '../kernel/kernel';
+import { HandleRef } from '../kernel/index';
 import * as visual from '../visual_model/VisualModel';
 import { BetterRaycastingPointsMaterial } from '../visual_model/VisualModelRaycasting';
 import { SolidCopierPool } from './SolidCopier';
@@ -30,13 +31,16 @@ export interface DatabaseLike {
     addItem(model: c3d.Solid, agent?: Agent): Promise<visual.Solid>;
     addItem(model: c3d.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
     addItem(model: c3d.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
-    addItem(model: c3d.Item, agent?: Agent): Promise<visual.Item>;
+    addItem(model: HandleRef, agent?: Agent): Promise<visual.Solid>;
+    addItem(model: c3d.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
 
     replaceItem(from: visual.Solid, model: c3d.Solid, agent?: Agent): Promise<visual.Solid>;
     replaceItem<T extends visual.SpaceItem>(from: visual.SpaceInstance<T>, model: c3d.SpaceInstance, agent?: Agent): Promise<visual.SpaceInstance<visual.Curve3D>>;
     replaceItem<T extends visual.PlaneItem>(from: visual.PlaneInstance<T>, model: c3d.PlaneInstance, agent?: Agent): Promise<visual.PlaneInstance<visual.Region>>;
     replaceItem(from: visual.Item, model: c3d.Item, agent?: Agent): Promise<visual.Item>;
-    replaceItem(from: visual.Item, model: c3d.Item): Promise<visual.Item>;
+    replaceItem(from: visual.Solid, model: HandleRef, agent?: Agent): Promise<visual.Solid>;
+    replaceItem(from: visual.Item, model: c3d.Item | HandleRef, agent?: Agent): Promise<visual.Item>;
+    replaceItem(from: visual.Item, model: c3d.Item | HandleRef): Promise<visual.Item>;
 
     removeItem(view: visual.Item, agent?: Agent): Promise<void>;
 
@@ -45,9 +49,9 @@ export interface DatabaseLike {
     duplicate<T extends visual.PlaneItem>(model: visual.PlaneInstance<T>): Promise<visual.PlaneInstance<T>>;
     duplicate(model: visual.CurveEdge): Promise<visual.SpaceInstance<visual.Curve3D>>;
 
-    addPhantom(object: c3d.Item, materials?: MaterialOverride): Promise<TemporaryObject>;
-    addTemporaryItem(object: c3d.Item): Promise<TemporaryObject>;
-    replaceWithTemporaryItem(from: visual.Item, object: c3d.Item): Promise<TemporaryObject>;
+    addPhantom(object: c3d.Item | HandleRef, materials?: MaterialOverride): Promise<TemporaryObject>;
+    addTemporaryItem(object: c3d.Item | HandleRef): Promise<TemporaryObject>;
+    replaceWithTemporaryItem(from: visual.Item, object: c3d.Item | HandleRef): Promise<TemporaryObject>;
     optimization<T>(from: visual.Item, fast: () => T, ifDisallowed: () => T): T;
 
     clearTemporaryObjects(): void;
@@ -58,6 +62,7 @@ export interface DatabaseLike {
     lookup(object: visual.SpaceInstance<visual.Curve3D>): c3d.SpaceInstance;
     lookup(object: visual.PlaneInstance<visual.Region>): c3d.PlaneInstance;
     lookup(object: visual.Item): c3d.Item;
+    lookupHandle?(object: visual.Item): HandleRef | undefined;
 
     // TODO: rename lookup by version
     lookupItemById(id: c3d.SimpleName): { view: visual.Item; model: c3d.Item; };

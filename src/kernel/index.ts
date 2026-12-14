@@ -1,4 +1,5 @@
 import type { IKernel } from './interfaces';
+import { KernelExecutionQueue } from './queue';
 import { SmlibKernel } from './smlib';
 
 export * from './types';
@@ -18,4 +19,13 @@ export function getKernel(): IKernel {
 
 export function setKernelForTesting(kernel: IKernel | null): void {
     activeKernel = kernel;
+}
+
+let activeQueue: KernelExecutionQueue | null = null;
+
+export function getKernelQueue(): KernelExecutionQueue {
+    if (activeQueue === null) {
+        activeQueue = new KernelExecutionQueue();
+    }
+    return activeQueue;
 }

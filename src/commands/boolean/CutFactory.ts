@@ -7,9 +7,7 @@ import { GeometryFactory, PhantomInfo, ValidationError } from '../../command/Geo
 import { ConstructionPlane } from "../../editor/snaps/ConstructionPlaneSnap";
 import { PlaneSnap } from "../../editor/snaps/PlaneSnap";
 import { X, Y, Z } from "../../util/Constants";
-import { composeMainName, ContourAndPlacement, deunit } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
-import { ExtrudeSurfaceFactory } from "../extrude/ExtrudeSurfaceFactory";
 
 export interface CutParams {
     mergingFaces: boolean;
@@ -57,36 +55,6 @@ const x_placement_simple = makeSimplePlacement(X);
 const y_placement_simple = makeSimplePlacement(Y);
 const z_placement_simple = makeSimplePlacement(Z);
 
-function createHalfSpaceBox(
-    kernel: IKernel,
-    planeOrigin: THREE.Vector3,
-    outwardNormal: THREE.Vector3,
-    boxSize: number
-): RawHandle {
-    const n = outwardNormal.clone().normalize();
-    const refUp = Math.abs(n.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
-    const basisX = new THREE.Vector3().crossVectors(refUp, n).normalize();
-    const basisY = new THREE.Vector3().crossVectors(n, basisX).normalize();
-    const center = planeOrigin.clone().addScaledVector(n, -boxSize / 2);
-
-    const mat = new THREE.Matrix4().makeBasis(basisX, basisY, n);
-    mat.setPosition(center);
-
-    const boxRes = kernel.primitives.createBox({
-        center: [0, 0, 0],
-        size: [boxSize, boxSize, boxSize],
-    });
-    if (!boxRes.ok) throw new Error(boxRes.error.message);
-    const rawBox = boxRes.value;
-    try {
-        const trRes = kernel.lifecycle.transformHandle(rawBox, mat.elements as unknown as Mat4);
-        if (!trRes.ok) throw new Error(trRes.error.message);
-        return trRes.value;
-    } finally {
-        kernel.lifecycle.disposeHandle(rawBox);
-    }
-}
-
 function cutSolidByPlaneSmlib(
     kernel: IKernel,
     solidRaw: RawHandle,
@@ -108,26 +76,23 @@ function cutSolidByPlaneSmlib(
         return [new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); })];
     }
 
-    const diag = Math.max(box3.getSize(new THREE.Vector3()).length(), 1.0);
-    const boxSize = diag * 8;
-
+    const originVec: Vec3 = [planeOrigin.x, planeOrigin.y, planeOrigin.z];
     const results: HandleRef[] = [];
     for (const sign of [1, -1]) {
-        const halfNormal = normal.clone().multiplyScalar(sign);
-        let halfBox: RawHandle | undefined;
-        try {
-            halfBox = createHalfSpaceBox(kernel, planeOrigin, halfNormal, boxSize);
-            const inter = kernel.solids.booleanIntersect({ target: solidRaw, tools: [halfBox] });
-            if (inter.ok) {
-                const mp = kernel.queries.computeMassProperties(inter.value.handle);
-                if (mp.ok && mp.value.volume > 1e-9 && mp.value.faceCount > 0) {
-                    results.push(new HandleRef(inter.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); }));
-                } else {
-                    kernel.lifecycle.disposeHandle(inter.value.handle);
-                }
+        const cutNormal: Vec3 = [normal.x * sign, normal.y * sign, normal.z * sign];
+        const cutRes = kernel.solids.cutBrep({
+            target: solidRaw,
+            planeOrigin: originVec,
+            planeNormal: cutNormal,
+            removeCutPortions: true,
+        });
+        if (cutRes.ok) {
+            const mp = kernel.queries.computeMassProperties(cutRes.value.handle);
+            if (mp.ok && mp.value.volume > 1e-9 && mp.value.faceCount > 0) {
+                results.push(new HandleRef(cutRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); }));
+            } else {
+                kernel.lifecycle.disposeHandle(cutRes.value.handle);
             }
-        } finally {
-            if (halfBox) kernel.lifecycle.disposeHandle(halfBox);
         }
     }
 
@@ -145,38 +110,16 @@ function cutSolidByCurveSmlib(
     curveRaw: RawHandle,
     constructionPlane?: ConstructionPlane | PlaneSnap
 ): HandleRef[] {
-    const sampleRes = kernel.curves.sampleCurve({ handle: curveRaw, chordTolerance: 0.01 });
-    if (!sampleRes.ok) throw new Error(sampleRes.error.message);
-    const rawPts = sampleRes.value.positions;
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i + 2 < rawPts.length; i += 3) {
-        pts.push(new THREE.Vector3(rawPts[i], rawPts[i + 1], rawPts[i + 2]));
-    }
-    if (pts.length < 2) {
-        throw new ValidationError("Cutting curve has insufficient points");
-    }
+    const infoRes = kernel.queries.getCurveCanonicalInfo({ handle: curveRaw });
+    if (!infoRes.ok) throw new Error(infoRes.error.message);
+    const info = infoRes.value;
 
-    const p0 = pts[0];
-    const pLast = pts[pts.length - 1];
+    const p0 = new THREE.Vector3(...info.startPoint);
+    const pLast = new THREE.Vector3(...info.endPoint);
     const chord = pLast.clone().sub(p0);
     const chordLen = chord.length();
-    if (chordLen < 1e-7) {
+    if (chordLen < 1e-7 && !info.isClosed) {
         throw new ValidationError("Cutting curve is degenerate");
-    }
-    const chordDir = chord.clone().divideScalar(chordLen);
-
-    // Determine whether the curve is straight
-    let maxDev = 0;
-    let maxDevPt = pts[Math.floor(pts.length / 2)];
-    for (const pt of pts) {
-        const v = pt.clone().sub(p0);
-        const proj = v.dot(chordDir);
-        const perp = v.addScaledVector(chordDir, -proj);
-        const d = perp.length();
-        if (d > maxDev) {
-            maxDev = d;
-            maxDevPt = pt;
-        }
     }
 
     const bboxRes = kernel.queries.getBoundingBox(solidRaw);
@@ -187,8 +130,8 @@ function cutSolidByCurveSmlib(
         new THREE.Vector3(maxX, maxY, maxZ)
     );
 
-    if (maxDev < 1e-4) {
-        // Straight line cut
+    if (info.curveType === 'line') {
+        // Straight line cut: native SMLib plane cut
         let extDir = constructionPlane?.n?.clone().normalize() ?? new THREE.Vector3(0, 0, 1);
         let plane = new THREE.Plane().setFromCoplanarPoints(p0, pLast, p0.clone().add(extDir));
         if (!wouldCut(box3, plane)) {
@@ -201,13 +144,19 @@ function cutSolidByCurveSmlib(
         return cutSolidByPlaneSmlib(kernel, solidRaw, p0, plane.normal);
     }
 
-    // Curved cut: determine curve plane normal from (maxDevPt - p0) x chordDir
-    const vMid = maxDevPt.clone().sub(p0);
-    const extDir = new THREE.Vector3().crossVectors(vMid, chordDir);
-    if (extDir.lengthSq() < 1e-12) {
-        extDir.copy(constructionPlane?.n ?? new THREE.Vector3(0, 0, 1));
+    // Curved cut: use native curve plane normal (or midpoint chord cross) and extrude cutting profile
+    const chordDir = chordLen > 1e-7 ? chord.clone().divideScalar(chordLen) : new THREE.Vector3(1, 0, 0);
+    let extDir: THREE.Vector3;
+    if (info.planeNormal) {
+        extDir = new THREE.Vector3(...info.planeNormal).normalize();
+    } else {
+        const midPt = new THREE.Vector3(...info.midpoint);
+        extDir = new THREE.Vector3().crossVectors(midPt.clone().sub(p0), chordDir);
+        if (extDir.lengthSq() < 1e-12) {
+            extDir.copy(constructionPlane?.n ?? new THREE.Vector3(0, 0, 1));
+        }
+        extDir.normalize();
     }
-    extDir.normalize();
 
     const perpDir = new THREE.Vector3().crossVectors(extDir, chordDir).normalize();
     const diag = Math.max(box3.getSize(new THREE.Vector3()).length(), chordLen, 1.0);
@@ -263,7 +212,6 @@ function cutSolidByCurveSmlib(
         const startOffset = minProj - pad;
         const totalHeight = (maxProj - minProj) + 2 * pad;
 
-        // Shift closed loop to startOffset along extDir, then extrude by totalHeight
         const shiftMat = new THREE.Matrix4().makeTranslation(
             extDir.x * startOffset,
             extDir.y * startOffset,
@@ -444,10 +392,9 @@ export class SplitFactory extends AbstractCutFactory {
                     try {
                         let toolSheet: RawHandle | undefined;
                         if (mode.tag === 'smlib-curve') {
-                            const sampleRes = kernel.curves.sampleCurve({ handle: mode.curveRef.raw, chordTolerance: 0.05 });
-                            if (!sampleRes.ok) throw new Error(sampleRes.error.message);
-                            const pos = sampleRes.value.positions;
-                            const pStart = new THREE.Vector3(pos[0], pos[1], pos[2]);
+                            const evStart = kernel.curves.evaluateCurve({ handle: mode.curveRef.raw, t: 0 });
+                            if (!evStart.ok) throw new Error(evStart.error.message);
+                            const pStart = new THREE.Vector3(...evStart.value.point);
                             const distToFace = faceOrigin.clone().sub(pStart).dot(faceNormal);
                             const bandHalf = 0.05;
                             const shift = distToFace - bandHalf;
@@ -668,18 +615,6 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
         return this.solids;
     }
 }
-
-const mesh_red = new THREE.MeshBasicMaterial();
-mesh_red.color.setHex(0xff0000);
-mesh_red.opacity = 0.1;
-mesh_red.transparent = true;
-mesh_red.fog = false;
-mesh_red.polygonOffset = true;
-mesh_red.polygonOffsetFactor = 0.1;
-mesh_red.polygonOffsetUnits = 1;
-
-const surface_red = mesh_red.clone();
-surface_red.side = THREE.DoubleSide;
 
 export function bestPlacementForCut(bbox: THREE.Box3, limit1: THREE.Vector3, limit2: THREE.Vector3): SimplePlacement3D | undefined {
     const plane = new THREE.Plane();

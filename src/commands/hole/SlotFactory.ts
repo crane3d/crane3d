@@ -3,7 +3,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { derive } from "../../command/FactoryBuilder";
 import { GeometryFactory, ValidationError } from "../../command/GeometryFactory";
-import { composeMainName, point2point, unit, vec2vec } from '../../util/Conversion';
+import { composeMainName, unit } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 
 export interface HoleParams {
@@ -31,22 +31,11 @@ abstract class HoleFactory extends GeometryFactory implements HoleParams {
     @derive(visual.Solid) get solid(): visual.Solid { throw '' }
     set solid(solid: visual.Solid | gk.Solid) { }
 
-    private _names?: gk.SNameMaker;
-    protected get names(): gk.SNameMaker {
-        if (!this._names) this._names = new gk.SNameMaker(composeMainName(gk.CreatorType.HoleSolid, this.db.version), gk.ESides.SideNone, 0);
-        return this._names;
-    }
-
-    abstract get params(): { params: gk.HoleValues, placement: gk.Placement3D };
-
     async calculate() {
         if ((this._solid?.model as unknown) instanceof HandleRef) {
             return this.calculateKernel(this._solid.model as unknown as HandleRef);
         }
-        const { _solid: { model: solid }, params: { params, placement }, names } = this;
-        const result = gk.ActionSolid.HoleSolid(solid, gk.CopyMode.Copy, placement, params, names);
-        if (result === null) throw new ValidationError();
-        return result;
+        throw new ValidationError('HoleFactory: solid missing SMLib HandleRef');
     }
 
     protected async calculateKernel(_solidRef: HandleRef): Promise<gk.Solid> {
@@ -80,34 +69,6 @@ export class SlotFactory extends HoleFactory implements SlotParams {
         this.tailAngle = THREE.MathUtils.degToRad(degrees);
     }
 
-
-    private readonly midpoint = new THREE.Vector3();
-    private readonly y = new THREE.Vector3();
-    private readonly z = new THREE.Vector3();
-    get params(): { params: gk.SlotValues, placement: gk.Placement3D } {
-        const { _solid: { model: solid }, _face: { model: face }, p1, p2 } = this;
-        const { width, depth, floorRadius, tailAngle, bottomWidth, bottomDepth, orientation, type } = this;
-        const { midpoint, y, z } = this;
-
-        z.set(0, 0, 1).applyQuaternion(orientation).normalize();
-        midpoint.copy(p1);
-        y.subVectors(p2, p1).normalize();
-        const placement = new gk.Placement3D();
-        placement.InitYZ(point2point(p1), vec2vec(y, 1), vec2vec(z, 1));
-
-        const params = new gk.SlotValues();
-        params.length = unit(p1.distanceTo(p2) * 2);
-        params.width = unit(width);
-        params.depth = unit(depth);
-        params.floorRadius = unit(floorRadius);
-        params.tailAngle = tailAngle;
-        params.bottomWidth = unit(bottomWidth);
-        params.bottomDepth = unit(bottomDepth);
-        params.type = type;
-        params.SetSurface(face.GetSurface().GetSurface());
-
-        return { params, placement }
-    }
 
     protected override async calculateKernel(solidRef: HandleRef): Promise<gk.Solid> {
         const kernel = getKernel();

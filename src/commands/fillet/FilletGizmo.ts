@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2";
 import * as gk from '../../kernel/kernel';
+import { getKernel } from '../../kernel/index';
 import { EditorLike, Mode } from "../../command/AbstractGizmo";
 import { CompositeGizmo } from "../../command/CompositeGizmo";
 import { AbstractAxialScaleGizmo, AbstractAxisGizmo, AngleGizmo, AxisHelper, CompositeHelper, lineGeometry, MagnitudeStateMachine, NumberHelper, sphereGeometry } from "../../command/MiniGizmos";
 import { groupBy } from "../../command/MultiFactory";
 import { CancellablePromise } from "../../util/CancellablePromise";
-import { point2point, vec2vec } from "../../util/Conversion";
 import { Helper } from "../../util/Helpers";
 import * as fillet from './FilletFactory';
 import { FilletParams } from './FilletFactory';
@@ -106,32 +106,48 @@ export class FilletSolidGizmo extends CompositeGizmo<FilletParams> {
 
     private placement(point?: THREE.Vector3): { point: THREE.Vector3, normal: THREE.Vector3 } {
         const { params: { edges }, editor: { db } } = this;
-        const models = edges.map(view => db.lookupTopologyItem(view));
-        const curveEdge = models[models.length - 1];
-
-        if (point !== undefined) {
-            const t = curveEdge.PointProjection(point2point(point))
-            const normal = vec2vec(curveEdge.EdgeNormal(t), 1);
-            const projected = point2point(curveEdge.Point(t));
-            return { point: projected, normal };
-        } else {
-            const normal = vec2vec(curveEdge.EdgeNormal(0.5), 1);
-            point = point2point(curveEdge.Point(0.5));
-            return { point, normal };
+        const edgeView = edges[edges.length - 1];
+        const handle = edgeView ? db.lookupHandle?.(edgeView.parentItem) : undefined;
+        let normal = new THREE.Vector3(0, 0, 1);
+        let projected = point ? point.clone() : new THREE.Vector3();
+        if (handle && edgeView) {
+            const kernel = getKernel();
+            const edgeInfo = kernel.queries.getEdgeInfo(handle.raw, edgeView.index);
+            if (edgeInfo.ok) {
+                if (point !== undefined) {
+                    const closest = kernel.queries.closestPointOnCurve({
+                        handle: handle.raw,
+                        edgeId: edgeView.index,
+                        point: [point.x, point.y, point.z],
+                    });
+                    if (closest.ok) {
+                        projected = new THREE.Vector3(...closest.value.point);
+                    }
+                } else {
+                    projected = new THREE.Vector3(...edgeInfo.value.midpoint);
+                }
+                const nSum = new THREE.Vector3();
+                for (const fid of edgeInfo.value.adjacentFaceIds) {
+                    const fi = kernel.queries.getFaceInfo(handle.raw, fid);
+                    if (fi.ok) nSum.add(new THREE.Vector3(...fi.value.normalAtCentroid));
+                }
+                if (nSum.lengthSq() > 1e-8) normal = nSum.normalize();
+            }
         }
+        return { point: projected, normal };
     }
 
     render(length: number) {
         this.main.render(length * Math.tan(Math.PI / 4));
     }
 
-    addVariable(point: THREE.Vector3, edge: gk.CurveEdge, t: number): FilletMagnitudeGizmo {
-        const normal = edge.EdgeNormal(t);
+    addVariable(point: THREE.Vector3, _edge: gk.CurveEdge, _t: number): FilletMagnitudeGizmo {
+        const normal = this.placement(point).normal;
         const gizmo = new FilletMagnitudeGizmo(`fillet:distance:${this.variables.length}`, this.editor);
         gizmo.relativeScale.setScalar(0.5);
         gizmo.value = 1;
         gizmo.position.copy(point);
-        gizmo.quaternion.setFromUnitVectors(Y, vec2vec(normal, 1));
+        gizmo.quaternion.setFromUnitVectors(Y, normal);
         this.variables.push(gizmo);
 
         return gizmo;

@@ -33,7 +33,7 @@ jobs:
           cache: 'yarn'
 
       - name: Install dependencies
-        run: yarn install --immutable || yarn install
+        run: yarn install --immutable || yarn install --no-immutable
 
       - name: Lint TypeScript
         run: yarn lint

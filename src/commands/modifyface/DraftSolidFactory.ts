@@ -1,8 +1,7 @@
 import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
-import type { Mat4, RawHandle } from '../../kernel/types';
-import { composeMainName } from '../../util/Conversion';
+import type { RawHandle } from '../../kernel/types';
 import * as visual from '../../visual_model/VisualModel';
 import { GeometryFactory } from '../../command/GeometryFactory';
 import { RotateFactoryLike } from '../translate/TranslateItemFactory';
@@ -49,7 +48,7 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
     private readonly z = new THREE.Vector3();
     private readonly x = new THREE.Vector3();
     async calculate() {
-        const { solidModel: solid, facesModel: faces, pivot, axis, angle, normal, x, z } = this;
+        const { solidModel: solid, pivot, axis, angle, normal, x, z } = this;
         if ((solid as unknown) instanceof HandleRef) {
             const solidRef = solid as unknown as HandleRef;
             const kernel = getKernel();
@@ -99,50 +98,33 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
                         const bboxRes = kernel.queries.getBoundingBox(current);
                         if (!bboxRes.ok) throw new Error(bboxRes.error.message);
                         const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
-                        const bmin = new THREE.Vector3(minX, minY, minZ);
-                        const bmax = new THREE.Vector3(maxX, maxY, maxZ);
-                        const diag = Math.max(bmax.distanceTo(bmin), 1.0);
+                        const diag = Math.max(
+                            Math.hypot(maxX - minX, maxY - minY, maxZ - minZ),
+                            1.0
+                        );
 
                         const clampedAbsAngle = Math.min(Math.abs(angle), THREE.MathUtils.degToRad(85));
                         const extendDist = Math.min(diag * Math.tan(clampedAbsAngle) + diag * 0.5, diag * 20);
 
-                        // Extend the planar face outward so drafting both adds and removes material cleanly
+                        // Extend the planar face outward so drafting both adds and removes material cleanly,
+                        // then trim natively with SMLib SmPlaneCutter via cutBrep.
                         const extRes = kernel.solids.pushPullPlanarFace({ handle: current, faceId, distance: extendDist });
                         if (!extRes.ok) throw new Error(extRes.error.message);
                         const extended = extRes.value.handle;
 
                         const tiltedNormal = faceNormal.clone().applyAxisAngle(axisUnit, angle).normalize();
-                        const refUp = Math.abs(tiltedNormal.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
-                        const basisX = new THREE.Vector3().crossVectors(refUp, tiltedNormal).normalize();
-                        const basisY = new THREE.Vector3().crossVectors(tiltedNormal, basisX).normalize();
-
-                        const boxSize = diag * 8 + extendDist * 2;
-                        const boxCenter = hingePt.clone().addScaledVector(tiltedNormal, -boxSize / 2);
-                        const mat = new THREE.Matrix4().makeBasis(basisX, basisY, tiltedNormal);
-                        mat.setPosition(boxCenter);
-
-                        let rawBox: RawHandle | undefined;
-                        let halfSpace: RawHandle | undefined;
                         try {
-                            const boxRes = kernel.primitives.createBox({
-                                center: [0, 0, 0],
-                                size: [boxSize, boxSize, boxSize],
+                            const cutRes = kernel.solids.cutBrep({
+                                target: extended,
+                                planeOrigin: [hingePt.x, hingePt.y, hingePt.z],
+                                planeNormal: [tiltedNormal.x, tiltedNormal.y, tiltedNormal.z],
+                                removeCutPortions: true,
                             });
-                            if (!boxRes.ok) throw new Error(boxRes.error.message);
-                            rawBox = boxRes.value;
-
-                            const trRes = kernel.lifecycle.transformHandle(rawBox, mat.elements as unknown as Mat4);
-                            if (!trRes.ok) throw new Error(trRes.error.message);
-                            halfSpace = trRes.value;
-
-                            const interRes = kernel.solids.booleanIntersect({ target: extended, tools: [halfSpace] });
-                            if (!interRes.ok) throw new Error(interRes.error.message);
+                            if (!cutRes.ok) throw new Error(cutRes.error.message);
 
                             kernel.lifecycle.disposeHandle(current);
-                            current = interRes.value.handle;
+                            current = cutRes.value.handle;
                         } finally {
-                            if (halfSpace) kernel.lifecycle.disposeHandle(halfSpace);
-                            if (rawBox) kernel.lifecycle.disposeHandle(rawBox);
                             kernel.lifecycle.disposeHandle(extended);
                         }
                     }

@@ -1,11 +1,10 @@
 import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type RawHandle } from '../../kernel/index';
 import { delegate } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
 import { MultiGeometryFactory } from "../../command/MultiFactory";
 import { MaterialOverride } from "../../editor/DatabaseLike";
-import { composeMainName } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 
 export interface MirrorParams {
@@ -125,10 +124,6 @@ export class SymmetryFactory extends GeometryFactory {
         }
     }
 
-    private readonly X = new THREE.Vector3(1, 0, 0);
-    private readonly Y = new THREE.Vector3(0, 1, 0);
-    private readonly Z = new THREE.Vector3(0, 0, 1);
-
     private get symmetryPlane() {
         const { origin, quaternion, move } = this;
         const offsetOrigin = new THREE.Vector3(0, 0, move / 2).applyQuaternion(quaternion).add(origin);
@@ -136,7 +131,7 @@ export class SymmetryFactory extends GeometryFactory {
         return { offsetOrigin, keepNormal };
     }
 
-    private clipSolidToHalfSpace(solidHandle: any, offsetOrigin: THREE.Vector3, keepNormal: THREE.Vector3) {
+    private clipSolidToHalfSpace(solidHandle: RawHandle, offsetOrigin: THREE.Vector3, keepNormal: THREE.Vector3): RawHandle {
         const kernel = getKernel();
         const bboxRes = kernel.queries.getBoundingBox(solidHandle);
         if (!bboxRes.ok) {
@@ -158,47 +153,27 @@ export class SymmetryFactory extends GeometryFactory {
             if (d < minDot) minDot = d;
             if (d > maxDot) maxDot = d;
         }
-        // If solid lies entirely on the kept side (or entirely on the discarded side), cut has no effect
+        // If solid lies entirely on one side of the plane, cut has no effect
         if (minDot >= -1e-4 || maxDot <= 1e-4) {
             const cloned = kernel.lifecycle.cloneHandle(solidHandle);
             if (!cloned.ok) throw new Error(cloned.error.message);
             return cloned.value;
         }
-        const dx = maxX - minX;
-        const dy = maxY - minY;
-        const dz = maxZ - minZ;
-        const extent = Math.max(Math.hypot(dx, dy, dz) * 4, 100);
-        const ref = Math.abs(keepNormal.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
-        const xAxis = new THREE.Vector3().crossVectors(ref, keepNormal).normalize();
 
-        const rectRes = kernel.curves.createRectangle({
-            center: [offsetOrigin.x, offsetOrigin.y, offsetOrigin.z],
-            normal: [keepNormal.x, keepNormal.y, keepNormal.z],
-            xAxis: [xAxis.x, xAxis.y, xAxis.z],
-            width: extent * 2,
-            height: extent * 2,
-        });
-        if (!rectRes.ok) throw new Error(rectRes.error.message);
-        const boxRes = kernel.solids.extrude({
-            profileHandle: rectRes.value,
-            direction: [-keepNormal.x, -keepNormal.y, -keepNormal.z],
-            distance: extent,
-            capEnds: true,
-        });
-        kernel.lifecycle.disposeHandle(rectRes.value);
-        if (!boxRes.ok) throw new Error(boxRes.error.message);
-
-        const subRes = kernel.solids.booleanSubtract({
+        // SmPlaneCutter removes the +normal side and retains the -normal side,
+        // so pass -keepNormal to retain the keepNormal half-space natively.
+        const cutRes = kernel.solids.cutBrep({
             target: solidHandle,
-            tools: [boxRes.value.handle],
+            planeOrigin: [offsetOrigin.x, offsetOrigin.y, offsetOrigin.z],
+            planeNormal: [-keepNormal.x, -keepNormal.y, -keepNormal.z],
+            removeCutPortions: true,
         });
-        kernel.lifecycle.disposeHandle(boxRes.value.handle);
-        if (!subRes.ok) {
+        if (!cutRes.ok) {
             const cloned = kernel.lifecycle.cloneHandle(solidHandle);
             if (!cloned.ok) throw new Error(cloned.error.message);
             return cloned.value;
         }
-        return subRes.value.handle;
+        return cutRes.value.handle;
     }
 
     async calculate() {

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
 import { GeometryFactory, NoOpError, ValidationError } from '../../command/GeometryFactory';
 import { buildCurveFromVertices, extractContourVertices, SegmentAngle } from "./ContourFilletFactory";
@@ -35,6 +35,7 @@ export class ModifyContourSegmentFactory extends GeometryFactory {
     private _vertices: THREE.Vector3[] = [];
     private _isClosed = false;
     private _planeNormal = new THREE.Vector3(0, 0, 1);
+    private _rawControlPointCount = 0;
 
     private _contour!: gk.Contour3D;
     get contour(): gk.Contour3D { return this._contour; }
@@ -49,12 +50,24 @@ export class ModifyContourSegmentFactory extends GeometryFactory {
         }
 
         if (this._handle) {
+            const kernel = getKernel();
+            const cpRes = kernel.curves.getCurveControlPoints({ handle: this._handle.raw });
+            this._rawControlPointCount = cpRes.ok ? cpRes.value.points.length : 0;
+
             const { vertices, isClosed } = extractContourVertices(this._handle);
             this._vertices = vertices;
             this._isClosed = isClosed;
-            this._planeNormal = this.computePlaneNormal(vertices);
+
+            const infoRes = kernel.queries.getCurveCanonicalInfo({ handle: this._handle.raw });
+            if (infoRes.ok && infoRes.value.planeNormal) {
+                const pn = infoRes.value.planeNormal;
+                this._planeNormal = new THREE.Vector3(pn[0], pn[1], pn[2]).normalize();
+            } else {
+                this._planeNormal = this.computePlaneNormal(vertices);
+            }
             this._segmentAngles = this.computeSegmentAngles();
         } else {
+            this._rawControlPointCount = 0;
             this._segmentAngles = [];
         }
     }
@@ -93,7 +106,7 @@ export class ModifyContourSegmentFactory extends GeometryFactory {
     }
 
     async calculate() {
-        const { _vertices: verts, _isClosed: isClosed, _segment: segIdx, distance, _segmentAngles } = this;
+        const { _vertices: verts, _isClosed: isClosed, _segment: segIdx, distance, _segmentAngles, _handle, _rawControlPointCount } = this;
         if (Math.abs(distance) < 1e-6) throw new NoOpError();
         if (verts.length < 2) throw new ValidationError('Contour has fewer than 2 vertices');
 
@@ -109,9 +122,23 @@ export class ModifyContourSegmentFactory extends GeometryFactory {
         updated[i0].add(offsetVec);
         updated[i1].add(offsetVec);
 
-        return getKernelQueue().enqueue(() =>
-            buildCurveFromVertices(updated, isClosed) as unknown as gk.SpaceInstance,
-        );
+        const kernel = getKernel();
+        return getKernelQueue().enqueue(() => {
+            if (_handle && (_rawControlPointCount === updated.length || (isClosed && _rawControlPointCount === updated.length + 1))) {
+                const pts: Vec3[] = updated.map(v => [v.x, v.y, v.z]);
+                if (isClosed && _rawControlPointCount === updated.length + 1) {
+                    pts.push([updated[0].x, updated[0].y, updated[0].z]);
+                }
+                const editRes = kernel.curves.editCurveControlPoints({
+                    handle: _handle.raw,
+                    points: pts,
+                });
+                if (editRes.ok) {
+                    return new HandleRef(editRes.value, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.SpaceInstance;
+                }
+            }
+            return buildCurveFromVertices(updated, isClosed) as unknown as gk.SpaceInstance;
+        });
     }
 
     private _original!: visual.SpaceInstance<visual.Curve3D>;

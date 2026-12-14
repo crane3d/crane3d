@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as THREE from 'three';
 import { getKernel, HandleRef, type KernelMeshData, type RawHandle } from '../kernel/index';
-import type * as c3d from '../kernel/kernel';
+import type * as gk from '../kernel/kernel';
 import ContourManager from './curves/ContourManager';
 import { EditorSignals } from './EditorSignals';
 import { Empties } from './Empties';
@@ -216,7 +216,7 @@ export class ImporterExporter {
 
     async open(filePath: string) {
         const data = await fs.promises.readFile(filePath);
-        const { json, c3d: payload } = Chunkifier.load(data);
+        const { json, geometry: payload } = Chunkifier.load(data);
         this.originator.clear();
         await PlasticityDocument.load(json, payload, this.originator);
         this.originator.debug();
@@ -237,7 +237,7 @@ export class ImporterExporter {
                     continue;
                 }
                 const ref = new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
-                await db.addItem(ref as unknown as c3d.Item);
+                await db.addItem(ref as unknown as gk.Item);
             } else if (/\.(stp|step|igs|iges)$/i.test(filePath)) {
                 const tmpSmb = path.join(os.tmpdir(), `crane_import_${Date.now()}_${Math.random().toString(16).slice(2)}.smb`);
                 try {
@@ -250,7 +250,7 @@ export class ImporterExporter {
                     const res = kernel.io.deserializeFromSmb(data);
                     if (res.ok) {
                         const ref = new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
-                        await db.addItem(ref as unknown as c3d.Item);
+                        await db.addItem(ref as unknown as gk.Item);
                     }
                 } finally {
                     await fs.promises.unlink(tmpSmb).catch(() => {});
@@ -273,7 +273,7 @@ export class ImporterExporter {
 
         if (/\.plasticity$/i.test(filePath)) {
             const document = new PlasticityDocument(this.originator);
-            const { json, c3d: payload } = await document.serialize(filePath);
+            const { json, geometry: payload } = await document.serialize(filePath);
             const chunkifier = new Chunkifier('plasticity', 2, json, payload);
             const buffer = chunkifier.serialize();
             return fs.promises.writeFile(filePath, buffer);

@@ -154,7 +154,7 @@ export class Editor {
                     { name: 'IGES files', extensions: ['igs', 'iges'] },
                     { name: 'SAT files', extensions: ['sat'] },
                     { name: 'Parasolid files', extensions: ['x_t', 'x_b'] },
-                    { name: 'C3D files', extensions: ['c3d'] },
+                    { name: 'SMLib files', extensions: ['smb'] },
                     { name: 'Image files', extensions: ['png', 'jpg', 'jpeg'] }
                 ]
             });
@@ -169,7 +169,7 @@ export class Editor {
         const { canceled, filePath } = await ipcRenderer.invoke('show-save-dialog', {
             filters: [
                 { name: 'Plasticity files', extensions: ['plasticity'] },
-                { name: 'C3D files', extensions: ['c3d'] },
+                { name: 'SMLib files', extensions: ['smb'] },
                 { name: 'STEP files', extensions: ['stp', 'step'] },
                 { name: 'IGES files', extensions: ['igs', 'iges'] },
                 { name: 'SAT files', extensions: ['sat'] },

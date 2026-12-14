@@ -5,15 +5,15 @@ export class Chunkifier {
         private readonly magic: string,
         private readonly version: number,
         private readonly json: PlasticityJSON,
-        private readonly c3d: Buffer,
+        private readonly geometry: Buffer,
     ) {
     }
 
     serialize(): Buffer {
-        const { magic, version, json, c3d } = this;
+        const { magic, version, json, geometry } = this;
         const string = Buffer.from(JSON.stringify(json), 'utf-8');
         const header = Buffer.alloc(10 + 4 + 4);
-        const length = header.length + 4 + 4 + string.length + 4 + 4 + c3d.length;
+        const length = header.length + 4 + 4 + string.length + 4 + 4 + geometry.length;
         let offset = 0;
         header.write(magic, 'ascii'); offset += 10;
         header.writeUint32LE(version, offset); offset += 4;
@@ -26,17 +26,17 @@ export class Chunkifier {
             jsonChunk.writeUint32LE(0x4e4f534a /* JSON */, offset); offset += 4;
             string.copy(jsonChunk, offset);
         }
-        const c3dChunk = Buffer.alloc(4 + 4 + c3d.length);
-        c3d: {
+        const geomChunk = Buffer.alloc(4 + 4 + geometry.length);
+        geom: {
             let offset = 0;
-            c3dChunk.writeUint32LE(c3d.length, offset); offset += 4;
-            c3dChunk.writeUint32LE(0x004e4942 /* BIN */, offset); offset += 4;
-            c3d.copy(c3dChunk, offset);
+            geomChunk.writeUint32LE(geometry.length, offset); offset += 4;
+            geomChunk.writeUint32LE(0x004e4942 /* BIN */, offset); offset += 4;
+            geometry.copy(geomChunk, offset);
         }
-        return Buffer.concat([header, jsonChunk, c3dChunk]);
+        return Buffer.concat([header, jsonChunk, geomChunk]);
     }
 
-    static load(from: Buffer): { json: PlasticityJSON; c3d: Buffer; } {
+    static load(from: Buffer): { json: PlasticityJSON; geometry: Buffer; } {
         let offset = 0;
         const magic = from.toString('utf-8', offset, 10); offset += 10;
         if (magic !== 'plasticity') throw new Error('invalid file header');
@@ -52,14 +52,14 @@ export class Chunkifier {
             const string = from.toString('utf-8', offset, offset + chunkLen); offset += chunkLen;
             json = JSON.parse(string) as PlasticityJSON;
         }
-        let c3d: Buffer;
-        c3d: {
+        let geometry: Buffer;
+        geom: {
             const chunkLen = from.readUint32LE(offset); offset += 4;
             const chunkMagic = from.readUint32LE(offset); offset += 4;
             if (chunkMagic !== 0x004e4942) throw new Error('invalid magic number');
-            c3d = Buffer.from(from.subarray(offset, offset + chunkLen)); offset += chunkLen;
+            geometry = Buffer.from(from.subarray(offset, offset + chunkLen)); offset += chunkLen;
         }
-        return { json, c3d };
+        return { json, geometry };
     }
 }
 

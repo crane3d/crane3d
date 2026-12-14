@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { assertUnreachable } from '../../util/Util';
 import * as visual from '../../visual_model/VisualModel';
 import { EmptyId, EmptyInfo } from '../Empties';
@@ -11,7 +11,7 @@ import { NodeKey, Nodes, NodeTransform } from '../Nodes';
 export class LegacyDocumentVersionError extends Error {
     constructor(version: number | string | undefined) {
         super(
-            `Legacy Plasticity v1 (C3D, version=${version ?? 'unknown'}) document format is not supported by the SMLib kernel. ` +
+            `Legacy Plasticity v1 (version=${version ?? 'unknown'}) document format is not supported by the SMLib kernel. ` +
             `Please open a v2 (SMLib) document or convert the legacy file first.`
         );
         this.name = 'LegacyDocumentVersionError';
@@ -288,7 +288,7 @@ export class PlasticityDocument {
             await fs.promises.writeFile(smbFilename, smbBundle);
             return fs.promises.writeFile(filename, string);
         }
-        return { json, c3d: smbBundle, write };
+        return { json, geometry: smbBundle, write };
     }
 
     async save(filename: string) {
@@ -338,7 +338,7 @@ interface GeometryDatabaseJSON {
 }
 
 interface NodeJSON {
-    item?: c3d.SimpleName;
+    item?: gk.SimpleName;
     group?: GroupId;
     empty?: EmptyId;
     material: number;

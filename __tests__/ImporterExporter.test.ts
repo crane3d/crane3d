@@ -37,14 +37,14 @@ beforeEach(() => {
     importer = new ImporterExporter(editor.originator, editor._db, empties, scene, images, editor.contours, signals);
 });
 
-test("export & import c3d", async () => {
+test("export & import smb", async () => {
     const makeSphere = new SphereFactory(db, materials, signals);
     makeSphere.center = new THREE.Vector3();
     makeSphere.radius = 1;
     const item = await makeSphere.commit() as visual.Solid;
 
     const dir = os.tmpdir();
-    const filePath = path.join(dir, 'export.c3d');
+    const filePath = path.join(dir, 'export.smb');
     await importer.export(filePath);
 
     await db.removeItem(item);

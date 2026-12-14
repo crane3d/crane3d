@@ -63,7 +63,7 @@ describe(PlasticityDocument, () => {
         const save = new PlasticityDocument(originator);
         const filename = path.join(dir, 'test1.plasticity');
         const before = await save.serialize(filename);
-        const chunkifier = new Chunkifier('plasticity', 1, before.json, before.c3d);
+        const chunkifier = new Chunkifier('plasticity', 1, before.json, before.geometry);
         const data = chunkifier.serialize();
         const after = Chunkifier.load(data);
     });

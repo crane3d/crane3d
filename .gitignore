@@ -97,6 +97,7 @@ out/
 /binding.gyp
 /build
 /bin
+!/build/Release/*
 
 # Unclear license
 /vendor/c3d

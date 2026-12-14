@@ -41,14 +41,24 @@ describe(OffsetFaceFactory, () => {
     test('invokes the appropriate kernel commands', async () => {
         expect(db.temporaryObjects.children.length).toBe(0);
         expect(db.items.length).toBe(1);
-        const face = solid.faces.get(0);
+        const face = solid.faces.get(1);
         offsetFace.solid = solid;
         offsetFace.faces = [face];
-        offsetFace.distance = -1
+        offsetFace.distance = 1;
         expect(solid).toHaveCentroidNear(new THREE.Vector3(0.5, 0.5, 0.5));
         const offsetted = await offsetFace.commit();
         expect(offsetted).toHaveCentroidNear(new THREE.Vector3(0.5, 0.5, 1));
         expect(db.temporaryObjects.children.length).toBe(0);
+        expect(db.items.length).toBe(1);
+    })
+
+    test('inward offset shrinks solid along face normal', async () => {
+        const face = solid.faces.get(1);
+        offsetFace.solid = solid;
+        offsetFace.faces = [face];
+        offsetFace.distance = -0.5;
+        const offsetted = await offsetFace.commit();
+        expect(offsetted).toHaveCentroidNear(new THREE.Vector3(0.5, 0.5, 0.25));
         expect(db.items.length).toBe(1);
     })
 })
@@ -70,10 +80,10 @@ describe(MultiOffsetFactory, () => {
     })
 
     test('it works', async () => {
-        const face1 = solid.faces.get(0);
-        const face2 = solid2.faces.get(0);
+        const face1 = solid.faces.get(1);
+        const face2 = solid2.faces.get(1);
         offset.faces = [face1, face2];
-        offset.distance = -1;
+        offset.distance = 1;
         const offsetteds = await offset.commit() as visual.Solid[];
         expect(offsetteds.length).toBe(2);
 

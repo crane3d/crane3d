@@ -9,7 +9,7 @@ import { GeometryDatabase } from '../../src/editor/GeometryDatabase';
 import MaterialDatabase from '../../src/editor/MaterialDatabase';
 import { ParallelMeshCreator } from "../../src/editor/MeshCreator";
 import { SolidCopier } from "../../src/editor/SolidCopier";
-import { inst2curve } from "../../src/util/Conversion";
+import { getKernel, HandleRef } from "../../src/kernel/index";
 import * as visual from '../../src/visual_model/VisualModel';
 import { FakeMaterials } from "../../__mocks__/FakeMaterials";
 import '../matchers';
@@ -118,8 +118,9 @@ describe(ProjectCurveFactory, () => {
         makeCurve.points.push(new THREE.Vector3(2, 2, -1));
         curve = await makeCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(curve))!;
-        expect(model.IsClosed()).toBe(false);
+        const ref = db.lookup(curve) as unknown as HandleRef;
+        const sample = getKernel().curves.sampleCurve({ handle: ref.raw });
+        expect(sample.ok && sample.value.isClosed).toBe(false);
 
         bbox.setFromObject(curve);
         bbox.getCenter(center);
@@ -160,8 +161,9 @@ describe(ProjectingBasicScaleFactory, () => {
         makeCurve.points.push(new THREE.Vector3(2, 2, -1));
         curve = await makeCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(curve))!;
-        expect(model.IsClosed()).toBe(false);
+        const ref = db.lookup(curve) as unknown as HandleRef;
+        const sample = getKernel().curves.sampleCurve({ handle: ref.raw });
+        expect(sample.ok && sample.value.isClosed).toBe(false);
 
         bbox.setFromObject(curve);
         bbox.getCenter(center);
@@ -224,8 +226,9 @@ describe(ProjectingFreestyleScaleFactory, () => {
         makeCurve.points.push(new THREE.Vector3(2, 2, -1));
         curve = await makeCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
 
-        const model = inst2curve(db.lookup(curve))!;
-        expect(model.IsClosed()).toBe(false);
+        const ref = db.lookup(curve) as unknown as HandleRef;
+        const sample = getKernel().curves.sampleCurve({ handle: ref.raw });
+        expect(sample.ok && sample.value.isClosed).toBe(false);
 
         bbox.setFromObject(curve);
         bbox.getCenter(center);

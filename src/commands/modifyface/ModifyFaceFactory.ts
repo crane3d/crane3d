@@ -15,7 +15,10 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
     protected abstract operationType: gk.ModifyingType;
     direction = new THREE.Vector3();
 
-    protected names = new gk.SNameMaker(composeMainName(gk.CreatorType.FaceModifiedSolid, this.db.version), gk.ESides.SideNone, 0);
+    private _names?: gk.SNameMaker;
+    protected get names(): gk.SNameMaker {
+        return this._names ??= new gk.SNameMaker(composeMainName(gk.CreatorType.FaceModifiedSolid, this.db.version), gk.ESides.SideNone, 0);
+    }
 
     private _solid!: visual.Solid;
     protected solidModel!: gk.Solid;
@@ -189,7 +192,10 @@ export class UnitedFaceFactory extends ModifyFaceFactory {
 export class ModifyEdgeFactory extends GeometryFactory {
     direction = new THREE.Vector3();
 
-    protected names = new gk.SNameMaker(composeMainName(gk.CreatorType.FaceModifiedSolid, this.db.version), gk.ESides.SideNone, 0);
+    private _names?: gk.SNameMaker;
+    protected get names(): gk.SNameMaker {
+        return this._names ??= new gk.SNameMaker(composeMainName(gk.CreatorType.FaceModifiedSolid, this.db.version), gk.ESides.SideNone, 0);
+    }
 
     private _solid!: visual.Solid;
     protected solidModel!: gk.Solid;

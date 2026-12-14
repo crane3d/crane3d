@@ -384,4 +384,71 @@ describe('Untested SMLib KernelResult methods', () => {
             }
         });
     });
+
+    describe('kernel.solids.mirrorHandle (curves)', () => {
+        test('mirrors a 3D line and a circle across an offset plane', () => {
+            const created: RawHandle[] = [];
+            try {
+                const line = kernel.curves.createLine({ start: [0, 0, 0], end: [1, 2, 3] });
+                expect(line.ok).toBe(true);
+                if (!line.ok) return;
+                created.push(line.value);
+
+                const mirLine = kernel.solids.mirrorHandle({
+                    handle: line.value,
+                    planeOrigin: [0, 0, 0],
+                    planeNormal: [0, 1, 0],
+                });
+                expect(mirLine.ok).toBe(true);
+                if (!mirLine.ok) return;
+                expect(mirLine.value.handle.kind).toBe('curve');
+                created.push(mirLine.value.handle);
+
+                const sampledLine = kernel.curves.sampleCurve({ handle: mirLine.value.handle, chordTolerance: 0.05 });
+                expect(sampledLine.ok).toBe(true);
+                if (!sampledLine.ok) return;
+                const lpts = sampledLine.value.positions;
+                expect(lpts[0]).toBeCloseTo(0, 3);
+                expect(lpts[1]).toBeCloseTo(0, 3);
+                expect(lpts[2]).toBeCloseTo(0, 3);
+                const ln = lpts.length;
+                expect(lpts[ln - 3]).toBeCloseTo(1, 3);
+                expect(lpts[ln - 2]).toBeCloseTo(-2, 3);
+                expect(lpts[ln - 1]).toBeCloseTo(3, 3);
+
+                const circle = kernel.curves.createCircle({ center: [5, 1, 0], normal: [0, 0, 1], radius: 1 });
+                expect(circle.ok).toBe(true);
+                if (!circle.ok) return;
+                created.push(circle.value);
+
+                const mirCircle = kernel.solids.mirrorHandle({
+                    handle: circle.value,
+                    planeOrigin: [10, 0, 0],
+                    planeNormal: [1, 0, 0],
+                });
+                expect(mirCircle.ok).toBe(true);
+                if (!mirCircle.ok) return;
+                expect(mirCircle.value.handle.kind).toBe('curve');
+                created.push(mirCircle.value.handle);
+
+                const sampledCircle = kernel.curves.sampleCurve({ handle: mirCircle.value.handle, chordTolerance: 0.001 });
+                expect(sampledCircle.ok).toBe(true);
+                if (!sampledCircle.ok) return;
+                const cpts = sampledCircle.value.positions;
+                let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+                for (let i = 0; i < cpts.length; i += 3) {
+                    minX = Math.min(minX, cpts[i]);
+                    maxX = Math.max(maxX, cpts[i]);
+                    minY = Math.min(minY, cpts[i + 1]);
+                    maxY = Math.max(maxY, cpts[i + 1]);
+                }
+                expect(minX).toBeCloseTo(14, 2);
+                expect(maxX).toBeCloseTo(16, 2);
+                expect(minY).toBeCloseTo(0, 2);
+                expect(maxY).toBeCloseTo(2, 2);
+            } finally {
+                disposeAll(created);
+            }
+        });
+    });
 });

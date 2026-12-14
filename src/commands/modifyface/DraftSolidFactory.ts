@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import type { Mat4, RawHandle } from '../../kernel/types';
-import { composeMainName, point2point, vec2vec } from '../../util/Conversion';
+import { composeMainName } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 import { GeometryFactory } from '../../command/GeometryFactory';
 import { RotateFactoryLike } from '../translate/TranslateItemFactory';
@@ -17,12 +17,6 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
     get degrees() { return THREE.MathUtils.radToDeg(this.angle) }
     set degrees(degrees: number) {
         this.angle = THREE.MathUtils.degToRad(degrees);
-    }
-
-    private _names?: gk.SNameMaker;
-    private get names(): gk.SNameMaker {
-        if (!this._names) this._names = new gk.SNameMaker(composeMainName(gk.CreatorType.DraftSolid, this.db.version), gk.ESides.SideNone, 0);
-        return this._names;
     }
 
     private _solid!: visual.Solid;
@@ -164,10 +158,7 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
 
         z.crossVectors(axis, normal);
         x.crossVectors(z, axis);
-        const placement = new gk.Placement3D(point2point(pivot), vec2vec(z, 1), vec2vec(x, 1), false);
-
-        const { names } = this;
-        return await gk.ActionSolid.DraftSolid_async(solid, gk.CopyMode.Copy, placement, angle, faces, gk.FacePropagation.All, false, names);
+        throw new Error('DraftSolidFactory: solid missing SMLib HandleRef');
     }
 
     protected get originalItem() { return this.solid }

@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { Line2 } from "three/examples/jsm/lines/Line2";
 import * as gk from '../../kernel/kernel';
+import { getKernel, HandleRef } from '../../kernel/index';
 import { EditorLike, Mode } from "../../command/AbstractGizmo";
 import { CompositeGizmo } from "../../command/CompositeGizmo";
 import { AbstractAxisGizmo, AngleGizmo, AxisHelper, CompositeHelper, lineGeometry, MagnitudeStateMachine, NumberHelper, sphereGeometry } from "../../command/MiniGizmos";
 import { CancellablePromise } from "../../util/CancellablePromise";
-import { point2point, vec2vec } from "../../util/Conversion";
 import { OffsetFaceParams } from "./OffsetFaceFactory";
 
 export class OffsetFaceGizmo extends CompositeGizmo<OffsetFaceParams> {
@@ -46,22 +46,21 @@ export class OffsetFaceGizmo extends CompositeGizmo<OffsetFaceParams> {
 
     private placement(point?: THREE.Vector3): { point: THREE.Vector3, normal: THREE.Vector3 } {
         const { params: { faces }, editor: { db } } = this;
-        const models = faces.map(view => db.lookupTopologyItem(view));
-        const face = models[models.length - 1];
-
-        return OffsetFaceGizmo.placement(face, point);
+        const face = faces[faces.length - 1];
+        const solidRef = db.lookupHandle?.(face.parentItem) ?? (db.lookup(face.parentItem) as unknown);
+        if (solidRef instanceof HandleRef) {
+            const info = getKernel().queries.getFaceInfo(solidRef.raw, face.faceId ?? face.index);
+            if (info.ok) {
+                const center = point ? point.clone() : new THREE.Vector3(...info.value.centroid);
+                const normal = new THREE.Vector3(...info.value.normalAtCentroid).normalize();
+                return { point: center, normal };
+            }
+        }
+        return { point: point ? point.clone() : new THREE.Vector3(), normal: new THREE.Vector3(0, 0, 1) };
     }
 
-    static placement(face: gk.Face, hint?: THREE.Vector3): { point: THREE.Vector3, normal: THREE.Vector3 } {
-        if (hint !== undefined) {
-            const { u, v, normal } = face.NearPointProjection(point2point(hint));
-            const { faceU, faceV } = face.GetFaceParam(u, v);
-            const projected = point2point(face.Point(faceU, faceV));
-            return { point: projected, normal: vec2vec(normal, 1) };
-        } else {
-            const { normal, point } = face.GetAnyPointOn();
-            return { point: point2point(point), normal: vec2vec(normal, 1) };
-        }
+    static placement(_face: gk.Face, hint?: THREE.Vector3): { point: THREE.Vector3, normal: THREE.Vector3 } {
+        return { point: hint ? hint.clone() : new THREE.Vector3(), normal: new THREE.Vector3(0, 0, 1) };
     }
 }
 

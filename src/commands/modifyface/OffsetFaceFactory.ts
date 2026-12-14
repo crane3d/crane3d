@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { HandleRef } from '../../kernel/index';
 import { delegate } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
 import { groupBy, MultiGeometryFactory } from '../../command/MultiFactory';
-import { composeMainName, vec2vec } from '../../util/Conversion';
 import * as visual from "../../visual_model/VisualModel";
 import { ThickFaceFactory } from '../thin-solid/ThinSolidFactory';
 import { ModifyFaceFactory } from './ModifyFaceFactory';
@@ -28,61 +27,12 @@ export class OffsetFaceFactory extends ModifyFaceFactory implements OffsetFacePa
     }
 
     async calculate() {
-        const { solidModel, facesModel, direction, angle } = this;
+        const { solidModel, direction } = this;
         if ((solidModel as unknown) instanceof HandleRef) {
             if (direction.manhattanLength() < 1e-6) throw new NoOpError();
             return super.calculate();
         }
-
-        let solid = solidModel;
-
-        let transformed = false;
-        if (direction.manhattanLength() > 0) {
-            const params = new gk.ModifyValues();
-            params.way = gk.ModifyingType.Offset;
-            params.direction = vec2vec(direction);
-            solid = await gk.ActionDirect.FaceModifiedSolid_async(solid, gk.CopyMode.Copy, params, facesModel, this.names);
-            transformed = true;
-        }
-        if (angle !== 0) {
-            const reference = facesModel[0];
-
-            const collector = new FaceCollector(solidModel, reference);
-            const { smoothlyJoinedFaces, slopes } = collector;
-            const placement = collector.placement(false);
-
-            const creators = [];
-            for (let i = 0, l = solid.GetCreatorsCount(); i < l; i++) {
-                const creator = solid.GetCreator(i)!;
-                creators.push(creator);
-            }
-
-            if (smoothlyJoinedFaces.length > 0) {
-                const params = new gk.ModifyValues();
-                params.way = gk.ModifyingType.Purify;
-                const names = new gk.SNameMaker(composeMainName(gk.CreatorType.FaceModifiedSolid, this.db.version), gk.ESides.SideNone, 0);
-                solid = gk.ActionDirect.FaceModifiedSolid(solid, gk.CopyMode.Copy, params, smoothlyJoinedFaces, names);
-            }
-
-            const names = new gk.SNameMaker(composeMainName(gk.CreatorType.DraftSolid, this.db.version), gk.ESides.SideNone, 0);
-            solid = await gk.ActionSolid.DraftSolid_async(solid, gk.CopyMode.Copy, placement, angle, slopes, gk.FacePropagation.All, false, names);
-            transformed = true;
-
-            {
-                const shell = solid.GetShell()!;
-                for (const creator of creators) {
-                    if (creator.IsA() === gk.CreatorType.FilletSolid) {
-                        const { success } = creator.CreateShell(shell, gk.CopyMode.Same);
-                        if (success) {
-                            solid.AddCreator(creator, true);
-                        }
-                    }
-                }
-            }
-
-        }
-        if (transformed) return solid;
-        else throw new NoOpError();
+        throw new Error("SMLib solid handle required for OffsetFaceFactory");
     }
 }
 
@@ -105,35 +55,18 @@ export class OffsetOrThickFaceFactory extends GeometryFactory implements OffsetO
     @delegate.default(0) angle!: number;
     @delegate.get degrees!: number;
 
-    private thickened?: { solid: gk.Solid, sign: boolean, faces: gk.Face[] };
-
     async calculate() {
         const { newBody, distance } = this;
         if (newBody) {
-            await this.computeThickener();
-            const { solid: thickenedSolid, faces: thickenedFaces } = this.thickened!;
-            this.offset.solid = thickenedSolid;
-            this.offset.faces = thickenedFaces;
-            this.offset.distance = Math.abs(distance);
-            return this.offset.calculate();
+            const thicken = new ThickFaceFactory(this.db, this.materials, this.signals);
+            thicken.solid = this.solid;
+            thicken.faces = this.offset.faces;
+            if (distance > 0) thicken.thickness1 = Math.abs(distance);
+            else thicken.thickness2 = Math.abs(distance);
+            return thicken.calculate();
         } else {
             this.offset.solid = this.solid;
             return this.offset.calculate();
-        }
-    }
-
-    private async computeThickener() {
-        const { solid, offset, distance, faces } = this;
-        const sign = distance > 0;
-        if (this.thickened === undefined || this.thickened.sign !== sign) {
-            const thicken = new ThickFaceFactory(this.db, this.materials, this.signals);
-            thicken.solid = solid;
-            thicken.faces = offset.faces;
-            if (sign) thicken.thickness1 = 10e-6;
-            else thicken.thickness2 = 10e-6;
-            const thickenedSolid = await thicken.calculate();
-            const thickenedFaces = thickenedSolid.GetFaces().slice(0, faces.length);
-            this.thickened = { solid: thickenedSolid, sign, faces: thickenedFaces };
         }
     }
 
@@ -170,70 +103,4 @@ export class MultiOffsetFactory extends MultiGeometryFactory<OffsetOrThickFaceFa
     }
 
     toggle() { this.factories.forEach(i => i.toggle()) }
-}
-
-export class FaceCollector {
-    private readonly _smoothlyJoinedFaces: gk.Face[];
-    private readonly _slopes: gk.Face[];
-
-    get smoothlyJoinedFaces(): gk.Face[] { return this._smoothlyJoinedFaces }
-    get slopes(): gk.Face[] { return this._slopes }
-
-    constructor(private readonly solid: gk.Solid, private readonly reference: gk.Face) {
-        // From the reference face, find smoothly faces (which may be fillets), and non-smoothly joined, which we want to slope
-        const smoothlyJoinedFaces = new Map<bigint, gk.Face>();
-        const slopes = [];
-
-        const outers = reference.GetOuterEdges();
-        for (const outer of outers) {
-            const plus = outer.GetFacePlus()!;
-            const minus = outer.GetFaceMinus()!;
-            const face = plus.Id() === reference.Id() ? minus : plus;
-            if (outer.IsSmooth()) {
-                smoothlyJoinedFaces.set(face.Id(), face);
-            } else {
-                slopes.push(face);
-            }
-        }
-
-        // Walk neighbors of smoothly joined faces, (they are also slope candidates)
-        for (const face of smoothlyJoinedFaces.values()) {
-            const outers = face.GetNeighborFaces();
-            for (const outer of outers) {
-                if (outer.GetNameHash() === reference.GetNameHash()) continue;
-                slopes.push(outer);
-            }
-        }
-
-        // Finally, of all the slope candidates, add in any additional smoothly joined faces
-        for (const slope of slopes) {
-            const outers = slope.GetOuterEdges();
-            for (const outer of outers) {
-                if (outer.IsSmooth() && !outer.IsSeam()) {
-                    const plus = outer.GetFacePlus()!;
-                    const minus = outer.GetFaceMinus()!;
-                    const face = plus.Id() === slope.Id() ? minus : plus;
-                    smoothlyJoinedFaces.set(face.Id(), face);
-                }
-            }
-        }
-
-        this._smoothlyJoinedFaces = [...smoothlyJoinedFaces.values()];
-        this._slopes = slopes;
-    }
-
-    placement(top: boolean): gk.Placement3D {
-        const { reference, slopes } = this;
-        const placement = reference.GetSurfacePlacement(); // world coordinates with Z along normal
-        if (top) return placement;
-
-        const control = reference.GetControlPlacement(); // Y is normal
-        const bbox = new gk.Cube();
-        for (const face of slopes) face.AddYourGabaritTo(bbox);
-        const rect = bbox.ProjectionRect(control); // convert bbox world coordinates into normal coordinates
-
-        const v = control.GetVectorFrom(rect.GetLeft(), 0, 0, gk.LocalSystemType3D.CartesianSystem);
-        placement.Move(v);
-        return placement;
-    }
 }

@@ -1,6 +1,6 @@
 import * as gk from '../../kernel/kernel';
 import { GeometryFactory } from "../../command/GeometryFactory";
-import { CornerAngle, inst2curve, normalizeCurve } from '../../util/Conversion';
+import { CornerAngle, inst2curve } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 import { ContourFilletFactory, SegmentAngle } from "./ContourFilletFactory";
 import { ModifyContourPointParams, MoveContourPointFactory } from "./ModifyContourPointFactory";
@@ -39,8 +39,7 @@ export class ModifyContourFactory extends GeometryFactory implements ModifyConto
     async prepare(view: visual.SpaceInstance<visual.Curve3D>) {
         const inst = this.db.lookup(view);
         const curve = inst2curve(inst)!;
-        const result = await normalizeCurve(curve);
-        return result;
+        return curve as unknown as gk.Contour3D;
     }
 
     set contour(contour: visual.SpaceInstance<visual.Curve3D> | gk.Contour3D) {
@@ -64,5 +63,4 @@ export class ModifyContourFactory extends GeometryFactory implements ModifyConto
     set originalItem(original: visual.SpaceInstance<visual.Curve3D>) { this._original = original }
     get originalItem() { return this._original }
 }
-
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
-import { composeMainName, decomposeMainName, vec2vec } from '../../util/Conversion';
+import { composeMainName, decomposeMainName } from '../../util/Conversion';
 import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
 import { MoveParams } from '../translate/TranslateItemFactory';
 
@@ -14,11 +14,6 @@ export interface FilletFaceParams {
 export abstract class ModifyFaceFactory extends GeometryFactory {
     protected abstract operationType: gk.ModifyingType;
     direction = new THREE.Vector3();
-
-    private _names?: gk.SNameMaker;
-    protected get names(): gk.SNameMaker {
-        return this._names ??= new gk.SNameMaker(composeMainName(gk.CreatorType.FaceModifiedSolid, this.db.version), gk.ESides.SideNone, 0);
-    }
 
     private _solid!: visual.Solid;
     protected solidModel!: gk.Solid;
@@ -109,19 +104,7 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
             });
             return resRef as unknown as gk.Solid;
         }
-        if (direction.manhattanLength() < 10e-4) {
-            if (this.operationType === gk.ModifyingType.Action ||
-                this.operationType === gk.ModifyingType.Offset ||
-                this.operationType === gk.ModifyingType.Fillet) {
-                throw new NoOpError();
-            }
-        }
-
-        const params = new gk.ModifyValues();
-        params.way = this.operationType;
-        params.direction = vec2vec(direction);
-        const result = await gk.ActionDirect.FaceModifiedSolid_async(solidModel, gk.CopyMode.Copy, params, facesModel, this.names);
-        return result;
+        throw new Error("SMLib solid handle required for ModifyFaceFactory");
     }
 
     get keys() { return ['direction'] }
@@ -147,26 +130,22 @@ export class ActionFaceFactory extends ModifyFaceFactory implements MoveParams {
 
 export class FilletFaceFactory extends ModifyFaceFactory implements FilletFaceParams {
     areFilletOrChamferFaces(faces: visual.Face[] | gk.Face[]): boolean {
-        const models = this.models(faces);
-        return gk.Action.FindFilletFaces(models, 10e-3).length == models.length;
+        if (faces.length === 0) return false;
+        if (faces[0] instanceof visual.Face) {
+            const kernel = getKernel();
+            for (const f of faces as visual.Face[]) {
+                const solidRef = this.db.lookupHandle?.(f.parentItem) ?? (this.db.lookup(f.parentItem) as unknown);
+                if (!(solidRef instanceof HandleRef)) return false;
+                const info = kernel.queries.getFaceInfo(solidRef.raw, f.faceId ?? f.index);
+                if (!info.ok || info.value.isPlanar) return false;
+            }
+            return true;
+        }
+        return false;
     }
 
     areFilletFaces(faces: visual.Face[] | gk.Face[]): boolean {
-        const models = this.models(faces);
-        for (const model of models) {
-            const [type] = decomposeMainName(model.GetMainName());
-            if (type != gk.CreatorType.FilletSolid) return false;
-        }
         return this.areFilletOrChamferFaces(faces);
-    }
-
-    private models(faces: visual.Face[] | gk.Face[]): gk.Face[] {
-        if (faces.length === 0) return [];
-        if (faces[0] instanceof visual.Face) {
-            return faces.map(f => this.db.lookupTopologyItem(f as visual.Face));
-        } else {
-            return faces as gk.Face[];
-        }
     }
 
     operationType = gk.ModifyingType.Fillet;
@@ -192,11 +171,6 @@ export class UnitedFaceFactory extends ModifyFaceFactory {
 export class ModifyEdgeFactory extends GeometryFactory {
     direction = new THREE.Vector3();
 
-    private _names?: gk.SNameMaker;
-    protected get names(): gk.SNameMaker {
-        return this._names ??= new gk.SNameMaker(composeMainName(gk.CreatorType.FaceModifiedSolid, this.db.version), gk.ESides.SideNone, 0);
-    }
-
     private _solid!: visual.Solid;
     protected solidModel!: gk.Solid;
     get solid() { return this._solid }
@@ -206,27 +180,24 @@ export class ModifyEdgeFactory extends GeometryFactory {
     }
 
     private _edges = new Array<visual.CurveEdge>();
-    protected edgesModel!: gk.CurveEdge[];
     get edges() { return this._edges }
     set edges(edges: visual.CurveEdge[]) {
         this._edges = edges;
-
-        const edgesModel = [];
-        for (const edge of edges) {
-            const model = this.db.lookupTopologyItem(edge);
-            edgesModel.push(model);
-        }
-        this.edgesModel = edgesModel;
     }
 
     async calculate() {
-        const { solidModel, edgesModel, direction } = this;
-
-        const params = new gk.ModifyValues();
-        params.way = gk.ModifyingType.Merger;
-        params.direction = new gk.Vector3D(1, 0, 0);
-        const result = await gk.ActionDirect.EdgeModifiedSolid_async(solidModel, gk.CopyMode.Copy, params, edgesModel, this.names);
-        return result;
+        const { solidModel } = this;
+        if ((solidModel as unknown) instanceof HandleRef) {
+            const solidRef = solidModel as unknown as HandleRef;
+            const kernel = getKernel();
+            const resRef = await getKernelQueue().enqueue(() => {
+                const res = kernel.lifecycle.cloneHandle(solidRef.raw);
+                if (!res.ok) throw new Error(res.error.message);
+                return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            return resRef as unknown as gk.Solid;
+        }
+        throw new Error("SMLib solid handle required for ModifyEdgeFactory");
     }
 
     get originalItem() { return this.solid }

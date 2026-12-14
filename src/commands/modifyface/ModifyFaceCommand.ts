@@ -1,9 +1,9 @@
 import * as THREE from "three";
+import { getKernel, HandleRef } from "../../kernel/index";
 import Command from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
 import { Quasimode } from "../../command/Quasimode";
 import { SelectionMode } from "../../selection/SelectionModeSet";
-import { point2point } from "../../util/Conversion";
 import * as visual from "../../visual_model/VisualModel";
 import { MoveGizmo } from "../translate/MoveGizmo";
 import { ActionFaceFactory, PurifyFaceFactory } from "./ModifyFaceFactory";
@@ -123,8 +123,12 @@ export class ActionFaceCommand extends Command {
         actionFace.solid = parent;
         actionFace.faces = faces;
 
-        const faceModel = this.editor.db.lookupTopologyItem(face);
-        const point = point2point(faceModel.Point(0.5, 0.5));
+        let point = new THREE.Vector3();
+        const solidRef = this.editor.db.lookupHandle?.(parent) ?? (this.editor.db.lookup(parent) as unknown);
+        if (solidRef instanceof HandleRef) {
+            const info = getKernel().queries.getFaceInfo(solidRef.raw, face.faceId ?? face.index);
+            if (info.ok) point = new THREE.Vector3(...info.value.centroid);
+        }
         const gizmo = new MoveGizmo(actionFace, this.editor);
         gizmo.position.copy(point);
 

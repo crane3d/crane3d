@@ -3,6 +3,7 @@ import { KernelExecutionQueue } from './queue';
 import { SmlibKernel } from './smlib';
 
 export * from './types';
+export { KernelNotMigratedError } from './compat-types';
 export * from './interfaces';
 export { KernelExecutionQueue, type EnqueueOptions } from './queue';
 export { HandleRef, SmlibKernel, type HandleDisposer, type SmlibNativeBinding } from './smlib';

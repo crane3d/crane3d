@@ -116,6 +116,15 @@ export interface CreateInterpolatedSplineParams {
     readonly closed: boolean;
 }
 
+export interface CreateSpiralParams {
+    readonly origin: Vec3;
+    readonly axis: Vec3;
+    readonly startPoint: Vec3;
+    readonly turns: number;
+    readonly height: number;
+    readonly radiusEnd?: number;
+}
+
 export interface OffsetCurveParams {
     readonly handle: RawHandle;
     readonly distance: number;
@@ -152,6 +161,7 @@ export interface IKernelCurves {
     createRectangle(params: CreateRectangleParams): KernelResult<RawHandle>;
     createPolygon(params: CreatePolygonParams): KernelResult<RawHandle>;
     createInterpolatedSpline(params: CreateInterpolatedSplineParams): KernelResult<RawHandle>;
+    createSpiral(params: CreateSpiralParams): KernelResult<RawHandle>;
     offsetCurve(params: OffsetCurveParams): KernelResult<RawHandle>;
     projectCurveOntoBrep(params: ProjectCurveOntoBrepParams): KernelResult<RawHandle[]>;
     joinCurves(params: JoinCurvesParams): KernelResult<RawHandle>;
@@ -194,6 +204,64 @@ export interface IKernelSolids {
         readonly handle: RawHandle;
         readonly planeOrigin: Vec3;
         readonly planeNormal: Vec3;
+    }): KernelResult<SolidOperationOutput>;
+    filletEdges(params: {
+        readonly handle: RawHandle;
+        readonly edgeIds: readonly number[];
+        readonly radius: number;
+        readonly crossSectionType?: number;
+        readonly continuity?: number;
+        readonly thumbweight?: number;
+    }): KernelResult<SolidOperationOutput>;
+    chamferEdges(params: {
+        readonly handle: RawHandle;
+        readonly edgeIds: readonly number[];
+        readonly distance: number;
+    }): KernelResult<SolidOperationOutput>;
+    loftCurves(params: {
+        readonly profiles: readonly (RawHandle | readonly RawHandle[])[];
+        readonly degree?: number;
+        readonly capEnds?: boolean;
+    }): KernelResult<SolidOperationOutput>;
+    pipeSweep(params: {
+        readonly pathHandle: RawHandle;
+        readonly radius: number;
+        readonly capEnds?: boolean;
+    }): KernelResult<SolidOperationOutput>;
+    curveSweep(params: {
+        readonly profileHandles: readonly RawHandle[];
+        readonly pathHandle: RawHandle;
+        readonly capEnds?: boolean;
+    }): KernelResult<SolidOperationOutput>;
+    shellSolid(params: {
+        readonly handle: RawHandle;
+        readonly openFaceIds: readonly number[];
+        readonly thickness: number;
+    }): KernelResult<SolidOperationOutput>;
+    offsetBrep(params: {
+        readonly handle: RawHandle;
+        readonly distance: number;
+    }): KernelResult<SolidOperationOutput>;
+    createPlanarRegion(params: {
+        readonly planeOrigin: Vec3;
+        readonly planeNormal: Vec3;
+        readonly outerLoopCurves: readonly RawHandle[];
+        readonly innerHoleLoops?: readonly (readonly RawHandle[])[];
+    }): KernelResult<SolidOperationOutput>;
+    removeFillet(params: {
+        readonly handle: RawHandle;
+        readonly faceIds?: readonly number[];
+    }): KernelResult<SolidOperationOutput>;
+    draftExtrude(params: {
+        readonly profileHandles: readonly RawHandle[];
+        readonly height: number;
+        readonly draftAngleDeg: number;
+        readonly capEnds?: boolean;
+    }): KernelResult<SolidOperationOutput>;
+    pushPullPlanarFace(params: {
+        readonly handle: RawHandle;
+        readonly faceId: number;
+        readonly distance: number;
     }): KernelResult<SolidOperationOutput>;
 }
 

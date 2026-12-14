@@ -1,11 +1,16 @@
 # C3D 替换为 SMLib（usd-brep）几何引擎详细设计与开发计划（无 C3D 授权版）
 
-> **目标**：将 Crane3D 当前依赖且**因缺少授权码而无法运行**的闭源 C3D 内核（`c3d.node`），替换为 `vendor/usd-brep` 中的开源几何内核 **SMLib**（Apache-2.0），并解耦应用层与底层几何引擎的强绑定。
+> **目标**：将 Crane3D 当前依赖且**因缺少授权码而无法运行**的闭源 C3D 内核（`c3d.node`），替换为 `external/usd-brep` 中的开源几何内核 **SMLib**（Apache-2.0），并解耦应用层与底层几何引擎的强绑定。
 >
 > **关键前提修正**：当前工作区没有 C3D 授权码（`license-key.json`），`build/Release/c3d.node` 在运行时无法执行几何算子，**不存在双内核 A/B 运行对比条件**。因此本计划采用 **SMLib-First 垂直切片（Vertical Slice）策略**：
 > - **不实现 `C3dKernelAdapter`**，不投入任何精力维持 C3D 运行时兼容；现有 C3D 调用代码与原 `__tests__/` 仅作为**静态规格参考**；
 > - **尽快切断 `c3d.node` 运行时加载**，以 `SmlibKernel` 直接点亮 Electron 渲染与基础建模闭环，顺带**提前解除 `electron@^19.1.9` 的版本锁定**；
-> - **以独立客观真值体系替代双内核对比**（解析几何公式真值 + 拓扑水密/欧拉不变量 + 原始 `__tests__/` 业务断言迁移 + `vendor/usd-brep` 基准模型）。
+> - **以独立客观真值体系替代双内核对比**（解析几何公式真值 + 拓扑水密/欧拉不变量 + 原始 `__tests__/` 业务断言迁移 + `external/usd-brep` 基准模型）。
+>
+> **目录职责约定**：
+> - **`external/`**：存放第三方外部库源码（例如 `external/usd-brep`，在 M0.1 将现有子模块 `vendor/usd-brep` 迁移至此）；
+> - **`backends/`**（与 `src/` 平级）：**仅存放纯 C++ 代码**，作为 `smlib.node` 的原生 C++ N-API 封装源码与 CMake 构建目录（`backends/smlib/`）；
+> - **`src/kernel/`**：统一承载**全部内核相关的 TypeScript 代码**（引擎无关契约、调度队列、2D 区域算法、SMLib TS 适配层与 MockKernel）。
 
 ---
 
@@ -14,11 +19,11 @@
 **总体结论：思路可行，且放弃 C3D 双引擎兼容包袱后，整体工程路径更短、风险更可控。**
 
 - **可行性基础**：
-  - `vendor/usd-brep` 内的 `SMLib` + `SM_API` 是完整的 NURBS + 解析曲面 BRep 实体造型内核，支持基础体素、曲线/曲面、拉伸/旋转/扫掠/放样、布尔、圆角/倒角、抽壳/偏移、修剪/缝合、求交/最近点查询以及三角化（`SmApiTessellate`）。
+  - `external/usd-brep` 内的 `SMLib` + `SM_API` 是完整的 NURBS + 解析曲面 BRep 实体造型内核，支持基础体素、曲线/曲面、拉伸/旋转/扫掠/放样、布尔、圆角/倒角、抽壳/偏移、修剪/缝合、求交/最近点查询以及三角化（`SmApiTessellate`）。
   - `SmPolyBrep` 的网格元素保留了指向原始 BRep 的反查指针（`SmPolyFace::GetOriginalFace()`、`SmPolyEdge::GetOriginalEdgeuse()`、`SmPolyVertex::GetOriginalVertex()`），能够支撑 Crane3D 按面/按边分组渲染与拓扑选中的核心交互模型。
-  - 自研 `smlib.node`（N-API）采用 V8 托管 `ArrayBuffer` + `memcpy`，彻底解决 `External buffers are not allowed` 问题（见 `TODO.md`），切断 `c3d.node` 后可**在 Phase 1 即升级至 Electron 35+ LTS**，不再被迫停留在 Electron 19。
+  - 自研 `smlib.node`（位于 `backends/smlib/` 的纯 C++ N-API 封装）采用 V8 托管 `ArrayBuffer` + `memcpy`，彻底解决 `External buffers are not allowed` 问题（见 `TODO.md`），切断 `c3d.node` 后可**在 Phase 1 即升级至 Electron 35+ LTS**，不再被迫停留在 Electron 19。
 - **必须坚持的架构原则**：
-  - 当前 `src/` 中 296 个 TS/TSX 文件有 **97 个文件**直接引用了 **136 个 `c3d.*` 符号**（其中 7 个文件直接 `import` 了 `build/Release/c3d.node`）。**禁止**按 C3D 的 136 个类 1:1 仿写 SMLib 包装；应以 `src/kernel/` 引擎无关抽象门面（`IKernel`）为边界，将原生内核的封装实现独立放置在与 `src/` 平级的 `backends/` 目录中，采用**编译隔离桩（Unmigrated Stub）+ 垂直切片逐命令替换**的方式推进，保证每个里程碑都能真正启动 Electron 并交互验收。
+  - 当前 `src/` 中 296 个 TS/TSX 文件有 **97 个文件**直接引用了 **136 个 `c3d.*` 符号**（其中 7 个文件直接 `import` 了 `build/Release/c3d.node`）。**禁止**按 C3D 的 136 个类 1:1 仿写 SMLib 包装；应保持 `external/`（外部库）→ `backends/`（纯 C++ N-API 封装）→ `src/kernel/`（TS 抽象门面与适配层）的清晰边界，采用**编译隔离桩（Unmigrated Stub）+ 垂直切片逐命令替换**的方式推进，保证每个里程碑都能真正启动 Electron 并交互验收。
 
 ---
 
@@ -29,7 +34,7 @@
 |---|---|---|---|
 | **核心实体层次** | 统一继承 `MbItem`（`Solid` / `SpaceInstance` / `PlaneInstance`）+ `Placement3D` 局部坐标系 | `SmBrep`、`SmCurve`、`SmSurface`、`SmPolyBrep` 分离，无 `PlaneInstance` / `Region` 包装 | 需要在适配层定义统一的 `KernelEntityHandle`（`solid` / `sheet` / `curve` / `region`），统一管理局部坐标系与二维草图平面 |
 | **所有权与变异语义** | 引用计数（`AddRef`/`DeleteItem`）+ `CopyMode`，多数操作返回新对象 | `SM_API` 严格区分 **Pure**（新建）、**Consumes**（布尔等操作会消耗输入句柄）、**Mutates**（倒角/切割/变换原地修改输入） | **高风险**：Undo/Redo（`History.ts` / `GeometryMemento`）会长期持有旧状态引用；调用 `Consumes`/`Mutates` 前若不显式 `SmApiBrepCopy`，会导致悬垂指针或历史快照被原地污染 |
-| **拓扑命名与稳定 ID** | 深度依赖 `SNameMaker`、`SimpleName`（`GetNameHash()`）、`SolidCopier`（`SolidDuplicate` 面 ID 映射） | 无 C3D 式的拓扑哈希命名器；仅提供拓扑指针/索引及 `SmTrackTopologyChanges` | **高风险**：影响 `SelectionDatabase`、增量面缓存（`FaceCacheMeshCreator`）和 Undo 选中恢复；需在内核封装层建立稳定 ID 分配机制，直接移除依赖 C3D 内部机制的 `FaceCacheMeshCreator` |
+| **拓扑命名与稳定 ID** | 深度依赖 `SNameMaker`、`SimpleName`（`GetNameHash()`）、`SolidCopier`（`SolidDuplicate` 面 ID 映射） | 无 C3D 式的拓扑哈希命名器；仅提供拓扑指针/索引及 `SmTrackTopologyChanges` | **高风险**：影响 `SelectionDatabase`、增量面缓存（`FaceCacheMeshCreator`）和 Undo 选中恢复；需在 `backends/smlib/` 建立稳定 ID 分配机制，直接移除依赖 C3D 内部机制的 `FaceCacheMeshCreator` |
 | **三角化与射线拾取** | `Grid` 自带三角网，[VisualModelRaycasting.ts](../../src/visual_model/VisualModelRaycasting.ts) 直接调用 `c3d.MeshGrid.LineGridIntersect` | `SmApiTessellate` 输出 `SmPolyBrep`，可按 `GetOriginalFace` / `GetOriginalEdgeuse` 组装 `MeshBuffer`/`EdgeBuffer` | 射线拾取需迁移到 Three.js 网格拾取（中大模型可加 BVH）；另需规避 `KNOWN_ISSUES.md` 中的网格缺陷（圆角邻面法向翻转、球极细长三角、多截面蒙皮弦高偏差） |
 | **序列化格式** | `.plasticity` 使用 `Chunkifier` 打包 JSON + `c3d.Writer` 二进制块 | 支持原生 `.smb`（`SmApiRead/WriteBrepFromFile`）与 OpenUSD `BrepArray`（`SM_API_USD`） | 无法读取历史 v1 `.c3d` 二进制块；直接落地 `.plasticity` 文档 v2（嵌入 `.smb` 数据块 + 拓扑 ID 映射表） |
 | **内存与 Electron V8 笼** | 旧 `c3d.node` 用外部 `ArrayBuffer`，导致 Electron 21+ 崩溃 | 新建 N-API 模块完全可控 | **必须硬性约定**：所有 N-API 返回的 TypedArray/ArrayBuffer 一律在 V8 堆内分配并拷贝，禁止使用 `napi_create_external_arraybuffer` |
@@ -41,10 +46,10 @@
   - **应对**：禁止在 N-API 中直接用 `Napi::AsyncWorker` 并发调用多个 `SmApi*`；采用“单线程串行执行队列 + 预览通道 Latest-Wins 合并”封装所有内核调用，后续若交互预览或网格化卡顿，再通过独立子进程（Electron `utilityProcess`）扩展并行度。
 - **无授权环境下的平滑迁移机制（编译不断、运行可见）**：
   - 因 `c3d.node` 不可用，不能采用“先全部抽象完再切实现”的大爆炸重构（期间数周无法启动软件验收）。
-  - **应对**：在 Phase 1 立即引入位于根目录的 `backends/smlib` 接管主干底座，同时对尚未迁移的旧命令模块保留 `src/kernel/legacy-c3d-stub.ts`（仅维持类型编译通过，运行时若用户点击未迁移命令则给出清晰 Toast 提示“该命令正在迁移至 SMLib”而不崩溃），使应用从 **第 4 周起即可脱离 C3D 正常启动并逐命令验收**。
+  - **应对**：在 Phase 1 立即引入 `src/kernel/smlib/` 接管主干底座，同时对尚未迁移的旧命令模块保留 `src/kernel/legacy-c3d-stub.ts`（仅维持类型编译通过，运行时若用户点击未迁移命令则给出清晰 Toast 提示“该命令正在迁移至 SMLib”而不崩溃），使应用从 **第 4 周起即可脱离 C3D 正常启动并逐命令验收**。
 - **构建链集成风险**：
-  - `vendor/usd-brep` 默认采用 `premake5` + `repo.bat`/Packman（拉取 OpenUSD/Python 且默认绑定旧工具集）。
-  - **应对**：编写独立 `native/smlib/CMakeLists.txt` 仅编译纯 C++ 的 `SMLib` + `SM_API` 并静态链接至单一 `build/Release/smlib.node`，完全不依赖 Packman / OpenUSD / Python。
+  - `external/usd-brep` 默认采用 `premake5` + `repo.bat`/Packman（拉取 OpenUSD/Python 且默认绑定旧工具集）。
+  - **应对**：在 `backends/smlib/CMakeLists.txt` 中直接编译 `external/usd-brep` 内的纯 C++ `SMLib` + `SM_API` 静态库并链接至单一 `build/Release/smlib.node`，完全不依赖 Packman / OpenUSD / Python。
 
 ### 3. 功能分析：命令覆盖度与能力缺口
 对照 `src/commands/`（30+ 命令目录）与 `SM_API` 导出接口，功能分为三个梯队：
@@ -60,41 +65,41 @@
    - **组合替代项**：`hole` 改用草图扫掠 + 布尔差集；`extend` 与 `BridgeCurve` 用 SMLib 底层曲线/曲面构造补齐。
 3. **CAD 文件导入导出缺口（`ImporterExporter.ts`）**：
    - SMLib 原生支持 `.smb` 与 USD（`.usd/.usda/.usdc`），外加网格导出 `.obj`/`.stl`；
-   - 如需保留 `STEP / IGES` 导入导出，通过独立进程 CLI 封装 `vendor/usd-brep/source/OCCT_BREP_IMPORT` 与 `OCCT_BREP_EXPORT`。
+   - 如需保留 `STEP / IGES` 导入导出，通过独立进程 CLI 封装 `external/usd-brep/source/OCCT_BREP_IMPORT` 与 `OCCT_BREP_EXPORT`。
 
 ---
 
 ## 三、总体目标架构设计（SMLib-First 单内核架构）
 
-### 1. 五层架构与独立 `backends/` 封装边界
+### 1. 五层架构与语言边界
 
 ```text
 +-------------------------------------------------------------------------------+
-| 1. 交互与命令层 (src/commands/*, src/command/*, src/components/*)               |
+| 1. 交互与命令层 (src/commands/*, src/command/*, src/components/*)       [TS]   |
 |    - 已迁移命令: 直接调用 IKernel（可运行、可交互、有单测）                       |
 |    - 未迁移命令(Phase 1~3 过渡): 暂指向 legacy-c3d-stub（保持 tsc 通过，逐步清零）|
 +---------------------------------------+---------------------------------------+
                                         | 仅依赖引擎无关契约
 +---------------------------------------v---------------------------------------+
-| 2. 编辑器领域层 (src/editor/*, src/selection/*, src/visual_model/*)            |
+| 2. 编辑器领域层 (src/editor/*, src/selection/*, src/visual_model/*)     [TS]   |
 |    GeometryDatabase / History / SelectionDatabase / SnapManager / VisualModel |
 +---------------------------------------+---------------------------------------+
                                         | 调用统一抽象门面 IKernel
 +---------------------------------------v---------------------------------------+
-| 3. 内核抽象与调度层 (src/kernel/)                                               |
-|    IKernel / KernelTypes / TopologyId / KernelMeshData / KernelError / Queue  |
-|    + 2D 平面区域引擎 (src/kernel/geometry2d/)                                   |
-+---------------------------------------+---------------------------------------+
-                                        | 注入独立后端实现（与 src/ 平级）
-+---------------------------------------v---------------------------------------+
-| 4. 独立内核封装源码层 (backends/)                                               |
-|    - backends/smlib/: 封装 smlib.node 的 TS/JS 软代码（HandleRef/类型转换/适配） |
-|    - backends/mock/:  纯内存 MockKernel（供无原生依赖的 UI/状态机单测使用）       |
+| 3. 内核抽象与 TS 适配层 (src/kernel/)                                   [TS]   |
+|    - 契约与调度: types.ts / interfaces.ts / queue.ts / geometry2d/             |
+|    - SMLib 适配: src/kernel/smlib/ (HandleRef / 类型转换 / 加载 smlib.node)    |
+|    - 测试桩:     src/kernel/mock/ (MockKernel) & legacy-c3d-stub.ts            |
 +---------------------------------------+---------------------------------------+
                                         | N-API (V8 托管内存)
 +---------------------------------------v---------------------------------------+
-| 5. SMLib C++ 原生绑定层 (native/smlib/ -> build/Release/smlib.node)            |
-|    HandleTable + Copy-on-Write + TopologyId + Tessellator + 静态链接 SMLib/SM_API|
+| 4. 纯 C++ 后端封装层 (backends/smlib/ -> build/Release/smlib.node)     [C++]  |
+|    HandleTable + Copy-on-Write + TopologyId + Tessellator + CMakeLists.txt    |
++---------------------------------------+---------------------------------------+
+                                        | 静态链接
++---------------------------------------v---------------------------------------+
+| 5. 外部库层 (external/usd-brep/)                                   [外部 C++] |
+|    第三方几何内核源码：SMLib + SM_API（零修改或最小补丁）                         |
 +-------------------------------------------------------------------------------+
 ```
 
@@ -102,21 +107,11 @@
 
 ```text
 plasticity/
-├── backends/                           # 与 src/ 平级：smlib.node 的独立 TS/JS 封装源码目录
-│   ├── smlib/                          # 唯一生产后端：封装 build/Release/smlib.node，实现 IKernel
-│   │   ├── index.ts                    # SmlibKernel 组装入口与工厂函数
-│   │   ├── binding.ts                  # build/Release/smlib.node 原生加载与底层 N-API 类型声明
-│   │   ├── handle-ref.ts               # HandleRef 引用计数与 FinalizationRegistry 兜底释放
-│   │   ├── primitives.ts               # IKernelPrimitives 适配实现
-│   │   ├── curves.ts                   # IKernelCurves 适配实现
-│   │   ├── solids.ts                   # IKernelSolids 适配实现
-│   │   ├── queries.ts                  # IKernelQueries 适配实现
-│   │   ├── tessellation.ts             # IKernelTessellation 适配实现
-│   │   └── io.ts                       # IKernelIO 适配实现（.smb / USD）
-│   └── mock/                           # 纯内存 MockKernel：支撑无原生依赖的 UI/状态机单测
-├── native/
-│   └── smlib/                          # 独立 C++ N-API 原生绑定工程
-│       ├── CMakeLists.txt              # 纯 C++ 构建 SMLib + SM_API + smlib.node（剥离 OpenUSD/Python）
+├── external/                           # 外部库目录：存放第三方原生外部库源码
+│   └── usd-brep/                       # SMLib + SM_API 外部几何内核（M0.1 由 vendor/usd-brep 迁移至此）
+├── backends/                           # 与 src/ 平级：纯 C++ 后端封装源码目录（仅包含 C++ 代码）
+│   └── smlib/                          # smlib.node 的 C++ N-API 封装工程
+│       ├── CMakeLists.txt              # 纯 C++ 构建 external/usd-brep 中的 SMLib + SM_API + smlib.node（剥离 OpenUSD/Python）
 │       ├── src/
 │       │   ├── addon.cc                # N-API 模块入口与 SmContext 单次初始化
 │       │   ├── handle_table.h/.cc      # 世代标签句柄表（防悬垂指针/重复释放）
@@ -131,46 +126,58 @@ plasticity/
 │       │   └── ops_io.cc               # .smb 读写（内存/临时文件桥接）
 │       └── tests/                      # 纯 C++ 单元测试（解析真值 + 拓扑水密 + 内存泄漏检测）
 ├── src/
-│   └── kernel/
-│       ├── index.ts                    # 统一内核入口（加载 backends/smlib 或 backends/mock）
+│   └── kernel/                         # 全部内核相关的 TypeScript 代码统一保留在 src/kernel/ 下
+│       ├── index.ts                    # 统一内核入口（导出 getKernel() 与所有抽象类型）
 │       ├── types.ts                    # 引擎无关数据结构（Handle / TopologyId / MeshData / Error / Enums）
 │       ├── interfaces.ts               # IKernel 拆分门面（7 个正交子接口）
 │       ├── queue.ts                    # 单线程串行执行队列 + 预览防抖/取消令牌（Latest-Wins）
 │       ├── geometry2d/                 # 2D 平面曲线求交建图与封闭区域提取（DCEL）
-│       └── legacy-c3d-stub.ts          # 过渡期编译隔离桩（Phase 4 彻底删除）
+│       ├── legacy-c3d-stub.ts          # 过渡期编译隔离桩（Phase 4 彻底删除）
+│       ├── smlib/                      # SMLib 的 TypeScript 适配实现（调用 build/Release/smlib.node）
+│       │   ├── index.ts                # SmlibKernel 组装入口与工厂函数
+│       │   ├── binding.ts              # build/Release/smlib.node 原生加载与底层 N-API 类型声明
+│       │   ├── handle-ref.ts           # HandleRef 引用计数与 FinalizationRegistry 兜底释放
+│       │   ├── primitives.ts           # IKernelPrimitives 适配实现
+│       │   ├── curves.ts               # IKernelCurves 适配实现
+│       │   ├── solids.ts               # IKernelSolids 适配实现
+│       │   ├── queries.ts              # IKernelQueries 适配实现
+│       │   ├── tessellation.ts         # IKernelTessellation 适配实现
+│       │   └── io.ts                   # IKernelIO 适配实现（.smb / USD）
+│       └── mock/                       # 纯内存 MockKernel：支撑无原生依赖的 UI/状态机单测
 ├── tools/
 │   └── cad-converter/                  # Phase 3 可选：独立进程 OCCT 转换 CLI（STEP/IGES <-> SMB/USD）
 └── __tests__/
     └── kernel/
         ├── analytical/                 # 解析几何真值测试（体积/表面积/包围盒/欧拉公式）
         ├── invariants/                 # 拓扑水密性、法向一致性、Copy-on-Write、ID 稳定性测试
-        └── fixtures/                   # 基于 vendor/usd-brep/TestFilesSmb 的回归用例
+        └── fixtures/                   # 基于 external/usd-brep/TestFilesSmb 的回归用例
 ```
 
-**`backends/` 独立目录的工程配置与边界约束**：
-- **单向依赖红线**：`backends/smlib/` 仅允许引用 `src/kernel/types.ts`、`src/kernel/interfaces.ts`、`src/kernel/queue.ts` 与 `build/Release/smlib.node`，**严禁反向引用 `src/editor/`、`src/commands/`、`src/components/` 等应用层模块**，保证未来可随时独立抽离为单独 npm/workspace 包（如 `@crane3d/smlib-backend`）。
-- **工具链同步纳入**：在 M1.1 同步调整 `tsconfig.json`（`include` 覆盖 `backends/**/*`，按需配置 `@backends/*` 路径映射）、`webpack.rules.js` / `webpack.renderer.config.js`、`jest.config.ts` 与 `eslint.config.mjs`，确保 TypeScript 编译、Webpack 打包、Jest 单测与 ESLint 均能无障碍处理 `backends/`。
+**目录边界与工具链隔离约定**：
+- **`external/` 只放外部库**：第三方源码（`external/usd-brep`）与自研代码完全物理隔离，便于跟踪上游同步和许可证合规审计。
+- **`backends/` 纯 C++ 零 TS 混杂**：`backends/smlib/` 仅包含 C++ 源码、CMake 脚本与 C++ 单测，不参与 `tsconfig.json` / Webpack / ESLint 编译，构建产物统一输出至 `build/Release/smlib.node`。
+- **`src/kernel/` 收口全部 TS 代码**：所有 TypeScript 契约、调度、2D 算法与 SMLib TS 适配层（`src/kernel/smlib/`）均留在 `src/` 内，天然复用现有 `tsconfig.json`、Webpack、Jest 与 ESLint 配置，无需额外跨目录路径映射；同时约束 `src/kernel/smlib/` 不得反向引用 `src/editor/`、`src/commands/`、`src/components/`。
 
 ---
 
 ## 四、核心子系统详细设计
 
-### 1. C++ 纯内核构建链与 N-API 模块设计（`native/smlib/`）
+### 1. C++ 纯内核构建链与 N-API 模块设计（`backends/smlib/`）
 
 #### 1.1 剥离 OpenUSD/Python 的轻量 CMake 构建
-仅编译 `vendor/usd-brep` 中的两个纯 C++ 核心库，彻底跳过 Packman、OpenUSD 和 Python：
-1. **`SMLib`**（静态库）：`vendor/usd-brep/source/SMLib/src` + `inc`。
-2. **`SM_API`**（静态库）：`vendor/usd-brep/source/SM_API/src` + `inc`（14 个高层 API 头文件）。
-3. **`smlib.node`**（N-API 动态库）：通过 `cmake-js` 或独立 CMake + `node-addon-api` 编译，静态链接 `SM_API` 与 `SMLib`，输出 `build/Release/smlib.node`。
+仅编译 `external/usd-brep` 中的两个纯 C++ 核心库，彻底跳过 Packman、OpenUSD 和 Python：
+1. **`SMLib`**（静态库）：`external/usd-brep/source/SMLib/src` + `inc`。
+2. **`SM_API`**（静态库）：`external/usd-brep/source/SM_API/src` + `inc`（14 个高层 API 头文件）。
+3. **`smlib.node`**（N-API 动态库）：由 `backends/smlib/CMakeLists.txt` 通过 `cmake-js` 或独立 CMake + `node-addon-api` 编译，静态链接 `SM_API` 与 `SMLib`，输出 `build/Release/smlib.node`。
 
 **编译约定**：
 - Windows：VS 2022 + `/MD` 运行时（与 Node 22 / Electron 一致），`NAPI_VERSION=8`，捕获全部 C++ 异常转为结构化 JS 错误，严禁未捕获异常导致渲染进程崩溃。
 - 符号导出：静态链接时覆写 `SMAPI_EXPORT` 为空，产出单一 `smlib.node`（无需再管理一堆 `.dll`/`.dylib`/`.so` 分发与 `CopyPlugin` 路径问题）。
-- 跨平台：同一份 `CMakeLists.txt` 覆盖 Windows / Linux（`-fPIC`） / macOS（arm64 & x64）。
+- 跨平台：同一份 `backends/smlib/CMakeLists.txt` 覆盖 Windows / Linux（`-fPIC`） / macOS（arm64 & x64）。
 
 #### 1.2 句柄表与内存安全模型（HandleTable & Copy-on-Write）
 ```cpp
-// native/smlib/src/handle_table.h
+// backends/smlib/src/handle_table.h
 enum class HandleKind : uint8_t { Brep = 1, Curve = 2, Surface = 3, PolyBrep = 4 };
 
 struct KernelHandle {
@@ -180,7 +187,7 @@ struct KernelHandle {
 };
 ```
 - **强制写时拷贝（Copy-on-Write）**：所有对外暴露的建模接口语义均为**不可变（Immutable）**。C++ 内部在调用任何 `Consumes`/`Mutates` 类 `SM_API`（如 `SmApiBoolean*`、`SmApiCircularFillet`、`SmApiChamferFillet`、`SmApiHealBrep`）前，强制先通过 `SmApiBrepCopy` 克隆工作副本；操作失败时立即析构副本，确保原实体与 `History.ts` 快照绝对完好。
-- **确定性释放 + GC 兜底**：`backends/smlib/handle-ref.ts` 通过 `HandleRef`（`retain()` / `release()`）联动 `GeometryDatabase` 与 `History` 栈，超出生命周期立即调用 `disposeHandle()`，同时用 `FinalizationRegistry` 兜底。
+- **确定性释放 + GC 兜底**：`src/kernel/smlib/handle-ref.ts` 通过 `HandleRef`（`retain()` / `release()`）联动 `GeometryDatabase` 与 `History` 栈，超出生命周期立即调用 `disposeHandle()`，同时用 `FinalizationRegistry` 兜底。
 
 #### 1.3 V8 托管内存硬性规范（支持 Electron 35+ LTS）
 ```cpp
@@ -224,7 +231,7 @@ export interface KernelError {
 
 严格遵守 `SmApiGetOrCreateContext()` 的单进程非线程安全约束：
 1. **Phase 0–2（单线程串行队列 `KernelExecutionQueue`）**：
-   - 所有 `smlib.node` 调用统一经 `backends/smlib/` 排入 `KernelExecutionQueue` 串行调度，移除 C3D 的 `Mutex.EnterParallelRegion()`、`*_async` 多线程 worker 和 `SolidPool`。
+   - 所有 `smlib.node` 调用统一经 `src/kernel/smlib/` 排入 `KernelExecutionQueue` 串行调度，移除 C3D 的 `Mutex.EnterParallelRegion()`、`*_async` 多线程 worker 和 `SolidPool`。
    - **Latest-Wins 预览合并**：`GeometryFactory.update()` 拖动 Gizmo 时按 `channelId` 合并任务，丢弃未执行的过期参数帧。
    - **分级 LOD**：拖拽预览使用 `'preview'` 容差，松手提交切换至 `'standard'` 精细容差。
 2. **Phase 3 按需扩展（独立进程池，严禁多线程）**：
@@ -234,7 +241,7 @@ export interface KernelError {
 
 ### 3. 统一数据模型与稳定拓扑命名（Topology Naming）
 
-#### 3.1 三层稳定拓扑 ID 机制（`native/smlib/src/topology_id.cc`）
+#### 3.1 三层稳定拓扑 ID 机制（`backends/smlib/src/topology_id.cc`）
 1. **属性持久化（`SmAttribute`）**：定义 `CraneTopologyIdAttr : public SmAttribute`（携带 `uint32_t topoId`），附加在每个 `SmFace` / `SmEdge` / `SmVertex` 上；新建基元按确定性顺序分配初始 ID。
 2. **拷贝与建模传播（`SmCopyBrepMap` & `SmTrackTopologyChanges`）**：
    - `SmApiBrepCopy` 时通过 `SmCopyBrepMap` 1:1 透传 `topoId`；
@@ -300,9 +307,9 @@ export interface KernelEdgeInfo {
 
 ### 4. 三角化管线、网格缓存与射线拾取改造
 
-#### 4.1 `SmApiTessellate` 提取与 `KNOWN_ISSUES.md` 防护（`tessellator.cc`）
+#### 4.1 `SmApiTessellate` 提取与 `KNOWN_ISSUES.md` 防护（`backends/smlib/src/tessellator.cc`）
 - 调用 `SmApiTessellate` 生成临时 `SmPolyBrep`，按 `GetOriginalFace()` / `GetOriginalEdgeuse()` 聚合出 `FaceMeshChunk[]` 与 `EdgePolylineChunk[]`，提取后立即销毁 `SmPolyBrep`。
-- **内置缺陷防护**：
+- **内置缺陷防护**（对应 `external/usd-brep/KNOWN_ISSUES.md`）：
   - **圆角邻面法向翻转校正**：逐三角校验叉乘法向与 `SmFace` 解析法向点积，反向时自动翻转绕序与法线；
   - **球/锥极点退化过滤**：剔除面积 $< 10^{-12}$ 的退化三角形；
   - **蒙皮（Skin/Loft）弦高收紧**：NURBS 自由曲面默认启用更紧的 `chordHeightTolerance` 与 `normalAngleTolerance`（Preview `20°`，Standard `8°`）。
@@ -339,7 +346,7 @@ export interface KernelEdgeInfo {
    - 写入 `schemaVersion: 2`、`kernel: 'smlib'`，每个实体保存 `.smb` 二进制 Chunk 与 `topologyIdTable` JSON 映射，复用现有 `Nodes`/`Groups`/`LayerManager`/`MaterialDatabase` 序列化逻辑。
 4. **STEP / IGES 格式交换**：
    - 进程内原生支持 `.smb` / `.obj` / `.stl`（按需启用 `.usd`）；
-   - 通过独立进程 CLI `tools/cad-converter/` 封装 `vendor/usd-brep/source/OCCT_BREP_IMPORT` 与 `OCCT_BREP_EXPORT`，避免 OCCT 污染主进程体积与依赖。
+   - 通过独立进程 CLI `tools/cad-converter/` 封装 `external/usd-brep/source/OCCT_BREP_IMPORT` 与 `OCCT_BREP_EXPORT`，避免 OCCT 污染主进程体积与依赖。
 
 ---
 
@@ -374,11 +381,11 @@ export interface KernelEdgeInfo {
 - **压力与零泄漏测试**：C++ 侧（ASan/Valgrind）与 Node 侧循环执行 10,000 次 `create → boolean → tessellate → dispose`，确认句柄表活跃计数归零且 RSS 内存平稳。
 
 ### 3. 复用两类现成外部资产
-- **现有 `__tests__/commands/*.test.ts` 业务真值迁移**：原 Plasticity 测试套件已包含数十个命令的场景前置条件与结果断言（面数、包围盒、选中集、历史回退），直接将它们从 `c3d` 切换至 `IKernel` + `backends/smlib` 跑通，就是最贴合产品交互的端到端回归集。
-- **`vendor/usd-brep/TestFilesSmb` 基准集**：直接使用上游 SMLib 的 `.smb` 测试模型验证读入、复杂 NURBS 三角化、拾取与查询边界。
+- **现有 `__tests__/commands/*.test.ts` 业务真值迁移**：原 Plasticity 测试套件已包含数十个命令的场景前置条件与结果断言（面数、包围盒、选中集、历史回退），直接将它们从 `c3d` 切换至 `IKernel` + `src/kernel/smlib/` 跑通，就是最贴合产品交互的端到端回归集。
+- **`external/usd-brep/TestFilesSmb` 基准集**：直接使用上游 SMLib 的 `.smb` 测试模型验证读入、复杂 NURBS 三角化、拾取与查询边界。
 
-### 4. 纯逻辑 `MockKernel`（`backends/mock/`）
-为 `CommandExecutor`、`SelectionDatabase`、`History`、`Gizmo`、键位系统等非几何测试提供位于 `backends/mock/` 的纯 TS `MockKernel`，做到无需编译原生模块即可秒级运行逻辑单元测试。
+### 4. 纯逻辑 `MockKernel`（`src/kernel/mock/`）
+为 `CommandExecutor`、`SelectionDatabase`、`History`、`Gizmo`、键位系统等非几何测试提供位于 `src/kernel/mock/` 的纯 TS `MockKernel`，做到无需编译原生模块即可秒级运行逻辑单元测试。
 
 ---
 
@@ -386,22 +393,22 @@ export interface KernelEdgeInfo {
 
 去掉无意义的 `C3dKernelAdapter` 开发和双引擎维护后，整体周期缩短约 2 周，且**从第 4 周即可在无 C3D 授权的环境下真实运行 Electron 35+ 并交互建模**。
 
-### Phase 0：SMLib 纯 C++ 构建与 `smlib.node` 原型（第 1～2 周）
+### Phase 0：外部库归口、纯 C++ 构建与 `smlib.node` 原型（第 1～2 周）
 
 | 里程碑 | 核心任务与涉及文件 | 交付物与验收标准 |
 |---|---|---|
-| **M0.1 纯 C++ 静态库构建** | 1. 编写 `native/smlib/CMakeLists.txt`，直接编译 `vendor/usd-brep/source/SMLib/src` + `SM_API/src` 为静态库（零 Packman/OpenUSD/Python）。<br>2. 在 `package.json` 增加 `build:smlib` 脚本。<br>3. 解决 Windows MSVC 2022（`/MD`）及后续 Linux/macOS 编译宏与警告。 | 本地成功编出 `SMLib.lib` + `SM_API.lib`；C++ 冒烟程序跑通 `SmApiCreateBox → SmApiTessellate` 且体积 $= abc$。 |
-| **M0.2 `smlib.node` 核心底座与 C++ 单测** | 1. 实现 `addon.cc`、`handle_table.h/.cc`、`ownership_guard.h`、`error_mapper.h/.cc`、`topology_id.h/.cc`（基础 `SmAttribute`）、`tessellator.h/.cc`（含 V8 托管 Buffer 与法向校验）。<br>2. 暴露首批 N-API：`initContext`、`createBox`、`createSphere`、`createCylinder`、`tessellate`、`computeMassProperties`、`disposeHandle`。<br>3. 建立 `native/smlib/tests/` 与 `backends/smlib/binding.ts` 首批封装，跑通 `__tests__/kernel/analytical/` 首批解析真值用例。 | Node 22 跑通首批解析几何真值测试（Box/Sphere/Cylinder 体积、表面积、面边数、水密法向）；10,000 次创建销毁压测零内存泄漏。 |
+| **M0.1 外部库归口与纯 C++ 静态库构建** | 1. 将子模块 `vendor/usd-brep` 迁移至外部库目录 `external/usd-brep`（`git mv vendor/usd-brep external/usd-brep` 并同步 `.gitmodules`）。<br>2. 编写 `backends/smlib/CMakeLists.txt`，直接编译 `external/usd-brep/source/SMLib/src` + `SM_API/src` 为静态库（零 Packman/OpenUSD/Python）。<br>3. 在 `package.json` 增加 `build:smlib` 脚本，解决 Windows MSVC 2022（`/MD`）及后续 Linux/macOS 编译宏与警告。 | 本地成功编出 `SMLib.lib` + `SM_API.lib`；C++ 冒烟程序跑通 `SmApiCreateBox → SmApiTessellate` 且体积 $= abc$。 |
+| **M0.2 `smlib.node` 核心底座与 C++ 单测** | 1. 在 `backends/smlib/src/` 实现纯 C++ 模块：`addon.cc`、`handle_table.h/.cc`、`ownership_guard.h`、`error_mapper.h/.cc`、`topology_id.h/.cc`（基础 `SmAttribute`）、`tessellator.h/.cc`（含 V8 托管 Buffer 与法向校验）。<br>2. 暴露首批 N-API：`initContext`、`createBox`、`createSphere`、`createCylinder`、`tessellate`、`computeMassProperties`、`disposeHandle`。<br>3. 建立 `backends/smlib/tests/` 纯 C++ 测试与 `src/kernel/smlib/binding.ts` 首批 TS 封装，跑通 `__tests__/kernel/analytical/` 首批解析真值用例。 | Node 22 跑通首批解析几何真值测试（Box/Sphere/Cylinder 体积、表面积、面边数、水密法向）；10,000 次创建销毁压测零内存泄漏。 |
 
 ---
 
 ### Phase 1：切断 `c3d.node`、底座直连 SMLib 与提前升级 Electron 35+（第 3～5 周）
 
-> **核心目标**：不等所有命令迁移完，先打通 **Electron 35+ → `backends/smlib` → `GeometryDatabase` → `VisualModel` → 拾取/选中/撤销** 这条主干闭环，实现软件真正“活起来”。
+> **核心目标**：不等所有命令迁移完，先打通 **Electron 35+ → `src/kernel/smlib/` → `backends/smlib` (`smlib.node`) → `GeometryDatabase` → `VisualModel` → 拾取/选中/撤销** 这条主干闭环，实现软件真正“活起来”。
 
 | 里程碑 | 核心任务与涉及文件 | 交付物与验收标准 |
 |---|---|---|
-| **M1.1 内核契约、独立 `backends/` 目录与编译隔离桩** | 1. 建立 `src/kernel/types.ts`、`interfaces.ts`、`queue.ts`，并在仓库根目录（与 `src/` 平级）建立 `backends/smlib/` 与 `backends/mock/`。<br>2. 更新 `tsconfig.json`、`webpack.rules.js`、`jest.config.ts`、`eslint.config.mjs` 以纳入 `backends/` 目录并约束其仅单向依赖 `src/kernel/`。<br>3. 建立过渡期 `src/kernel/legacy-c3d-stub.ts` 承接尚未迁移的旧命令文件，彻底切断 `src/renderer.ts`、`Clipboard.ts`、`MeshCreator.ts`、`SolidCopier.ts`、`Conversion.ts`、`VisualModelBuilder.ts` 对 `build/Release/c3d.node` 的运行时加载。<br>4. 解除 `__tests__/console.ts` 对 `c3d.node` 与 `license-key.json` 的强绑定。 | `tsc --noEmit` 与 `yarn lint` 全绿；运行时零 `c3d.node` 加载；仓库可移除无授权的 `build/Release/c3d.node` 与 `c3d.dll`（或归档移出热路径）。 |
+| **M1.1 内核 TS 契约、适配层骨架与编译隔离桩** | 1. 在 `src/kernel/` 建立引擎无关契约（`types.ts`、`interfaces.ts`、`queue.ts`）、SMLib TS 适配层（`src/kernel/smlib/`）与纯逻辑桩（`src/kernel/mock/`）。<br>2. 建立过渡期 `src/kernel/legacy-c3d-stub.ts` 承接尚未迁移的旧命令文件，彻底切断 `src/renderer.ts`、`Clipboard.ts`、`MeshCreator.ts`、`SolidCopier.ts`、`Conversion.ts`、`VisualModelBuilder.ts` 对 `build/Release/c3d.node` 的运行时加载。<br>3. 解除 `__tests__/console.ts` 对 `c3d.node` 与 `license-key.json` 的强绑定。 | `tsc --noEmit` 与 `yarn lint` 全绿；运行时零 `c3d.node` 加载；仓库可移除无授权的 `build/Release/c3d.node` 与 `c3d.dll`（或归档移出热路径）。 |
 | **M1.2 渲染、拾取、数据库直连 SMLib** | 1. 重构 `MeshCreator.ts`（`CachedSerialMeshCreator`）与 `VisualModelBuilder.ts` 消费 `KernelMeshData`。<br>2. 重构 `VisualModelRaycasting.ts` / `VisualModelBoxcasting.ts` 改为 Three.js 网格拾取（移除 `c3d.MeshGrid.LineGridIntersect`）。<br>3. 重构 `GeometryDatabase.ts`、`History.ts`、`SelectionDatabase.ts`、`VisualModel.ts` 使用 `KernelEntityHandle` + `topoId`。 | 启动软件后，调用已迁移的 `box` / `sphere` / `cylinder` 命令可在 3D 视口真实创建实体、高亮选面/选边/框选并正常 Undo/Redo。 |
 | **M1.3 提前升级 Electron 至 35+ LTS** | 1. 因已切断旧 `c3d.node`（`External buffers` 阻塞源已消除），直接将 `electron` 从 `^19.1.9` 升级至 `^35.x` LTS（参考 `handoff.md` 与 `TODO.md`）。<br>2. 验证 `smlib.node` 在 Electron 35 V8 Memory Cage 下零崩溃，更新 CI 跑通 `build:smlib` + `lint` + `tsc` + `jest`。 | Electron 35+ 正常启动渲染 SMLib 实体，`yarn package` 打包成功。 |
 
@@ -413,9 +420,9 @@ export interface KernelEdgeInfo {
 
 | 里程碑 | 核心任务与涉及文件 | 交付物与验收标准 |
 |---|---|---|
-| **M2.1 曲线基元与拓扑 ID 传播** | 1. 完善 `topology_id.cc`（`SmCopyBrepMap` + `SmTrackTopologyChanges` + 几何指纹兜底）。<br>2. 实现 `native/smlib/src/ops_curves.cc` 与 `backends/smlib/curves.ts`（Line/Arc/Circle/Ellipse/Rect/Polygon/Spline/Offset/Project/Evaluate）。<br>3. 迁移曲线与草图命令：`line`、`rect`、`circle`、`arc`、`ellipse`、`polygon`、`curve`。 | 所有基础曲线命令交互可用；曲线长度、采样点与解析公式误差 $< 10^{-6}$；对应 `__tests__/commands/Curve.test.ts` 等迁移通过。 |
-| **M2.2 拉伸、旋转、布尔与基础吸附** | 1. 实现 `native/smlib/src/ops_solids.cc` 与 `backends/smlib/solids.ts`：`extrude`（`SmApiCreateLinearSweep`）、`revolve`（`RotationalSweep`）、`booleanUnion/Subtract/Intersect`、`cut`、`mirror`、`transform`（强制写时拷贝）。<br>2. 实现 `native/smlib/src/ops_queries.cc` 与 `backends/smlib/queries.ts`：`getFaceInfo`、`getEdgeInfo`、`closestPointOnCurve/Face`、`intersectCurves`、`intersectCurveBrep`。<br>3. 迁移 `SnapManager.ts` 基础吸附及 `extrude`、`boolean`、`translate`、`mirror`、`duplicate`、`delete` 命令。 | 布尔解析组合用例（通孔方柱 $V=840$、欧拉数 $=0$ 等）与 Copy-on-Write 不可变性测试全通过；交互建模流畅无悬垂指针。 |
-| **M2.3 文档持久化 v2 与 MVP 验收** | 1. 实现 `native/smlib/src/ops_io.cc` 与 `backends/smlib/io.ts`（`.smb` 读写），在 `PlasticityDocument.ts` / `Chunkifier.ts` / `Backup.ts` 落地文档 v2。<br>2. 迁移 `Clipboard.ts`（基于句柄克隆 / `.smb` 序列化）与 MVP 全部对应单测。 | 完整跑通 **绘制曲线 → 拉伸/布尔 → 选面选边 → 复制粘贴 → 撤销重做 → 保存 `.plasticity` → 重启打开** 闭环，Round-Trip 不变量全通过。 |
+| **M2.1 曲线基元与拓扑 ID 传播** | 1. 完善 `backends/smlib/src/topology_id.cc`（`SmCopyBrepMap` + `SmTrackTopologyChanges` + 几何指纹兜底）。<br>2. 实现 `backends/smlib/src/ops_curves.cc` 与 `src/kernel/smlib/curves.ts`（Line/Arc/Circle/Ellipse/Rect/Polygon/Spline/Offset/Project/Evaluate）。<br>3. 迁移曲线与草图命令：`line`、`rect`、`circle`、`arc`、`ellipse`、`polygon`、`curve`。 | 所有基础曲线命令交互可用；曲线长度、采样点与解析公式误差 $< 10^{-6}$；对应 `__tests__/commands/Curve.test.ts` 等迁移通过。 |
+| **M2.2 拉伸、旋转、布尔与基础吸附** | 1. 实现 `backends/smlib/src/ops_solids.cc` 与 `src/kernel/smlib/solids.ts`：`extrude`（`SmApiCreateLinearSweep`）、`revolve`（`RotationalSweep`）、`booleanUnion/Subtract/Intersect`、`cut`、`mirror`、`transform`（强制写时拷贝）。<br>2. 实现 `backends/smlib/src/ops_queries.cc` 与 `src/kernel/smlib/queries.ts`：`getFaceInfo`、`getEdgeInfo`、`closestPointOnCurve/Face`、`intersectCurves`、`intersectCurveBrep`。<br>3. 迁移 `SnapManager.ts` 基础吸附及 `extrude`、`boolean`、`translate`、`mirror`、`duplicate`、`delete` 命令。 | 布尔解析组合用例（通孔方柱 $V=840$、欧拉数 $=0$ 等）与 Copy-on-Write 不可变性测试全通过；交互建模流畅无悬垂指针。 |
+| **M2.3 文档持久化 v2 与 MVP 验收** | 1. 实现 `backends/smlib/src/ops_io.cc` 与 `src/kernel/smlib/io.ts`（`.smb` 读写），在 `PlasticityDocument.ts` / `Chunkifier.ts` / `Backup.ts` 落地文档 v2。<br>2. 迁移 `Clipboard.ts`（基于句柄克隆 / `.smb` 序列化）与 MVP 全部对应单测。 | 完整跑通 **绘制曲线 → 拉伸/布尔 → 选面选边 → 复制粘贴 → 撤销重做 → 保存 `.plasticity` → 重启打开** 闭环，Round-Trip 不变量全通过。 |
 
 ---
 
@@ -423,7 +430,7 @@ export interface KernelEdgeInfo {
 
 | 里程碑 | 核心任务与涉及文件 | 交付物与验收标准 |
 |---|---|---|
-| **M3.1 进阶特征命令（圆角/放样/扫掠/抽壳）** | 1. 在 `ops_solids.cc` 与 `backends/smlib/solids.ts` 实现 `filletEdges`（`SmApiCircularFillet`）、`chamferEdges`（`SmApiChamferFillet`）、`variableFillet`、`loft`（`SmApiCreateSkin`）、`sweep`（`PipeSweep`/`CurveSweep`）、`shell`（`SmApiShellBrepFull`）、`offsetBrep`、`spiral`。<br>2. 组合实现 `hole`（草图扫掠 + 布尔差集）与 `array`（克隆 + 批量变换）。<br>3. 强化 `tessellator.cc` 针对圆角法向与蒙皮弦高的防护并通过 `vendor/usd-brep/TestFilesSmb` 回归集。 | `fillet`、`loft`、`evolution`、`thin-solid`、`hole`、`array`、`spiral` 通过解析/拓扑水密测试与迁移单测；算子失败时返回含 `failingTopologyIds` 的 `KernelError` 且零副作用。 |
+| **M3.1 进阶特征命令（圆角/放样/扫掠/抽壳）** | 1. 在 `backends/smlib/src/ops_solids.cc` 与 `src/kernel/smlib/solids.ts` 实现 `filletEdges`（`SmApiCircularFillet`）、`chamferEdges`（`SmApiChamferFillet`）、`variableFillet`、`loft`（`SmApiCreateSkin`）、`sweep`（`PipeSweep`/`CurveSweep`）、`shell`（`SmApiShellBrepFull`）、`offsetBrep`、`spiral`。<br>2. 组合实现 `hole`（草图扫掠 + 布尔差集）与 `array`（克隆 + 批量变换）。<br>3. 强化 `backends/smlib/src/tessellator.cc` 针对圆角法向与蒙皮弦高的防护并通过 `external/usd-brep/TestFilesSmb` 回归集。 | `fillet`、`loft`、`evolution`、`thin-solid`、`hole`、`array`、`spiral` 通过解析/拓扑水密测试与迁移单测；算子失败时返回含 `failingTopologyIds` 的 `KernelError` 且零副作用。 |
 | **M3.2 2D 草图区域提取与轮廓编辑** | 1. 实现 `src/kernel/geometry2d/PlanarRegionExtractor.ts`（共面分组 → `SmApiIntersectCurves` 打断 → DCEL 最小环与内孔嵌套 → `SmApiTrimSurfaceWith3dCurves`）。<br>2. 接入 `PlanarCurveDatabase.ts`、`CrossPointDatabase.ts`、`RegionManager.ts`、`ContourManager.ts`。<br>3. 迁移 `region`、`modify_contour`、`multiline`、`character-curve`、`extend`、`rebuild`。 | 交叉共面曲线自动识别含孔封闭区域并高亮拉伸；`Contour.test.ts` 与 `Trim.test.ts` 迁移通过。 |
 | **M3.3 直接建模（Tier 1/2）与 STEP/IGES 转换** | 1. `modifyface` 交付 Tier 1（删圆角/偏移/拔模）与 Tier 2（推拉平面 = 面环拉伸 + 布尔）。<br>2. `ImporterExporter.ts` 原生支持 `.smb`/`.obj`/`.stl`（按需 `.usd`）；独立编译 `tools/cad-converter/`（OCCT CLI）恢复 `.step`/`.iges` 导入导出。<br>3. 按实测性能瓶颈决定是否启用 Electron `utilityProcess` 后台进程池。 | 机械零件完成 STEP 导入 → 布尔/圆角/推拉面编辑 → STEP/OBJ/STL 导出闭环；剩余所有命令迁移完毕，`legacy-c3d-stub.ts` 引用归零。 |
 
@@ -442,10 +449,10 @@ export interface KernelEdgeInfo {
 
 | 风险项 | 概率 | 影响 | 缓解措施与降级预案 |
 |---|---|---|---|
-| **SMLib 纯 C++ CMake 剥离工作量超预期**（预编译头/平台宏/隐式依赖） | 中 | 高 | Phase 0.1 设 1 周时间盒（Timebox）；严格对照 `source/SMLib/premake5.lua` 与 `source/SM_API/premake5.lua` 提取编译宏与源文件清单；先在 Windows 跑通再补 Linux/macOS。 |
+| **SMLib 纯 C++ CMake 剥离工作量超预期**（预编译头/平台宏/隐式依赖） | 中 | 高 | Phase 0.1 设 1 周时间盒（Timebox）；严格对照 `external/usd-brep/source/SMLib/premake5.lua` 与 `SM_API/premake5.lua` 提取编译宏与源文件清单；先在 Windows 跑通再补 Linux/macOS。 |
 | **无 C3D 对照导致隐蔽几何语义偏差** | 中 | 高 | 1. 强依赖“解析几何公式真值 + 水密/欧拉不变量 + 原始 `__tests__/` 业务断言”三重校验；<br>2. 对复杂布尔/圆角/抽壳用例建立可视化截图/网格统计快照基线，防止后续回归。 |
 | **复杂布尔/圆角/抽壳鲁棒性弱于商业内核** | 高 | 高 | 1. 严格写时拷贝，失败零副作用；<br>2. 封装 `SmApiHealBrep` 自动修复预处理/后处理；<br>3. 结构化 `KernelError` 回传 `failingTopologyIds` 辅助视口高亮问题边/面。 |
-| **`KNOWN_ISSUES.md` 网格缺陷导致渲染发黑或拾取错位** | 中 | 中 | 在 `tessellator.cc` 强制执行解析法向一致性校验与退化三角形过滤，建立圆角/球面/蒙皮专项测试。 |
+| **`KNOWN_ISSUES.md` 网格缺陷导致渲染发黑或拾取错位** | 中 | 中 | 在 `backends/smlib/src/tessellator.cc` 强制执行解析法向一致性校验与退化三角形过滤，建立圆角/球面/蒙皮专项测试。 |
 | **单线程串行执行导致复杂模型 Gizmo 拖拽卡顿** | 中 | 中 | 第一层：预览通道 Latest-Wins 丢帧合并 + 低精度 `preview` LOD；第二层（Phase 3 按需）：重型算子卸载至 Electron `utilityProcess` 独立进程池。 |
 | **直接建模（`modifyface`）自研周期拉长阻塞主线** | 高 | 中 | 明确分层边界：Phase 3 交付 Tier 1（删圆角/偏移/拔模）+ Tier 2（推拉平面），将任意曲面局部拓扑重构（Tier 3）独立为 Phase 4 之后的专项里程碑。 |
 | **`SmContext` 长期运行内存泄漏** | 中 | 高 | 句柄表世代校验 + `HandleRef` 引用计数 + Debug 模式句柄泄漏统计 + 10,000 次循环压测门禁。 |

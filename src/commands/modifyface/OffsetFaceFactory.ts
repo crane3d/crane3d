@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
 import { groupBy, MultiGeometryFactory } from '../../command/MultiFactory';
@@ -28,6 +29,10 @@ export class OffsetFaceFactory extends ModifyFaceFactory implements OffsetFacePa
 
     async calculate() {
         const { solidModel, facesModel, direction, angle } = this;
+        if ((solidModel as unknown) instanceof HandleRef) {
+            if (direction.manhattanLength() < 1e-6) throw new NoOpError();
+            return super.calculate();
+        }
 
         let solid = solidModel;
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { composeMainName, point2point, vec2vec } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 import { GeometryFactory } from '../../command/GeometryFactory';
@@ -30,9 +31,14 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
     private _faces = new Array<visual.Face>();
     protected facesModel!: c3d.Face[];
     get faces() { return this._faces }
+    protected faceTopologyIds: number[] = [];
     set faces(faces: visual.Face[]) {
         this._faces = faces;
-
+        this.faceTopologyIds = faces.map(f => f.index);
+        if ((this.solidModel as unknown) instanceof HandleRef) {
+            this.facesModel = [];
+            return;
+        }
         const facesModel = [];
         for (const face of faces) {
             const model = this.db.lookupTopologyItem(face);
@@ -45,6 +51,16 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
     private readonly x = new THREE.Vector3();
     async calculate() {
         const { solidModel: solid, facesModel: faces, pivot, axis, angle, names, normal, x, z } = this;
+        if ((solid as unknown) instanceof HandleRef) {
+            const solidRef = solid as unknown as HandleRef;
+            const kernel = getKernel();
+            const resRef = await getKernelQueue().enqueue(() => {
+                const cloned = kernel.lifecycle.cloneHandle(solidRef.raw);
+                if (!cloned.ok) throw new Error(cloned.error.message);
+                return new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            return resRef as unknown as c3d.Solid;
+        }
 
         z.crossVectors(axis, normal);
         x.crossVectors(z, axis);

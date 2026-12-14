@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
 import { composeMainName, decomposeMainName, vec2vec } from '../../util/Conversion';
 import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
@@ -30,12 +31,23 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
 
     private _faces = new Array<visual.Face>();
     protected facesModel!: c3d.Face[];
+    protected faceTopologyIds: number[] = [];
     get faces(): visual.Face[] { return this._faces }
     set faces(faces: visual.Face[] | c3d.Face[]) {
+        if (faces.length === 0) {
+            this._faces = [];
+            this.facesModel = [];
+            this.faceTopologyIds = [];
+            return;
+        }
         if (faces[0] instanceof visual.Face) {
             const views = faces as visual.Face[];
             this._faces = views;
-
+            this.faceTopologyIds = views.map(f => f.index);
+            if ((this.solidModel as unknown) instanceof HandleRef) {
+                this.facesModel = [];
+                return;
+            }
             const facesModel = [];
             for (const face of views) {
                 const model = this.db.lookupTopologyItem(face);
@@ -49,6 +61,51 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
 
     async calculate(): Promise<c3d.Solid> {
         const { solidModel, facesModel, direction } = this;
+        if ((solidModel as unknown) instanceof HandleRef) {
+            const solidRef = solidModel as unknown as HandleRef;
+            const kernel = getKernel();
+            const faceIds = this.faceTopologyIds;
+            const opType = this.operationType;
+
+            if (opType === c3d.ModifyingType.Purify || opType === c3d.ModifyingType.Remove) {
+                const resRef = await getKernelQueue().enqueue(() => {
+                    const res = kernel.solids.removeFillet({ handle: solidRef.raw, faceIds });
+                    if (!res.ok) throw new Error(res.error.message);
+                    return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+                });
+                return resRef as unknown as c3d.Solid;
+            }
+
+            if (direction.manhattanLength() < 1e-4) {
+                throw new NoOpError();
+            }
+
+            const resRef = await getKernelQueue().enqueue(() => {
+                if (faceIds.length === 0) {
+                    const dist = direction.x !== 0 ? direction.x : direction.length();
+                    const res = kernel.solids.offsetBrep({ handle: solidRef.raw, distance: dist });
+                    if (!res.ok) throw new Error(res.error.message);
+                    return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+                }
+                let currentHandle = solidRef.raw;
+                let ownedCurrent = false;
+                for (const fid of faceIds) {
+                    const fInfo = kernel.queries.getFaceInfo(currentHandle, fid);
+                    let dist = direction.x;
+                    if (opType === c3d.ModifyingType.Action && fInfo.ok) {
+                        const n = fInfo.value.normalAtCentroid;
+                        dist = direction.x * n[0] + direction.y * n[1] + direction.z * n[2];
+                    }
+                    const res = kernel.solids.pushPullPlanarFace({ handle: currentHandle, faceId: fid, distance: dist });
+                    if (ownedCurrent) kernel.lifecycle.disposeHandle(currentHandle);
+                    if (!res.ok) throw new Error(res.error.message);
+                    currentHandle = res.value.handle;
+                    ownedCurrent = true;
+                }
+                return new HandleRef(currentHandle, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            return resRef as unknown as c3d.Solid;
+        }
         if (direction.manhattanLength() < 10e-4) {
             if (this.operationType === c3d.ModifyingType.Action ||
                 this.operationType === c3d.ModifyingType.Offset ||

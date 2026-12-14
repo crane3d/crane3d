@@ -1,4 +1,5 @@
 import * as c3d from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
 import { composeMainName, unit } from '../../util/Conversion';
 import { GeometryFactory } from '../../command/GeometryFactory';
@@ -18,10 +19,17 @@ export class ThinSolidFactory extends GeometryFactory implements ThinSolidParams
     }
 
     protected facesModel: c3d.Face[] = [];
+    protected openFaceIds: number[] = [];
     set faces(faces: visual.Face[] | c3d.Face[]) {
         if (faces.length === 0) {
             this.facesModel = [];
+            this.openFaceIds = [];
         } else if (faces[0] instanceof visual.Face) {
+            this.openFaceIds = (faces as visual.Face[]).map(f => f.index);
+            if ((this.solidModel as unknown) instanceof HandleRef) {
+                this.facesModel = [];
+                return;
+            }
             const facesModel = [];
             for (const face of faces as visual.Face[]) {
                 const model = this.db.lookupTopologyItem(face);
@@ -38,7 +46,24 @@ export class ThinSolidFactory extends GeometryFactory implements ThinSolidParams
 
     protected names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.ThinShellCreator, this.db.version), c3d.ESides.SideNone, 0);
 
-    calculate() {
+    async calculate() {
+        if ((this.solidModel as unknown) instanceof HandleRef) {
+            const solidRef = this.solidModel as unknown as HandleRef;
+            const kernel = getKernel();
+            const thickness = this.thickness1 !== 0 ? this.thickness1 : -this.thickness2;
+            const openFaceIds = this.openFaceIds;
+            const resRef = await getKernelQueue().enqueue(() => {
+                const res = kernel.solids.shellSolid({ handle: solidRef.raw, openFaceIds, thickness });
+                if (!res.ok) {
+                    const err: Error & { code?: string; failingTopologyIds?: number[] } = new Error(res.error.message);
+                    err.code = res.error.code;
+                    err.failingTopologyIds = res.error.failingTopologyIds;
+                    throw err;
+                }
+                return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            return resRef as unknown as c3d.Solid;
+        }
         const { solidModel, facesModel, names, thickness1, thickness2 } = this;
 
         const params = new c3d.SweptValues();

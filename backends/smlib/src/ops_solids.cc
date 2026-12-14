@@ -20,7 +20,12 @@
 #include <SmApiBrep.h>
 #include <SmApiGeneral.h>
 #include <SmAxis2Placement.h>
+#include <SmApiQueries.h>
 #include <SmBrep.h>
+#include <SmBrepCutting.h>
+#include <SmBSplineSurface.h>
+#include <SmCutter.h>
+#include <SmSurface.h>
 #include <SmBSplineCurve.h>
 #include <SmCurve.h>
 #include <SmEdge.h>
@@ -374,12 +379,95 @@ bool BooleanOp(
     return true;
 }
 
+
+namespace {
+void CapOpenPlanarCutIfNeeded(
+    SmBrep* brep,
+    bool wasManifoldSolid,
+    const Vec3& planeOrigin,
+    const Vec3& planeNormalUnit
+) {
+    if (brep == nullptr || !wasManifoldSolid) return;
+    SmBoolean isManifoldNow = FALSE;
+    if (SmApiBrepIsManifoldSolid(brep, isManifoldNow) == SM_SUCCESS && isManifoldNow == TRUE) {
+        return;
+    }
+    const double planeTol = std::max(brep->GetTolerance() * 20.0, 1.0e-3);
+    auto pointOnCutPlane = [&](const SmPoint3d& pt) -> bool {
+        const double d =
+            (pt.x - planeOrigin[0]) * planeNormalUnit[0] +
+            (pt.y - planeOrigin[1]) * planeNormalUnit[1] +
+            (pt.z - planeOrigin[2]) * planeNormalUnit[2];
+        return std::fabs(d) <= planeTol;
+    };
+
+    SmTArray<SmEdge*> allEdges;
+    brep->GetEdges(allEdges);
+    SmTArray<SmCurve*> openCurves;
+    std::vector<SmCurve*> allocated;
+    for (ULONG i = 0; i < allEdges.GetSize(); ++i) {
+        SmEdge* e = allEdges[i];
+        if (e == nullptr) continue;
+        SmTArray<SmFace*> adjFaces;
+        e->GetFaces(adjFaces);
+        if (adjFaces.GetSize() != 1) continue;
+        SmCurve* rawC = e->GetCurve();
+        if (rawC == nullptr) continue;
+
+        double tMin = 0.0, tMax = 0.0;
+        bool hasRange = (SmApiEdgeParameterRange(e, tMin, tMax) == SM_SUCCESS && tMax > tMin + 1.0e-12);
+        if (!hasRange) {
+            SmExtent1d nat = rawC->GetNaturalInterval();
+            tMin = nat.GetMin();
+            tMax = nat.GetMax();
+        }
+        // Filter out non-cut edges (e.g., seam edges on spheres/cylinders that have 1 adjacent face)
+        SmPoint3d p0, pMid, p1;
+        bool onPlane = true;
+        if (rawC->Evaluate(tMin, 0, 0, &p0, 1) == SM_SUCCESS &&
+            rawC->Evaluate(0.5 * (tMin + tMax), 0, 0, &pMid, 1) == SM_SUCCESS &&
+            rawC->Evaluate(tMax, 0, 0, &p1, 1) == SM_SUCCESS) {
+            onPlane = pointOnCutPlane(p0) && pointOnCutPlane(pMid) && pointOnCutPlane(p1);
+        }
+        if (!onPlane) continue;
+
+        SmBSplineCurve* bs = nullptr;
+        MappedError tmpErr;
+        if (CloneCurveAsBSpline(rawC, bs, tmpErr) && bs != nullptr) {
+            if (hasRange) {
+                SmExtent1d nat = bs->GetNaturalInterval();
+                if (tMin > nat.GetMin() + 1.0e-9 || tMax < nat.GetMax() - 1.0e-9) {
+                    SmExtent1d trimIvl(std::max(tMin, nat.GetMin()), std::min(tMax, nat.GetMax()));
+                    bs->Trim(trimIvl);
+                }
+            }
+            allocated.push_back(bs);
+            openCurves.Add(bs);
+        }
+    }
+    if (openCurves.GetSize() == 0) {
+        return;
+    }
+    SmBrep* capBrep = nullptr;
+    SmApiStatus capSt = SmApiCreatePlanarFaces(openCurves, capBrep);
+    if (capSt == SM_SUCCESS && capBrep != nullptr) {
+        ScopedBrep capGuard(capBrep);
+        // Note: SmApiCreatePlanarFaces consumes openCurves on success.
+        brep->MergeBrep(*capGuard.get());
+        SmApiStitch(brep);
+    } else {
+        for (SmCurve* c : allocated) delete c;
+    }
+}
+}  // namespace
+
 bool CutBrepByPlaneOp(
     const SmBrep* target,
     const Vec3& planeOrigin,
     const Vec3& planeNormal,
     SolidOpResult& outResult,
-    MappedError& outError
+    MappedError& outError,
+    bool removeCutPortions
 ) {
     outResult = SolidOpResult{};
     if (target == nullptr) {
@@ -405,14 +493,22 @@ bool CutBrepByPlaneOp(
     }
 
     auto session = BeginTopologyTracking(guard.get());
-    SmApiStatus status = SmApiCut(
-        guard.get(),
-        SmVector3d(planeOrigin[0], planeOrigin[1], planeOrigin[2]),
+    SmBoolean wasManifold = FALSE;
+    SmApiBrepIsManifoldSolid(guard.get(), wasManifold);
+
+    SmBrepCutting cutting(guard.get());
+    SmPlaneCutter planeCutter(
+        SmPoint3d(planeOrigin[0], planeOrigin[1], planeOrigin[2]),
         SmVector3d(nUnit[0], nUnit[1], nUnit[2])
     );
+    double cutTol = guard->GetTolerance();
+    SmStatus status = cutting.DoCut(&planeCutter, cutTol, removeCutPortions ? TRUE : FALSE);
     if (status != SM_SUCCESS) {
         outError = MapSmStatus(status, "cutBrep");
         return false;
+    }
+    if (removeCutPortions) {
+        CapOpenPlanarCutIfNeeded(guard.get(), wasManifold == TRUE, planeOrigin, nUnit);
     }
 
     FinalizeTopologyTracking(std::move(session), guard.get(), outResult.changes);
@@ -1335,6 +1431,247 @@ bool PushPullPlanarFaceOp(
     AssignInitialTopologyIds(prismGuard.get());
     BooleanOpKind boolKind = (distance > 0.0) ? BooleanOpKind::Union : BooleanOpKind::Subtract;
     return BooleanOp(boolKind, source, {prismGuard.get()}, outResult, outError);
+}
+
+
+bool ExtendShellOp(
+    const SmBrep* source,
+    double distance,
+    uint32_t continuity,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (source == nullptr) {
+        outError = {"INVALID_HANDLE", "extendShell: source handle is invalid", 0};
+        return false;
+    }
+    if (!std::isfinite(distance) || distance <= 1.0e-9) {
+        outError = {"INVALID_INPUT", "extendShell: distance must be > 0", 0};
+        return false;
+    }
+
+    SmContext* ctx = SmApiGetOrCreateContext();
+    if (ctx == nullptr) {
+        outError = {"INTERNAL_ERROR", "SmContext not initialized", 0};
+        return false;
+    }
+
+    SmContinuityType cont = SM_CT_G1;
+    if (continuity == 2) cont = SM_CT_G1_G2;
+    else if (continuity >= 3) cont = SM_CT_CINFINITY;
+
+    // For open sheets (e.g. single or multi-face untrimmed/trimmed surfaces), extend underlying
+    // SmSurface geometry natively via SmSurface::CreateExtendedSurface and rebuild faces on a new SmBrep.
+    SmBoolean isManifoldSolid = FALSE;
+    SmApiBrepIsManifoldSolid(source, isManifoldSolid);
+
+    SmTArray<SmFace*> faces;
+    source->GetFaces(faces);
+
+    if (isManifoldSolid != TRUE && faces.GetSize() > 0) {
+        SmBrep* newBrep = new (*ctx) SmBrep();
+        ScopedBrep newGuard(newBrep);
+        uint32_t builtCount = 0;
+
+        for (ULONG i = 0; i < faces.GetSize(); ++i) {
+            SmFace* f = faces[i];
+            if (f == nullptr) continue;
+            SmSurface* surf = f->GetSurface();
+            if (surf == nullptr) continue;
+
+            SmSurface* extSurf = nullptr;
+            SmStatus st = surf->CreateExtendedSurface(*ctx, distance, cont, extSurf);
+            if (st != SM_SUCCESS || extSurf == nullptr) {
+                // Convert analytic surface (e.g. SmPlane/SmCylinder) to NURBS first, then extend
+                SmSurface* nurbSurf = nullptr;
+                if (surf->CopyAnalyticAsNurb(*ctx, nurbSurf) == SM_SUCCESS && nurbSurf != nullptr) {
+                    st = nurbSurf->CreateExtendedSurface(*ctx, distance, cont, extSurf);
+                    delete nurbSurf;
+                }
+            }
+            if (st == SM_SUCCESS && extSurf != nullptr) {
+                SmExtent2d dom = extSurf->GetNaturalUVDomain();
+                SmFace* newFace = nullptr;
+                if (newBrep->CreateFaceFromSurface(extSurf, dom, newFace) == SM_SUCCESS && newFace != nullptr) {
+                    builtCount++;
+                } else {
+                    delete extSurf;
+                }
+            }
+        }
+
+        if (builtCount > 0) {
+            AssignInitialTopologyIds(newGuard.get());
+            RecordAllCreatedTopology(newGuard.get(), outResult.changes);
+            outResult.brep = newGuard.release();
+            return true;
+        }
+    }
+
+    // Fallback or closed solid: extend all underlying surfaces via native SmBrep::ExtendSurfaces
+    SmBrep* copyRaw = nullptr;
+    SmApiStatus copyStatus = CopyBrepWithTopologyIds(source, copyRaw);
+    ScopedBrep guard(copyRaw);
+    if (copyStatus != SM_SUCCESS || !guard) {
+        outError = MapSmStatus(copyStatus, "extendShell");
+        return false;
+    }
+
+    auto session = BeginTopologyTracking(guard.get());
+    SmStatus st = guard->ExtendSurfaces(cont, distance);
+    if (st != SM_SUCCESS) {
+        outError = MapSmStatus(st, "extendShell");
+        return false;
+    }
+
+    FinalizeTopologyTracking(std::move(session), guard.get(), outResult.changes);
+    outResult.brep = guard.release();
+    return true;
+}
+
+bool DraftFacesOp(
+    const SmBrep* source,
+    const std::vector<uint32_t>& faceIds,
+    const Vec3& neutralOrigin,
+    const Vec3& pullDirection,
+    double angleRad,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (source == nullptr) {
+        outError = {"INVALID_HANDLE", "draftFaces: source handle is invalid", 0, faceIds};
+        return false;
+    }
+    if (!IsFiniteVec3(neutralOrigin) || !IsFiniteVec3(pullDirection) || !std::isfinite(angleRad)) {
+        outError = {"INVALID_INPUT", "draftFaces: parameters must be finite", 0, faceIds};
+        return false;
+    }
+    if (std::abs(angleRad) < 1.0e-7) {
+        SmBrep* copyRaw = nullptr;
+        SmApiStatus copyStatus = CopyBrepWithTopologyIds(source, copyRaw);
+        if (copyStatus != SM_SUCCESS || copyRaw == nullptr) {
+            outError = MapSmStatus(copyStatus, "draftFaces");
+            return false;
+        }
+        outResult.brep = copyRaw;
+        return true;
+    }
+    if (std::abs(angleRad) >= 1.483529864) {  // >= 85 degrees
+        outError = {"INVALID_INPUT", "draftFaces: draft angle must be < 85 degrees", 0, faceIds};
+        return false;
+    }
+
+    Vec3 pullUnit;
+    if (!Normalize(pullDirection, pullUnit)) {
+        outError = {"INVALID_INPUT", "draftFaces: pullDirection must be non-zero", 0, faceIds};
+        return false;
+    }
+
+    SmBrep* workRaw = nullptr;
+    SmApiStatus copyStatus = CopyBrepWithTopologyIds(source, workRaw);
+    ScopedBrep guard(workRaw);
+    if (copyStatus != SM_SUCCESS || !guard) {
+        outError = MapSmStatus(copyStatus, "draftFaces");
+        return false;
+    }
+
+    auto vecDot = [](const Vec3& a, const Vec3& b) -> double {
+        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    };
+    auto vecSub = [](const Vec3& a, const Vec3& b) -> Vec3 {
+        return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+    };
+    auto vecAdd = [](const Vec3& a, const Vec3& b) -> Vec3 {
+        return {a[0] + b[0], a[1] + b[1], a[2] + b[2]};
+    };
+    auto vecScale = [](const Vec3& a, double s) -> Vec3 {
+        return {a[0] * s, a[1] * s, a[2] * s};
+    };
+
+    // Collect target planar faces: if faceIds is empty, select all planar side faces roughly perpendicular to pullUnit
+    std::vector<uint32_t> targets = faceIds;
+    if (targets.empty()) {
+        SmTArray<SmFace*> allFaces;
+        guard->GetFaces(allFaces);
+        for (ULONG i = 0; i < allFaces.GetSize(); ++i) {
+            uint32_t fid = GetTopologyId(allFaces[i]);
+            FaceInfoData fi;
+            MappedError tmpErr;
+            if (fid != 0 && GetFaceInfo(guard.get(), fid, fi, tmpErr) && fi.isPlanar) {
+                double d = std::abs(vecDot(fi.normalAtCentroid, pullUnit));
+                if (d < 0.25) {
+                    targets.push_back(fid);
+                }
+            }
+        }
+    }
+
+    if (targets.empty()) {
+        outError = {"INVALID_INPUT", "draftFaces: no eligible planar faces to draft", 0, faceIds};
+        return false;
+    }
+
+    auto session = BeginTopologyTracking(guard.get());
+    bool anyApplied = false;
+    double cutTol = guard->GetTolerance();
+
+    for (uint32_t fid : targets) {
+        FaceInfoData fi;
+        MappedError tmpErr;
+        if (!GetFaceInfo(guard.get(), fid, fi, tmpErr) || !fi.isPlanar) {
+            continue;
+        }
+        Vec3 fNorm;
+        if (!Normalize(fi.normalAtCentroid, fNorm)) continue;
+
+        // Hinge direction = pullUnit x fNorm (line where face plane intersects neutral plane)
+        Vec3 hingeDir;
+        if (!Normalize(Cross(pullUnit, fNorm), hingeDir)) continue;
+
+        // Find a point on the intersection line of face plane (fi.planeOrigin, fNorm) and neutral plane (neutralOrigin, pullUnit)
+        // Since pullUnit and fNorm are not parallel, solve along the direction perp to both hingeDir and pullUnit:
+        Vec3 inNeutralPerp = Cross(hingeDir, pullUnit);  // lies in neutral plane, dot(inNeutralPerp, fNorm) != 0
+        double denom = vecDot(inNeutralPerp, fNorm);
+        if (std::abs(denom) < 1.0e-9) continue;
+        double s = vecDot(vecSub(fi.planeOrigin, neutralOrigin), fNorm) / denom;
+        Vec3 hingePt = vecAdd(neutralOrigin, vecScale(inNeutralPerp, s));
+
+        // Rotate fNorm around hingeDir by -angleRad so positive angle tilts face inward above neutral plane
+        double c = std::cos(-angleRad);
+        double sn = std::sin(-angleRad);
+        Vec3 kCrossN = Cross(hingeDir, fNorm);
+        double kDotN = vecDot(hingeDir, fNorm);
+        Vec3 tiltedNorm = vecAdd(
+            vecAdd(vecScale(fNorm, c), vecScale(kCrossN, sn)),
+            vecScale(hingeDir, kDotN * (1.0 - c))
+        );
+        if (!Normalize(tiltedNorm, tiltedNorm)) continue;
+
+        // Cut with native SmPlaneCutter + SmBrepCutting (removes material on +tiltedNorm side)
+        SmBrepCutting cutting(guard.get());
+        SmPlaneCutter planeCutter(
+            SmPoint3d(hingePt[0], hingePt[1], hingePt[2]),
+            SmVector3d(tiltedNorm[0], tiltedNorm[1], tiltedNorm[2])
+        );
+        SmBoolean wasManifold = FALSE;
+        SmApiBrepIsManifoldSolid(guard.get(), wasManifold);
+        SmStatus st = cutting.DoCut(&planeCutter, cutTol, TRUE);
+        if (st == SM_SUCCESS) {
+            CapOpenPlanarCutIfNeeded(guard.get(), wasManifold == TRUE, hingePt, tiltedNorm);
+            anyApplied = true;
+        }
+    }
+
+    if (!anyApplied) {
+        outError = {"GEOMETRY_FAILED", "draftFaces: failed to apply plane draft cut to target faces", 0, targets};
+        return false;
+    }
+
+    FinalizeTopologyTracking(std::move(session), guard.get(), outResult.changes);
+    outResult.brep = guard.release();
+    return true;
 }
 
 }  // namespace crane::smlib

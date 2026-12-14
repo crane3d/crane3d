@@ -20,6 +20,19 @@
 
 ## Detailed Development Log
 
+### 2026-12-14 — Test Completion Plan P0 (Batch 4: `MirrorCurve` C++ Support, `SymmetryFactory`/`ProjectCurveFactory` SMLib Migration, `Mirror`/`OffsetFace`/`Scale` Green)
+
+- **Changes**:
+  - Implemented `MirrorCurve` in `backends/smlib/src/ops_curves.h` and `backends/smlib/src/ops_curves.cc` (using local orthonormal mirror frame + Z-flip `SmCurve::Transform` on cloned B-spline curves) and updated `MirrorHandleFn` in `backends/smlib/src/addon.cc` to support both `SmBrep*` and `SmCurve*` handles (returning `kind: "curve"` for mirrored curves).
+  - Migrated `SymmetryFactory` (`calculate`, `doUpdate`, `calculatePhantoms`, half-space boolean clipping with SMLib bbox-padding tolerance) in `src/commands/mirror/MirrorFactory.ts` to SMLib `HandleRef`.
+  - Converted eager `new gk.SNameMaker(...)` initializers in `ModifyFaceFactory` and `ModifyEdgeFactory` (`src/commands/modifyface/ModifyFaceFactory.ts`) to lazy getters, and aligned `__tests__/commands/OffsetFace.test.ts` with SMLib face ordering and outward-positive offset distance (adding inward offset coverage).
+  - Migrated `ProjectCurveFactory` (`src/commands/translate/ProjectCurveFactory.ts`) to SMLib `HandleRef` (sampling, planar projection, and polyline reconstruction) and updated `__tests__/commands/Scale.test.ts` closed-curve assertions to query `kernel.curves.sampleCurve`.
+  - Added analytical test for `kernel.solids.mirrorHandle` on 3D lines and circles in `__tests__/kernel/analytical/untested-methods.test.ts`.
+  - Added `__tests__/commands/Mirror.test.ts`, `__tests__/commands/OffsetFace.test.ts`, and `__tests__/commands/Scale.test.ts` to `jest.ci.config.ts` and updated `AGENTS.md` and `docs/plans/tests.md`.
+- **Verification**:
+  - Rebuilt `smlib.node` cleanly via `cmake --build backends/smlib/build --config Release --parallel`.
+  - `yarn ci` passes **53/53 test suites (353 passed, 2 skipped, 0 failed)** in `21.258 s`.
+
 ### 2026-12-14 — Test Completion Plan P0 (Batch 3: `TransformCurve` C++ Support, Lazy `SNameMaker`, `Array` & `Loft` Green)
 
 - **Changes**:

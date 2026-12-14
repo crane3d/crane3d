@@ -1,12 +1,12 @@
 const fs = require('fs');
 const path = require('path');
 
-// When vendor/c3d is absent but a prebuilt N-API c3d.node is present, mark it as built
-// so @electron/rebuild does not run `node-gyp rebuild` and wipe build/Release/.
-const vendorC3dDir = path.join(__dirname, 'vendor', 'c3d');
-const prebuiltC3dNode = path.join(__dirname, 'build', 'Release', 'c3d.node');
+// SMLib is built as an ABI-stable N-API addon via CMake (`yarn build:smlib`).
+// When build/Release/smlib.node is present, mark build/Release as up-to-date so
+// @electron/rebuild does not invoke legacy node-gyp rebuild and wipe build/Release/.
+const smlibAddon = path.join(__dirname, 'build', 'Release', 'smlib.node');
 const forgeMetaPath = path.join(__dirname, 'build', 'Release', '.forge-meta');
-if (!fs.existsSync(vendorC3dDir) && fs.existsSync(prebuiltC3dNode)) {
+if (fs.existsSync(smlibAddon)) {
     try {
         const electronPkg = JSON.parse(
             fs.readFileSync(path.join(__dirname, 'node_modules', 'electron', 'package.json'), 'utf8')

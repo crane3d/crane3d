@@ -31,10 +31,12 @@ rules.push({
     ],
 });
 
-const libraries = [];
-if (process.platform == "linux") libraries.push({ from: "build/Release/*.so", to: "[name][ext]" });
-if (process.platform == "darwin") libraries.push({ from: "build/Release/*.dylib", to: "[name][ext]" });
-if (process.platform == "win32") libraries.push({ from: "build/Release/*.dll", to: "[name][ext]" });
+const libraries = [
+    { from: "build/Release/smlib.node", to: "[name][ext]", noErrorOnMissing: true },
+];
+if (process.platform == "linux") libraries.push({ from: "build/Release/*.so", to: "[name][ext]", noErrorOnMissing: true });
+if (process.platform == "darwin") libraries.push({ from: "build/Release/*.dylib", to: "[name][ext]", noErrorOnMissing: true });
+if (process.platform == "win32") libraries.push({ from: "build/Release/*.dll", to: "[name][ext]", noErrorOnMissing: true });
 plugins.push(
     new CopyPlugin({
         patterns: libraries,

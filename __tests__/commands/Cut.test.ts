@@ -277,42 +277,42 @@ describe(bestPlacementForCut, () => {
     test('works with lines parallel to X axis (negative)', async () => {
         const limit1 = new THREE.Vector3(-2, -2, 0);
         const limit2 = new THREE.Vector3(2, -2, 0);
-        const result = vec2vec(bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(), 1);
+        const result = (() => { const v = bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(); return new THREE.Vector3(v.x, v.y, v.z); })();
         expect(result).toApproximatelyEqual(Y)
     });
 
     test('works with lines parallel to X axis (positive)', async () => {
         const limit1 = new THREE.Vector3(-2, 2, 0);
         const limit2 = new THREE.Vector3(2, 2, 0);
-        const result = vec2vec(bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(), 1);
+        const result = (() => { const v = bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(); return new THREE.Vector3(v.x, v.y, v.z); })();
         expect(result).toApproximatelyEqual(Y)
     });
 
     test('works with lines parallel to Y axis (negative)', async () => {
         const limit1 = new THREE.Vector3(-2, -2, 0);
         const limit2 = new THREE.Vector3(-2, 2, 0);
-        const result = vec2vec(bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(), 1);
+        const result = (() => { const v = bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(); return new THREE.Vector3(v.x, v.y, v.z); })();
         expect(result).toApproximatelyEqual(X)
     });
 
     test('works with lines parallel to Y axis (positive)', async () => {
         const limit1 = new THREE.Vector3(2, -2, 0);
         const limit2 = new THREE.Vector3(2, 2, 0);
-        const result = vec2vec(bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(), 1);
+        const result = (() => { const v = bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(); return new THREE.Vector3(v.x, v.y, v.z); })();
         expect(result).toApproximatelyEqual(X)
     });
 
     test('works with lines parallel to Z axis (front)', async () => {
         const limit1 = new THREE.Vector3(-2, 0, -2);
         const limit2 = new THREE.Vector3(-2, 0, 2);
-        const result = vec2vec(bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(), 1);
+        const result = (() => { const v = bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(); return new THREE.Vector3(v.x, v.y, v.z); })();
         expect(result).toApproximatelyEqual(X)
     });
 
     test('works with lines parallel to Z axis (front)', async () => {
         const limit1 = new THREE.Vector3(2, 0, -2);
         const limit2 = new THREE.Vector3(2, 0, 2);
-        const result = vec2vec(bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(), 1);
+        const result = (() => { const v = bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(); return new THREE.Vector3(v.x, v.y, v.z); })();
         expect(result).toApproximatelyEqual(X)
     });
 
@@ -320,14 +320,14 @@ describe(bestPlacementForCut, () => {
     test('works with lines parallel to Z axis (front)', async () => {
         const limit1 = new THREE.Vector3(0, -2, -2);
         const limit2 = new THREE.Vector3(0, -2, 2);
-        const result = vec2vec(bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(), 1);
+        const result = (() => { const v = bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(); return new THREE.Vector3(v.x, v.y, v.z); })();
         expect(result).toApproximatelyEqual(Y)
     });
 
     test('works with lines parallel to Z axis (front)', async () => {
         const limit1 = new THREE.Vector3(0, 2, -2);
         const limit2 = new THREE.Vector3(0, 2, 2);
-        const result = vec2vec(bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(), 1);
+        const result = (() => { const v = bestPlacementForCut(bbox, limit1, limit2)!.GetAxisZ(); return new THREE.Vector3(v.x, v.y, v.z); })();
         expect(result).toApproximatelyEqual(Y)
     });
   })

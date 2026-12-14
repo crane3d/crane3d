@@ -539,11 +539,9 @@ describe('activateSnapped', () => {
     });
 
     test("for endpoints on polycurves, activateSnapped adds axes as well as tangent/etc", async () => {
-        const inst = db.lookup(curve) as gk.SpaceInstance;
-        const item = inst.GetSpaceItem()!;
-        const model = item.Cast<gk.Curve3D>(item.IsA());
+        const model = db.lookupHandle(curve)!;
         const curveSnap = new CurveSnap(curve, model);
-        const snap = new CurveEndPointSnap(undefined, new THREE.Vector3(2, 2, 0), curveSnap, model.GetTMin());
+        const snap = new CurveEndPointSnap(undefined, new THREE.Vector3(2, 2, 0), curveSnap, 0);
 
         pointPicker.activateSnapped([snap], { isOrthoMode: false, constructionPlane });
 
@@ -552,11 +550,9 @@ describe('activateSnapped', () => {
     });
 
     test("activateSnapped respects undo", async () => {
-        const inst = db.lookup(curve) as gk.SpaceInstance;
-        const item = inst.GetSpaceItem()!;
-        const model = item.Cast<gk.Curve3D>(item.IsA());
+        const model = db.lookupHandle(curve)!;
         const curveSnap = new CurveSnap(curve, model);
-        const snap = new CurveEndPointSnap(undefined, new THREE.Vector3(2, 2, 0), curveSnap, model.GetTMin());
+        const snap = new CurveEndPointSnap(undefined, new THREE.Vector3(2, 2, 0), curveSnap, 0);
 
         pointPicker.activateSnapped([snap], { isOrthoMode: false, constructionPlane });
 
@@ -599,8 +595,7 @@ describe('for curves', () => {
         makeCircle.radius = 1;
         circle2 = await makeCircle.commit() as visual.SpaceInstance<visual.Curve3D>;
         const inst = db.lookup(circle2);
-        const item = inst.GetSpaceItem()!;
-        model2 = item.Cast<gk.Curve3D>(item.IsA());
+        model2 = inst2curve(inst)!;
     });
 
     test("activateMutualSnaps adds tan/tan", () => {

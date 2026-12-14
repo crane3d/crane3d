@@ -77,6 +77,8 @@ void RecordAllCreatedTopology(const SmBrep* brep, TopologyChangeRecord& outRecor
 
 }  // namespace
 
+namespace { SmFace* FindFaceByTopologyId(const SmBrep* brep, uint32_t faceId); }
+
 bool ExtrudeOp(
     const SmCurve* profileCurve,
     const SmBrep* profileBrep,
@@ -86,7 +88,8 @@ bool ExtrudeOp(
     double draftAngleRad,
     bool capEnds,
     SolidOpResult& outResult,
-    MappedError& outError
+    MappedError& outError,
+    uint32_t faceId
 ) {
     outResult = SolidOpResult{};
     if (profileCurve == nullptr && profileBrep == nullptr) {
@@ -130,7 +133,16 @@ bool ExtrudeOp(
         smCurves.Add(bs);
     } else if (profileBrep != nullptr) {
         SmTArray<SmEdge*> edges;
-        profileBrep->GetEdges(edges);
+        if (faceId != 0) {
+            SmFace* targetFace = FindFaceByTopologyId(profileBrep, faceId);
+            if (targetFace == nullptr) {
+                outError = {"INVALID_HANDLE", "extrude: faceId not found", 0, {faceId}};
+                return false;
+            }
+            targetFace->GetEdges(edges);
+        } else {
+            profileBrep->GetEdges(edges);
+        }
         if (edges.GetSize() == 0) {
             outError = {"DEGENERATE_GEOMETRY", "extrude: profile brep has no edges", 0};
             return false;
@@ -191,15 +203,17 @@ bool ExtrudeOp(
 
 bool RevolveOp(
     const SmCurve* profileCurve,
+    const SmBrep* profileBrep,
     const Vec3& axisOrigin,
     const Vec3& axisDir,
     double angleRad,
     bool capEnds,
     SolidOpResult& outResult,
-    MappedError& outError
+    MappedError& outError,
+    uint32_t faceId
 ) {
     outResult = SolidOpResult{};
-    if (profileCurve == nullptr) {
+    if (profileCurve == nullptr && profileBrep == nullptr) {
         outError = {"INVALID_HANDLE", "revolve: profile handle is invalid", 0};
         return false;
     }
@@ -220,14 +234,43 @@ bool RevolveOp(
     }
 
     SmApiGetOrCreateContext();
-    SmBSplineCurve* bs = nullptr;
-    if (!CloneCurveAsBSpline(profileCurve, bs, outError)) {
-        return false;
-    }
-    ScopedCurve curveGuard(bs);
-
+    std::vector<ScopedCurve> ownedCurves;
     SmTArray<SmCurve*> smCurves;
-    smCurves.Add(bs);
+
+    if (profileCurve != nullptr) {
+        SmBSplineCurve* bs = nullptr;
+        if (!CloneCurveAsBSpline(profileCurve, bs, outError)) {
+            return false;
+        }
+        ownedCurves.emplace_back(bs);
+        smCurves.Add(bs);
+    } else if (profileBrep != nullptr) {
+        SmTArray<SmEdge*> edges;
+        if (faceId != 0) {
+            SmFace* targetFace = FindFaceByTopologyId(profileBrep, faceId);
+            if (targetFace == nullptr) {
+                outError = {"INVALID_HANDLE", "revolve: faceId not found", 0, {faceId}};
+                return false;
+            }
+            targetFace->GetEdges(edges);
+        } else {
+            profileBrep->GetEdges(edges);
+        }
+        if (edges.GetSize() == 0) {
+            outError = {"DEGENERATE_GEOMETRY", "revolve: profile brep has no edges", 0};
+            return false;
+        }
+        for (ULONG i = 0; i < edges.GetSize(); ++i) {
+            SmCurve* c = edges[i]->GetCurve();
+            if (c == nullptr) continue;
+            SmBSplineCurve* bs = nullptr;
+            if (!CloneCurveAsBSpline(c, bs, outError)) {
+                return false;
+            }
+            ownedCurves.emplace_back(bs);
+            smCurves.Add(bs);
+        }
+    }
 
     SmBrep* raw = nullptr;
     SmApiStatus status = SmApiCreateRotationalSweep(

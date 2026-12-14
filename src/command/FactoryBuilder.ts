@@ -1,6 +1,7 @@
 import { GeometryFactory } from './GeometryFactory';
 import * as visual from '../visual_model/VisualModel';
 import * as gk from '../kernel/kernel';
+import { HandleRef } from '../kernel/smlib/handle-ref';
 import { inst2curve } from '../util/Conversion';
 import { SolidCopierPool } from '../editor/SolidCopier';
 
@@ -78,7 +79,7 @@ export function derive<T extends Derivable>(type: T) {
             case visual.Solid:
                 descriptor.set = function (this: GeometryFactory, t: any) {
                     const value: { view?: visual.Solid, model?: gk.Solid, pool?: SolidCopierPool } = {};
-                    if (t instanceof gk.Solid) value.model = t;
+                    if (t instanceof HandleRef || !(t instanceof visual.Solid)) value.model = t;
                     else {
                         value.view = t;
                         value.model = this.db.lookup(t);
@@ -90,7 +91,7 @@ export function derive<T extends Derivable>(type: T) {
             case visual.Face:
                 descriptor.set = function (this: GeometryFactory, t: any) {
                     const value: { view?: visual.Face, model?: gk.Face } = {};
-                    if (t instanceof gk.Face) value.model = t;
+                    if (t instanceof HandleRef || !(t instanceof visual.Face)) value.model = t;
                     else {
                         value.view = t;
                         value.model = this.db.lookupTopologyItem(t);
@@ -102,7 +103,7 @@ export function derive<T extends Derivable>(type: T) {
             case visual.Curve3D:
                 descriptor.set = function (this: GeometryFactory, t: any) {
                     const value: { view?: visual.SpaceInstance<visual.Curve3D>, model?: gk.Curve3D } = {};
-                    if (t instanceof gk.Curve3D) value.model = t;
+                    if (t instanceof HandleRef || !(t instanceof visual.SpaceInstance)) value.model = t;
                     else {
                         value.view = t;
                         value.model = inst2curve(this.db.lookup(t));

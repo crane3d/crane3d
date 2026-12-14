@@ -91,9 +91,6 @@ export class PasteCommand extends cmd.CommandLike {
                 if (!cloned.ok) throw new Error(cloned.error.message);
                 const ref = new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); });
                 promises.push(this.editor.db.addItem(ref as unknown as gk.Item));
-            } else {
-                const dup = item.Duplicate().Cast<gk.Item>(item.IsA());
-                promises.push(this.editor.db.addItem(dup));
             }
         }
         await Promise.all(promises);

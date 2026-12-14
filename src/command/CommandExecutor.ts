@@ -15,7 +15,6 @@ import { AlreadyFinishedError } from "../util/CancellablePromise";
 import { Helpers } from "../util/Helpers";
 import { GConstructor } from "../util/Util";
 import Command from "./Command";
-import { KernelNotMigratedError } from "../kernel/index";
 import { NoOpError, ValidationError } from "./GeometryFactory";
 import { SelectionCommandManager } from "./SelectionCommandManager";
 
@@ -75,8 +74,7 @@ export class CommandExecutor {
                 }
             } catch (e) {
                 if (!(e instanceof Cancel) && !(e instanceof Finish) && !(e instanceof Interrupt) && !(e instanceof NoOpError) && !(e instanceof AlreadyFinishedError)) {
-                    if (e instanceof KernelNotMigratedError) console.warn(`${next.title}: ${e.message}`);
-                    else if (e instanceof ValidationError) console.warn(`${next.title}: ${e.message}`);
+                    if (e instanceof ValidationError) console.warn(`${next.title}: ${e.message}`);
                     else console.warn(e);
                 }
             } finally { delete this.active }

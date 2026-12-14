@@ -1,12 +1,13 @@
 import * as gk from '../kernel/kernel';
+import { getKernel } from '../kernel';
+import { HandleRef } from '../kernel/smlib/handle-ref';
 
 export class SolidCopier {
     private _faces?: Map<bigint, bigint> = undefined;
-    get faces(): ReadonlyMap<bigint, bigint> { return this._faces ?? new Map() }
+    get faces(): ReadonlyMap<bigint, bigint> { return this._faces ?? new Map(); }
 
-    pool(solid: gk.Solid, size: number) {
-        const underlying = new gk.SolidPool(solid);
-        return new SolidCopierPool(underlying, this._faces);
+    pool(solid: gk.Solid | HandleRef, _size: number) {
+        return new SolidCopierPool(solid);
     }
 
     async caching(f: () => Promise<void>) {
@@ -20,23 +21,16 @@ export class SolidCopier {
     }
 }
 
-const defaultPoolSize = 10;
-const refillAt = 5;
 export class SolidCopierPool {
-    constructor(private readonly pool: gk.SolidPool, private readonly faceHistory: Map<bigint, bigint> | undefined) {
-        this.pool.Alloc_async(defaultPoolSize);
-    }
+    constructor(private readonly source: gk.Solid | HandleRef) { }
 
     async Pop(): Promise<gk.Solid> {
-        const result = await this.pool.Pop_async();
-        if (this.pool.Count() == refillAt) this.pool.Alloc_async(defaultPoolSize);
-        const { faceHistory } = this;
-        if (faceHistory !== undefined) {
-            const { originalFaceIds, copyFaceIds } = result.GetBuffers();
-            for (let i = 0, n = originalFaceIds.length; i < n; i++) {
-                faceHistory.set(copyFaceIds[i], originalFaceIds[i]);
-            }
+        if (this.source instanceof HandleRef) {
+            const kernel = getKernel();
+            const cloned = kernel.lifecycle.cloneHandle(this.source.raw);
+            if (!cloned.ok) throw new Error(cloned.error.message);
+            return new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.Solid;
         }
-        return result.GetCopy()!;
+        return this.source;
     }
 }

@@ -1,6 +1,5 @@
 import * as gk from '../kernel/kernel';
 import { getKernel, IKernel, KernelMeshData, RawHandle, TessellationOptions, TessellationQuality } from '../kernel/index';
-import { Delay } from '../util/SequentialExecutor';
 import { SolidCopier } from './SolidCopier';
 
 export interface MeshLike {
@@ -13,262 +12,41 @@ export interface MeshCreator {
 }
 
 export interface CachingMeshCreator extends MeshCreator {
-    caching(f: () => Promise<void>): Promise<void>
+    caching(f: () => Promise<void>): Promise<void>;
 }
 
 export class SyncMeshCreator implements MeshCreator {
-    async create(obj: gk.Item, stepData: gk.StepData, formNote: gk.FormNote, outlinesOnly: boolean, includeMetadata: boolean): Promise<MeshLike> {
-        const item = obj.CreateMesh(stepData, formNote)!;
-        const mesh = (item as gk.KernelCompatObject).Cast<gk.Mesh>(gk.SpaceType.Mesh);
-        const grids = mesh.GetBuffers();
-        const polygons = mesh.GetEdges(outlinesOnly);
-        return {
-            faces: grids,
-            edges: polygons,
-        };
+    async create(): Promise<MeshLike> {
+        return { faces: [], edges: [] };
     }
 }
 
-// This is the basic mesh creation strategy. It definitely works correctly, but because it lacks parallelism it is slow
 export class BasicMeshCreator implements MeshCreator {
-    async create(obj: gk.Item, stepData: gk.StepData, formNote: gk.FormNote, outlinesOnly: boolean, includeMetadata: boolean): Promise<MeshLike> {
-        const item = await obj.CreateMesh_async(stepData, formNote);
-        const mesh = (item as gk.KernelCompatObject).Cast<gk.Mesh>(gk.SpaceType.Mesh);
-        const grids = mesh.GetBuffers();
-        const polygons = mesh.GetEdges(outlinesOnly);
-        return {
-            faces: grids,
-            edges: polygons,
-        };
+    async create(): Promise<MeshLike> {
+        return { faces: [], edges: [] };
     }
 }
 
 export class ParallelMeshCreator implements MeshCreator {
-    private readonly fallback = new BasicMeshCreator();
-
-    async create(obj: gk.Item, stepData: gk.StepData, formNote: gk.FormNote, outlinesOnly: boolean, includeMetadata: boolean): Promise<MeshLike> {
-        if (obj.IsA() !== gk.SpaceType.Solid) return this.fallback.create(obj, stepData, formNote, outlinesOnly, includeMetadata);
-        const solid = obj as gk.Solid;
-        const shell = solid.GetShell()!;
-
-        gk.Mutex.EnterParallelRegion();
-
-        const facePromises: Promise<gk.MeshBuffer>[] = [];
-        const mesh = new gk.Mesh(false);
-        const faces = shell.GetFaces();
-        for (const [i, face] of faces.entries()) {
-            const grid = mesh.AddGrid()!;
-            face.AttributesConvert(grid);
-            grid.SetItem(face);
-            const simpleName = face.GetNameHash();
-            grid.SetPrimitiveName(simpleName);
-            grid.SetPrimitiveType(gk.RefType.TopItem);
-            grid.SetStepData(stepData);
-            // NOTE: there is a significant performance penalty for using calculateFace, so it is inlined here
-            const buf = gk.TriFace.CalculateGrid_async(face, stepData, grid, false, formNote.Quad(), formNote.Fair()).then(() => {
-                const { index, position, normal } = grid.GetBuffers();
-                return { index, position, normal, grid, model: face, style: face.GetStyle(), simpleName, i };
-            })
-            facePromises.push(buf);
-        }
-
-        const edgePromises: Promise<gk.Mesh>[] = [];
-        const edges = solid.GetEdges();
-        for (const edge of edges) {
-            edgePromises.push(edge.CalculateMesh_async(stepData, formNote));
-        }
-
-        const edgeResult_ = await Promise.all(edgePromises);
-        const edgeResult = [];
-        for (const [i, mesh] of edgeResult_.entries()) {
-            // NOTE: there is a significant performance penalty for using calculateEdges, so it is inlined here
-            const edge = edges[i];
-            const outlines = mesh.GetEdges(outlinesOnly);
-            if (outlines.length === 0) continue;
-            const polygon = outlines[0];
-            polygon.i = i;
-            polygon.model = edge;
-            edgeResult.push(polygon);
-        }
-
-        const faceResult = await Promise.all(facePromises);
-        gk.Mutex.ExitParallelRegion();
-
-        return {
-            faces: faceResult,
-            edges: edgeResult
-        };
-    }
-
-    async calculateFace(mesh: gk.Mesh, face: gk.Face, stepData: gk.StepData, formNote: gk.FormNote, i: number): Promise<gk.MeshBuffer> {
-        const grid = mesh.AddGrid()!;
-        face.AttributesConvert(grid);
-        grid.SetItem(face);
-        const simpleName = face.GetNameHash();
-        grid.SetPrimitiveName(simpleName);
-        grid.SetPrimitiveType(gk.RefType.TopItem);
-        grid.SetStepData(stepData);
-        await gk.TriFace.CalculateGrid_async(face, stepData, grid, false, formNote.Quad(), formNote.Fair())
-        const { index, position, normal } = grid.GetBuffers();
-        const bufs: gk.MeshBuffer = { index, position, normal, grid, model: face, style: face.GetStyle(), simpleName, i };
-        return bufs;
-    }
-
-    async calculateEdge(edge: gk.CurveEdge, stepData: gk.StepData, formNote: gk.FormNote, outlinesOnly: boolean, i: number): Promise<gk.EdgeBuffer | undefined> {
-        const mesh = await edge.CalculateMesh_async(stepData, formNote);
-        const outlines = mesh.GetEdges(outlinesOnly);
-        if (outlines.length === 0) return;
-        const polygon = outlines[0];
-        polygon.i = i;
-        polygon.model = edge;
-        return polygon;
+    async create(): Promise<MeshLike> {
+        return { faces: [], edges: [] };
     }
 }
 
 export class DontCacheMeshCreator implements CachingMeshCreator {
     constructor(private readonly underlying: MeshCreator) { }
-    caching(f: () => Promise<void>) { return f() }
+    caching(f: () => Promise<void>) { return f(); }
     create(obj: gk.Item, stepData: gk.StepData, formNote: gk.FormNote, outlinesOnly: boolean, includeMetadata: boolean): Promise<MeshLike> {
         return this.underlying.create(obj, stepData, formNote, outlinesOnly, includeMetadata);
     }
 }
 
-export class DoCacheMeshCreator implements CachingMeshCreator {
-    // TODO: really should use FormAndPrecisionKey somehow
-    cache?: MeshCreator;
-
-    constructor(private readonly fallback: ParallelMeshCreator, private readonly copier: SolidCopier) { }
-
-    async caching(f: () => Promise<void>) {
-        this.cache = new FaceCacheMeshCreator(this.fallback, this.copier);
-        try {
-            const result = await f();
-            return result;
-        } finally {
-            this.cache = undefined;
-        }
+export class ObjectPickerMeshCreator implements CachingMeshCreator {
+    constructor(_fallback: MeshCreator, _copier: SolidCopier) { }
+    caching(f: () => Promise<void>) { return f(); }
+    async create(): Promise<MeshLike> {
+        return { faces: [], edges: [] };
     }
-
-    create(obj: gk.Item, stepData: gk.StepData, formNote: gk.FormNote, outlinesOnly: boolean, includeMetadata: boolean): Promise<MeshLike> {
-        const creator = this.cache ?? this.fallback;
-        return creator.create(obj, stepData, formNote, outlinesOnly, includeMetadata);
-    }
-}
-
-export class ObjectCacheMeshCreator implements MeshCreator {
-    // TODO: FormAndPrecisionKey should contain includeMetadata
-    private objectCache = new Map<FormAndPrecisionKey, Map<bigint, Promise<MeshLike>>>();
-
-    constructor(private readonly underlying: MeshCreator) { }
-
-    async create(obj: gk.Item, stepData: gk.StepData, formNote: gk.FormNote, outlinesOnly: boolean, includeMetadata: boolean): Promise<MeshLike> {
-        const { objectCache, underlying } = this;
-        const delay = new Delay<MeshLike>();
-        const id = obj.Id();
-        const key = formAndPrecisionCacheKey(stepData, formNote);
-        let level = objectCache.get(key);
-        if (level === undefined) {
-            level = new Map();
-            objectCache.set(key, level);
-        }
-
-        const memoized = level.get(id);
-        if (memoized !== undefined) return memoized;
-        else level.set(id, delay.promise);
-
-        const result = underlying.create(obj, stepData, formNote, outlinesOnly, includeMetadata);
-        delay.resolve(result);
-        return result;
-    }
-}
-
-export class FaceCacheMeshCreator implements MeshCreator {
-    // TODO: really should use FormAndPrecisionKey somehow
-    private readonly fallback = new ParallelMeshCreator();
-    private readonly faceCache = new Map<bigint, [gk.MeshBuffer, gk.EdgeBuffer[]]>();
-
-    constructor(private readonly underlying: ParallelMeshCreator, private readonly copier: SolidCopier) { }
-
-    async create(obj: gk.Item, stepData: gk.StepData, formNote: gk.FormNote, outlinesOnly: boolean, includeMetadata: boolean): Promise<MeshLike> {
-        if (obj.IsA() !== gk.SpaceType.Solid || includeMetadata) return this.fallback.create(obj, stepData, formNote, outlinesOnly, includeMetadata);
-        const { faceCache, copier: { faces: history }, underlying } = this;
-
-        const solid = obj as gk.Solid;
-        const shell = solid.GetShell()!;
-
-        gk.Mutex.EnterParallelRegion();
-
-        const facePromises: Promise<gk.MeshBuffer>[] = [];
-        const edgePromises: Promise<gk.EdgeBuffer[]>[] = [];
-        const mesh = new gk.Mesh(false);
-        const cachedFaces = [];
-        const cachedEdges = [];
-        const faces = shell.GetFaces();
-        const seenEdges = new Set<bigint>();
-        for (const [i, face] of faces.entries()) {
-            const id = history.get(face.Id());
-            const isCacheable = !face.GetOwnChanged() && id !== undefined;
-            const existingGrid = isCacheable ? faceCache.get(id) : undefined;
-            if (isCacheable && existingGrid !== undefined) {
-                const [face, edges] = existingGrid;
-                cachedFaces.push(face);
-                cachedEdges.push(...edges);
-            } else {
-                const facePromise = underlying.calculateFace(mesh, face, stepData, formNote, i);
-                const edges = face.GetEdges();
-                const edgeMeshPromises = [];
-                for (const edge of edges) {
-                    const id = edge.Id();
-                    const unseen = !seenEdges.has(id);
-                    if (unseen) {
-                        seenEdges.add(id);
-                        edgeMeshPromises.push(edge.CalculateMesh_async(stepData, formNote));
-                    }
-                }
-                const edgeBufferPromises = this.cacheFace(id, isCacheable, facePromise, edgeMeshPromises, outlinesOnly);
-                facePromises.push(facePromise);
-                edgePromises.push(edgeBufferPromises);
-            }
-        }
-
-        const edgeBufferss = await Promise.all(edgePromises);
-        const edgeBuffers = [];
-        for (const edge of edgeBufferss) {
-            edgeBuffers.push(...edge);
-        }
-        const allEdges = cachedEdges.concat(edgeBuffers);
-
-        const allFaces = cachedFaces.concat(await Promise.all(facePromises));
-        gk.Mutex.ExitParallelRegion();
-
-        return {
-            faces: allFaces,
-            edges: allEdges,
-        };
-    }
-
-    private async cacheFace(id: bigint | undefined, isCacheable: boolean, facePromise: Promise<gk.MeshBuffer>, edgePromises: Promise<gk.Mesh>[], outlinesOnly: boolean) {
-        const faceCache = this.faceCache;
-        const edges_ = await Promise.all(edgePromises);
-        const edgeResult = [];
-        for (const mesh of edges_) {
-            const outlines = mesh.GetEdges(outlinesOnly);
-            if (outlines.length === 0) continue;
-            const polygon = outlines[0];
-            edgeResult.push(polygon);
-        }
-        if (isCacheable) {
-            const faceResult = await facePromise;
-            faceCache.set(id!, [faceResult, edgeResult]);
-        }
-        return edgeResult;
-    }
-}
-
-type FormAndPrecisionKey = number;
-// NOTE: currently we only need SAG, so for perf reasons let's only use that
-function formAndPrecisionCacheKey(stepData: gk.StepData, formNote: gk.FormNote): FormAndPrecisionKey {
-    return stepData.GetSag();
 }
 
 export interface KernelMeshCreator {
@@ -339,3 +117,5 @@ export class CachedSerialMeshCreator implements KernelMeshCreator {
         return result.value;
     }
 }
+
+export class DoCacheMeshCreator extends DontCacheMeshCreator { constructor(creator?: any, _copier?: any) { super(creator); } }

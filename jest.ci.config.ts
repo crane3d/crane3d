@@ -32,6 +32,7 @@ export default {
         '<rootDir>/__tests__/commands/Move.test.ts',
         '<rootDir>/__tests__/commands/Multiline.test.ts',
         '<rootDir>/__tests__/commands/OffsetFace.test.ts',
+        '<rootDir>/__tests__/commands/PointPicker.test.ts',
         '<rootDir>/__tests__/commands/Rectangle.test.ts',
         '<rootDir>/__tests__/commands/Region.test.ts',
         '<rootDir>/__tests__/commands/Revolution.test.ts',

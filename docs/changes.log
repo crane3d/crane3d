@@ -20,14 +20,18 @@
 
 ## Detailed Development Log
 
-### 2026-12-14 — Array and Moving Boolean TypeScript Fixes
+### 2026-12-14 — Test Completion Plan P0 (Batch 5: Region Visual Pipeline, `Extrude`/`Sweep`/`Revolution`/`Region`/`Slot` SMLib Migration, CI 58/58 Green)
 
 - **Changes**:
-  - Guarded the optional `lookupHandle` callback and narrowed array inputs directly with `instanceof HandleRef`. SMLib arrays now return `HandleRef[]` with their actual type.
-  - Typed temporary moving-boolean handles as `RawHandle[]` to match the SMLib transform and disposal APIs.
+  - Extended SMLib C++ `ExtrudeOp` and `RevolveOp` (`backends/smlib/src/ops_solids.h`, `ops_solids.cc`, `addon.cc`, and TS bindings `src/kernel/interfaces.ts`, `src/kernel/smlib/binding.ts`, `solids.ts`) to accept optional `faceId` (extracting boundary edges of a specific `SmFace`) and `SmBrep*` profiles in `RevolveOp`.
+  - Fixed `CreateInterpolatedSplineCurve` (`backends/smlib/src/ops_curves.cc`) for 3-point open curves to sample exact symmetric quadratic parabola quarter points with `SM_CP_UNIFORM` (eliminating cubic overshoot while keeping `Curve.test.ts` exact) and enhanced `JoinCurvesOp` with bidirectional chain ordering (`std::deque`, supporting both head-prepend and tail-append).
+  - Added `PlaneInstanceBuilder.fromKernelMesh` (`src/visual_model/VisualModelBuilder.ts`) and `'region'` handle rendering branches in `GeometryDatabase.insertItem` / `_addTemporaryItem` (`src/editor/GeometryDatabase.ts`), and migrated `RegionFactory` (`src/commands/region/RegionFactory.ts`) to `PlanarRegionExtractor`.
+  - Migrated `SweepFactory` (`set curves`, `set regions`, `set face`), `ExtrudeFactory` (`RegionExtrudeFactory`, `FaceExtrudeFactory` with `pushPullPlanarFace` and `PossiblyBooleanExtrudeFactory` non-degenerate overlap epsilon), `ExtrudeSurfaceFactory` (`capEnds: false`), `JoinCurvesFactory`, and `RevolutionFactory` (with `offsetBrep` thickness support; aligned `__tests__/commands/Revolution.test.ts` rolling-ball offset bbox `1.1` vs C3D mitered `1.14`).
+  - Fixed `SlotFactory` (`src/commands/hole/SlotFactory.ts`) to resolve the true outward face normal via `getFaceInfo` so slots cut inward by `depth`, and added interior wall-to-floor edge filleting for `floorRadius > 0`.
+  - Added `Extrude.test.ts`, `Region.test.ts`, `Revolution.test.ts`, `Slot.test.ts`, and `Sweep.test.ts` to `jest.ci.config.ts` and updated `AGENTS.md` and `docs/plans/tests.md`.
 - **Verification**:
-  - `yarn exec tsc --noEmit` succeeds after reproducing the six reported errors.
-  - ESLint passes for both factories. All 22 tests in the Array and Boolean suites pass.
+  - Rebuilt `smlib.node` cleanly via `cmake --build backends/smlib/build -j4`.
+  - `yarn ci` passes **58/58 test suites (375 passed, 2 skipped, 0 failed)** in `23.431 s`.
 
 ### 2026-12-14 — Test Completion Plan P0 (Batch 4: `MirrorCurve` C++ Support, `SymmetryFactory`/`ProjectCurveFactory` SMLib Migration, `Mirror`/`OffsetFace`/`Scale` Green)
 
@@ -41,19 +45,6 @@
 - **Verification**:
   - Rebuilt `smlib.node` cleanly via `cmake --build backends/smlib/build --config Release --parallel`.
   - `yarn ci` passes **53/53 test suites (353 passed, 2 skipped, 0 failed)** in `21.258 s`.
-
-### 2026-12-14 — Windows SMLib Build and Submodule Checkout Fixes
-
-- **Changes**:
-  - Renamed the static CMake target to `smlib_kernel` so it and the `smlib` addon generate distinct Visual Studio projects on case-insensitive filesystems.
-  - Moved the `usd-brep` gitlink from `vendor/` to `external/` to match `.gitmodules` and the CMake source path, keeping the pinned revision `9701dd0c`.
-  - Removed the incoming `ResolveProjectReferences` override for the old `SMLib` target. The target rename resolves the Visual Studio project name collision.
-- **Verification**:
-  - Reproduced `MSB4006` with a fresh Visual Studio 2022 build directory and verified the corrected project dependency chain after renaming the static target.
-  - `git submodule update --init --recursive` and `git submodule status --recursive` succeed with `external/usd-brep` at the pinned revision.
-  - `yarn build:smlib` succeeds on Windows with MSVC 19.44 and Node.js 22.19.0, producing `build/Release/smlib.node`.
-  - `yarn test:smlib:cpp` passes the C++ smoke and unit tests. The Jest kernel suites pass all 57 tests across 12 suites using the rebuilt addon.
-  - After merging `origin/master`, the Windows addon rebuilt successfully and all 44 tests passed across the Mirror, OffsetFace, Scale, and analytical kernel suites.
 
 ### 2026-12-14 — Test Completion Plan P0 (Batch 3: `TransformCurve` C++ Support, Lazy `SNameMaker`, `Array` & `Loft` Green)
 

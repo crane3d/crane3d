@@ -261,6 +261,7 @@ export class MockKernel implements IKernel {
         createRectangle: () => notImplemented('createRectangle'),
         createPolygon: () => notImplemented('createPolygon'),
         createInterpolatedSpline: () => notImplemented('createInterpolatedSpline'),
+        createSpiral: () => notImplemented('createSpiral'),
         offsetCurve: () => notImplemented('offsetCurve'),
         projectCurveOntoBrep: () => notImplemented('projectCurveOntoBrep'),
         joinCurves: () => notImplemented('joinCurves'),
@@ -275,6 +276,17 @@ export class MockKernel implements IKernel {
         booleanSubtract: () => notImplemented('booleanSubtract'),
         booleanIntersect: () => notImplemented('booleanIntersect'),
         mirrorHandle: () => notImplemented('mirrorHandle'),
+        filletEdges: () => notImplemented('filletEdges'),
+        chamferEdges: () => notImplemented('chamferEdges'),
+        loftCurves: () => notImplemented('loftCurves'),
+        pipeSweep: () => notImplemented('pipeSweep'),
+        curveSweep: () => notImplemented('curveSweep'),
+        shellSolid: () => notImplemented('shellSolid'),
+        offsetBrep: () => notImplemented('offsetBrep'),
+        createPlanarRegion: () => notImplemented('createPlanarRegion'),
+        removeFillet: () => notImplemented('removeFillet'),
+        draftExtrude: () => notImplemented('draftExtrude'),
+        pushPullPlanarFace: () => notImplemented('pushPullPlanarFace'),
     };
 
     readonly queries: IKernelQueries = {

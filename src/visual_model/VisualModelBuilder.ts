@@ -111,7 +111,7 @@ export class SpaceInstanceBuilder<T extends SpaceItem> implements Builder<SpaceI
         const cpGeometry = new THREE.BufferGeometry();
         cpGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
         const cpPoints = new BetterRaycastingPoints(cpGeometry, materials.controlPoint);
-        const cpGroup = new ControlPointGroup(0, cpPoints, []);
+        const cpGroup = new ControlPointGroup(0, cpPoints);
 
         const curve3d = new Curve3D(segGroup, cpGroup);
         const builder = new SpaceInstanceBuilder<Curve3D>();

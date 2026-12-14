@@ -54,4 +54,95 @@ export class SmlibSolids implements IKernelSolids {
     }): KernelResult<SolidOperationOutput> {
         return this.binding.mirrorHandle(params);
     }
+
+    filletEdges(params: {
+        readonly handle: RawHandle;
+        readonly edgeIds: readonly number[];
+        readonly radius: number;
+        readonly crossSectionType?: number;
+        readonly continuity?: number;
+        readonly thumbweight?: number;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.filletEdges(params);
+    }
+
+    chamferEdges(params: {
+        readonly handle: RawHandle;
+        readonly edgeIds: readonly number[];
+        readonly distance: number;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.chamferEdges(params);
+    }
+
+    loftCurves(params: {
+        readonly profiles: readonly (RawHandle | readonly RawHandle[])[];
+        readonly degree?: number;
+        readonly capEnds?: boolean;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.loftCurves(params);
+    }
+
+    pipeSweep(params: {
+        readonly pathHandle: RawHandle;
+        readonly radius: number;
+        readonly capEnds?: boolean;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.pipeSweep(params);
+    }
+
+    curveSweep(params: {
+        readonly profileHandles: readonly RawHandle[];
+        readonly pathHandle: RawHandle;
+        readonly capEnds?: boolean;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.curveSweep(params);
+    }
+
+    shellSolid(params: {
+        readonly handle: RawHandle;
+        readonly openFaceIds: readonly number[];
+        readonly thickness: number;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.shellSolid(params);
+    }
+
+    offsetBrep(params: {
+        readonly handle: RawHandle;
+        readonly distance: number;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.offsetBrep(params);
+    }
+
+    createPlanarRegion(params: {
+        readonly planeOrigin: Vec3;
+        readonly planeNormal: Vec3;
+        readonly outerLoopCurves: readonly RawHandle[];
+        readonly innerHoleLoops?: readonly (readonly RawHandle[])[];
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.createPlanarRegion(params);
+    }
+
+    removeFillet(params: {
+        readonly handle: RawHandle;
+        readonly faceIds?: readonly number[];
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.removeFillet(params);
+    }
+
+    draftExtrude(params: {
+        readonly profileHandles: readonly RawHandle[];
+        readonly height: number;
+        readonly draftAngleDeg: number;
+        readonly capEnds?: boolean;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.draftExtrude(params);
+    }
+
+    pushPullPlanarFace(params: {
+        readonly handle: RawHandle;
+        readonly faceId: number;
+        readonly distance: number;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.pushPullPlanarFace(params);
+    }
 }

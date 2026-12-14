@@ -7,6 +7,7 @@ import type {
     CreateLineParams,
     CreatePolygonParams,
     CreateRectangleParams,
+    CreateSpiralParams,
     EvaluateCurveParams,
     IKernelCurves,
     JoinCurvesParams,
@@ -50,6 +51,10 @@ export class SmlibCurves implements IKernelCurves {
 
     createInterpolatedSpline(params: CreateInterpolatedSplineParams): KernelResult<RawHandle> {
         return this.binding.createInterpolatedSpline(params);
+    }
+
+    createSpiral(params: CreateSpiralParams): KernelResult<RawHandle> {
+        return this.binding.createSpiral(params);
     }
 
     offsetCurve(params: OffsetCurveParams): KernelResult<RawHandle> {

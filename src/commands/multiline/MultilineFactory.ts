@@ -1,7 +1,6 @@
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
 import { GeometryFactory } from '../../command/GeometryFactory';
-import { curve3d2curve2d, unit } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 
 export interface MultilineParams {
@@ -13,23 +12,9 @@ export interface MultilineParams {
 export default class MultilineFactory extends GeometryFactory implements MultilineParams {
     private _curve!: visual.SpaceInstance<visual.Curve3D>;
     private _curveHandle?: HandleRef;
-    private model!: gk.Contour;
-    private placement!: gk.Placement3D;
-    private surface?: gk.Surface;
-
     set curve(curve: visual.SpaceInstance<visual.Curve3D>) {
         this._curve = curve;
-        const inst = this.db.lookup(curve);
-        if ((inst as unknown) instanceof HandleRef) {
-            this._curveHandle = inst as unknown as HandleRef;
-            return;
-        }
-        const item = inst.GetSpaceItem()!;
-        const curve3d = item.Cast<gk.Curve3D>(item.IsA());
-        const { curve: curve2d, placement, surface } = curve3d2curve2d(curve3d, new gk.Placement3D())!;
-        this.model = new gk.Contour([curve2d], false);
-        this.placement = placement;
-        this.surface = surface;
+        this._curveHandle = this.db.lookupHandle?.(curve);
     }
 
     begTipType = gk.MLTipType.ArcTip;
@@ -132,25 +117,7 @@ export default class MultilineFactory extends GeometryFactory implements Multili
             return ref as unknown as gk.SpaceInstance;
         }
 
-        const { model, placement, begTipType, endTipType, radius } = this;
-
-        const vertInfo = new gk.VertexOfMultilineInfo();
-        const begTip = new gk.MLTipParams(begTipType, unit(radius));
-        const endTip = new gk.MLTipParams(endTipType, unit(radius));
-
-        const multiline = new gk.Multiline(model, vertInfo, [-unit(radius), unit(radius)], begTip, endTip, true, false);
-
-        const begTipCurve = multiline.GetBegTipCurve()!;
-        const endTipCurve = multiline.GetEndTipCurve()!;
-        const contour1 = multiline.GetCurve(0)!;
-        const contour2 = multiline.GetCurve(multiline.GetCurvesCount() - 1)!;
-        const outContour = new gk.Contour([], false);
-        outContour.AddCurveWithRuledCheck(begTipCurve, 1e-6);
-        outContour.AddCurveWithRuledCheck(contour1, 1e-6);
-        outContour.AddCurveWithRuledCheck(endTipCurve, 1e-6);
-        outContour.AddCurveWithRuledCheck(contour2, 1e-6);
-
-        return new gk.SpaceInstance(new gk.PlaneCurve(placement, outContour, false));
+        throw new Error('MultilineFactory: curve missing SMLib HandleRef');
     }
 
     get originalItem() {

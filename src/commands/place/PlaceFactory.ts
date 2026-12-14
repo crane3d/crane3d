@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef, Mat4 } from '../../kernel/index';
 import { GeometryFactory } from "../../command/GeometryFactory";
 import { TemporaryObject } from "../../editor/DatabaseLike";
-import { composeMainName, mat2mat, unit } from "../../util/Conversion";
+import { composeMainName, unit } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 
 export interface PlaceParams {
@@ -112,15 +113,23 @@ export default class PlaceFactory extends GeometryFactory implements PlaceParams
         return await Promise.all(result);
     }
 
-    calculate(): Promise<gk.Item[]> {
+    async calculate(): Promise<gk.Item[]> {
         const { models } = this;
-        const mat = mat2mat(this.mat());
-        const result = [];
+        const mat = this.mat(1);
+        const kernel = getKernel();
+        const result: gk.Item[] = [];
         for (const model of models) {
-            const transformed = model.Duplicate().Cast<gk.SpaceInstance>(model.IsA());
-            transformed.Transform(mat);
-            result.push(transformed);
+            if (!((model as unknown) instanceof HandleRef)) {
+                throw new Error("SMLib handle required for PlaceFactory");
+            }
+            const ref = model as unknown as HandleRef;
+            const transformedRef = await getKernelQueue().enqueue(() => {
+                const res = kernel.lifecycle.transformHandle(ref.raw, mat.elements as unknown as Mat4);
+                if (!res.ok) throw new Error(res.error.message);
+                return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            result.push(transformedRef as unknown as gk.Item);
         }
-        return Promise.all(result);
+        return result;
     }
 }

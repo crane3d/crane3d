@@ -44,7 +44,6 @@ export class ThinSolidFactory extends GeometryFactory implements ThinSolidParams
     thickness1 = 0;
     thickness2 = 0;
 
-    protected names = new gk.SNameMaker(composeMainName(gk.CreatorType.ThinShellCreator, this.db.version), gk.ESides.SideNone, 0);
 
     async calculate() {
         if ((this.solidModel as unknown) instanceof HandleRef) {
@@ -64,13 +63,7 @@ export class ThinSolidFactory extends GeometryFactory implements ThinSolidParams
             });
             return resRef as unknown as gk.Solid;
         }
-        const { solidModel, facesModel, names, thickness1, thickness2 } = this;
-
-        const params = new gk.SweptValues();
-        params.thickness1 = unit(thickness1);
-        params.thickness2 = unit(thickness2);
-        params.shellClosed = true;
-        return gk.ActionSolid.ThinSolid_async(solidModel, gk.CopyMode.Copy, facesModel, [], [], params, names, true);
+        throw new Error('ThinSolidFactory: solid missing SMLib HandleRef');
     }
 
     get originalItem() {
@@ -88,13 +81,12 @@ export class ThickFaceFactory extends GeometryFactory implements ThinSolidParams
     set thickness2(thickness2: number) { this.thinSolid.thickness2 = thickness2 }
 
     set faces(faces: visual.Face[]) {
-        const solid = this.db.lookup(this.thinSolid.solid);
-        const models = solid.GetFaces();
-        const map = new Map<number, gk.Face>(models.entries());
-        for (const face of faces) {
-            map.delete(face.index);
+        const excluded = new Set(faces.map(f => f.index));
+        const kept: visual.Face[] = [];
+        for (const f of this.thinSolid.solid.faces) {
+            if (!excluded.has(f.index)) kept.push(f);
         }
-        this.thinSolid.faces = [...map.values()];
+        this.thinSolid.faces = kept;
     }
 
     calculate() {

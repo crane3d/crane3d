@@ -2,12 +2,12 @@ import { DatabaseLike } from "../editor/DatabaseLike";
 import { Empty, EmptyId } from '../editor/Empties';
 import { Group, GroupId } from '../editor/Groups';
 import { Scene } from '../editor/Scene';
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import { GConstructor } from '../util/Util';
 import * as visual from '../visual_model/VisualModel';
 import { Selectable } from './SelectionDatabase';
 
-export abstract class TypedSelection<T extends Selectable, S extends c3d.SimpleName | string | GroupId> {
+export abstract class TypedSelection<T extends Selectable, S extends gk.SimpleName | string | GroupId> {
     size: number;
 
     constructor(
@@ -45,8 +45,8 @@ export abstract class TypedSelection<T extends Selectable, S extends c3d.SimpleN
     }
 }
 
-export class ItemSelection<T extends visual.Item> extends TypedSelection<T, c3d.SimpleName> {
-    lookupById(id: c3d.SimpleName) {
+export class ItemSelection<T extends visual.Item> extends TypedSelection<T, gk.SimpleName> {
+    lookupById(id: gk.SimpleName) {
         return this.db.lookupItemById(id).view as T;
     }
 

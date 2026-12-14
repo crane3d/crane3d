@@ -1,6 +1,6 @@
 import { ChangeEvent } from "src/components/creators/NumberScrubber";
 import * as visual from '../../VisualModel';
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 
 export declare global {
     export namespace preact.createElement.JSX {

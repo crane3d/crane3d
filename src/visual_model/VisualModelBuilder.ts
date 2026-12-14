@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry";
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import { EdgePolylineChunk, FaceMeshChunk, KernelMeshData } from '../kernel/index';
 import { GeometryDatabase } from "../editor/GeometryDatabase";
 import { computeControlPointInfo, deunit, point2point } from "../util/Conversion";
@@ -11,7 +11,7 @@ import { ControlPoint, ControlPointGroup, Curve3D, CurveEdge, CurveGroup, CurveS
 import { BetterRaycastingPoints, BetterRaycastingPointsMaterial } from "./VisualModelRaycasting";
 
 export interface Builder<T> {
-    build(simpleName: c3d.SimpleName, topologyModel?: GeometryDatabase['topologyModel'], controlPointModel?: GeometryDatabase['controlPointModel']): T
+    build(simpleName: gk.SimpleName, topologyModel?: GeometryDatabase['topologyModel'], controlPointModel?: GeometryDatabase['controlPointModel']): T
 }
 
 export class SolidBuilder implements Builder<Solid> {
@@ -21,7 +21,7 @@ export class SolidBuilder implements Builder<Solid> {
         this.levels.push([edges, faces, distance]);
     }
 
-    build(simpleName: c3d.SimpleName, topologyModel?: GeometryDatabase['topologyModel'], controlPointModel?: GeometryDatabase['controlPointModel']): Solid {
+    build(simpleName: gk.SimpleName, topologyModel?: GeometryDatabase['topologyModel'], controlPointModel?: GeometryDatabase['controlPointModel']): Solid {
         const solid = new Solid();
         for (const [edges, faces, distance] of this.levels) {
             const level = new SolidLevel(edges.build(topologyModel), faces.build(topologyModel));
@@ -32,11 +32,11 @@ export class SolidBuilder implements Builder<Solid> {
     }
 
     /**
-     * Build a Three.js Solid directly from SMLib KernelMeshData (world units 1:1, zero c3d dependency).
+     * Build a Three.js Solid directly from SMLib KernelMeshData (world units 1:1, zero legacy kernel dependency).
      */
     static fromKernelMesh(
         meshData: KernelMeshData,
-        simpleName: c3d.SimpleName,
+        simpleName: gk.SimpleName,
         materials: { face: THREE.Material; line: LineMaterial; occludedLine: LineMaterial },
         topologyModel?: GeometryDatabase['topologyModel'],
     ): Solid {
@@ -55,7 +55,7 @@ export class SpaceInstanceBuilder<T extends SpaceItem> implements Builder<SpaceI
 
     add(t: T, distance?: number) { this.instance.add(t); }
 
-    build(simpleName: c3d.SimpleName, topologyModel?: GeometryDatabase['topologyModel'], controlPointModel?: GeometryDatabase['controlPointModel']): SpaceInstance<T> {
+    build(simpleName: gk.SimpleName, topologyModel?: GeometryDatabase['topologyModel'], controlPointModel?: GeometryDatabase['controlPointModel']): SpaceInstance<T> {
         const { instance, instance: { underlying } } = this;
         instance.userData.simpleName = simpleName; // NOTE: this is necessary because point.simpleName relies on the parent having been set.
         if (controlPointModel !== undefined && underlying instanceof Curve3D) {
@@ -78,7 +78,7 @@ export class SpaceInstanceBuilder<T extends SpaceItem> implements Builder<SpaceI
 
     static fromKernelCurve(
         positions: Float32Array,
-        simpleName: c3d.SimpleName,
+        simpleName: gk.SimpleName,
         materials: { line: LineMaterial; occludedLine: LineMaterial; controlPoint: BetterRaycastingPointsMaterial },
         controlPointModel?: GeometryDatabase['controlPointModel'],
     ): SpaceInstance<Curve3D> {
@@ -123,7 +123,7 @@ export class SpaceInstanceBuilder<T extends SpaceItem> implements Builder<SpaceI
 export class PlaneInstanceBuilder<T extends PlaneItem> implements Builder<PlaneInstance<T>> {
     private readonly instance = new PlaneInstance<T>();
 
-    add(grid: c3d.MeshBuffer, material: THREE.Material) {
+    add(grid: gk.MeshBuffer, material: THREE.Material) {
         const geometry = new THREE.BufferGeometry();
         geometry.setIndex(new THREE.BufferAttribute(grid.index, 1));
         geometry.setAttribute('position', new THREE.BufferAttribute(grid.position, 3));
@@ -136,17 +136,17 @@ export class PlaneInstanceBuilder<T extends PlaneItem> implements Builder<PlaneI
         this.instance.add(region);
     }
 
-    build(simpleName: c3d.SimpleName, topologyModel?: GeometryDatabase['topologyModel'], controlPointModel?: GeometryDatabase['controlPointModel']) {
+    build(simpleName: gk.SimpleName, topologyModel?: GeometryDatabase['topologyModel'], controlPointModel?: GeometryDatabase['controlPointModel']) {
         return this.instance;
     }
 }
 
 export class FaceGroupBuilder {
-    private readonly grids: c3d.MeshBuffer[] = [];
+    private readonly grids: gk.MeshBuffer[] = [];
     private readonly materials: THREE.Material[] = [];
     private readonly userDatas: { simpleName: string, index: number, }[] = [];
 
-    add(grid: c3d.MeshBuffer, parentId: c3d.SimpleName, material: THREE.Material) {
+    add(grid: gk.MeshBuffer, parentId: gk.SimpleName, material: THREE.Material) {
         this.grids.push(grid);
         this.materials.push(material);
         const userData = {
@@ -199,7 +199,7 @@ export class FaceGroupBuilder {
 
     static fromKernelChunks(
         chunks: ReadonlyArray<FaceMeshChunk>,
-        parentId: c3d.SimpleName,
+        parentId: gk.SimpleName,
         material: THREE.Material,
         topologyModel?: GeometryDatabase['topologyModel'],
     ): FaceGroup {
@@ -234,7 +234,7 @@ export class FaceGroupBuilder {
                 let views;
                 if (topologyData === undefined) {
                     views = new Set<Face>();
-                    topologyData = { model: undefined as unknown as c3d.Face, views };
+                    topologyData = { model: undefined as unknown as gk.Face, views };
                     topologyModel.set(simpleName, topologyData);
                 } else {
                     views = topologyData.views;
@@ -253,13 +253,13 @@ export type LineInfo = {
     userData: { simpleName: string, index: number };
     material: LineMaterial;
     occludedMaterial: LineMaterial;
-    model: c3d.CurveEdge;
+    model: gk.CurveEdge;
 };
 
 abstract class CurveBuilder<T extends CurveEdge | CurveSegment> {
     private readonly lines: LineInfo[] = [];
 
-    add(edge: c3d.EdgeBuffer, parentId: c3d.SimpleName, material: LineMaterial, occludedMaterial: LineMaterial) {
+    add(edge: gk.EdgeBuffer, parentId: gk.SimpleName, material: LineMaterial, occludedMaterial: LineMaterial) {
         const position = edge.position;
         const simpleName = CurveEdge.simpleName(parentId, edge.i);
         const userData = {
@@ -356,7 +356,7 @@ export class CurveEdgeGroupBuilder extends CurveBuilder<CurveEdge> {
 
     static fromKernelChunks(
         chunks: ReadonlyArray<EdgePolylineChunk>,
-        parentId: c3d.SimpleName,
+        parentId: gk.SimpleName,
         material: LineMaterial,
         occludedMaterial: LineMaterial,
         topologyModel?: GeometryDatabase['topologyModel'],
@@ -396,7 +396,7 @@ export class CurveEdgeGroupBuilder extends CurveBuilder<CurveEdge> {
                 let views;
                 if (topologyData === undefined) {
                     views = new Set<CurveEdge>();
-                    topologyData = { model: undefined as unknown as c3d.CurveEdge, views };
+                    topologyData = { model: undefined as unknown as gk.CurveEdge, views };
                     topologyModel.set(edge.simpleName, topologyData);
                 } else {
                     views = topologyData.views;
@@ -414,22 +414,22 @@ export class CurveSegmentGroupBuilder extends CurveBuilder<CurveSegment> {
 }
 
 export class ControlPointGroupBuilder {
-    static build(item: c3d.SpaceItem, parentId: c3d.SimpleName, material: BetterRaycastingPointsMaterial): ControlPointGroup {
-        let points: c3d.CartPoint3D[] = [];
+    static build(item: gk.SpaceItem, parentId: gk.SimpleName, material: BetterRaycastingPointsMaterial): ControlPointGroup {
+        let points: gk.CartPoint3D[] = [];
         switch (item.Type()) {
-            case c3d.SpaceType.PolyCurve3D: {
-                const controlPoints = item.Cast<c3d.PolyCurve3D>(c3d.SpaceType.PolyCurve3D).GetPoints();
+            case gk.SpaceType.PolyCurve3D: {
+                const controlPoints = item.Cast<gk.PolyCurve3D>(gk.SpaceType.PolyCurve3D).GetPoints();
                 points = points.concat(controlPoints);
                 break;
             }
-            case c3d.SpaceType.Contour3D: {
-                const contour = item.Cast<c3d.Contour3D>(c3d.SpaceType.Contour3D);
+            case gk.SpaceType.Contour3D: {
+                const contour = item.Cast<gk.Contour3D>(gk.SpaceType.Contour3D);
                 const infos = computeControlPointInfo(contour);
                 for (const info of infos) points.push(point2point(info.origin));
                 break;
             }
             default: {
-                const curve = item.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+                const curve = item.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
                 points.push(curve.GetLimitPoint(1));
                 if (!curve.IsClosed()) points.push(curve.GetLimitPoint(2));
                 break;
@@ -439,7 +439,7 @@ export class ControlPointGroupBuilder {
         return new ControlPointGroup(points.length, better);
     }
 
-    private static fromCartPoints(ps: c3d.CartPoint3D[], parentId: c3d.SimpleName, material: BetterRaycastingPointsMaterial) {
+    private static fromCartPoints(ps: gk.CartPoint3D[], parentId: gk.SimpleName, material: BetterRaycastingPointsMaterial) {
         const info: THREE.Vector3[] = ps.map(p => point2point(p));
         const geometry = this.geometry(info);
         geometry.setAttribute('color', new THREE.Uint8BufferAttribute(new Uint8Array(ps.length * 3), 3, true))
@@ -462,7 +462,7 @@ export class ControlPointGroupBuilder {
     }
 }
 
-export function mergeBufferGeometries(grids: c3d.MeshBuffer[]) {
+export function mergeBufferGeometries(grids: gk.MeshBuffer[]) {
     const indexes = [], positions = [], normals = [];
     for (const { index, position, normal } of grids) {
         // if (index.length === 0) continue;

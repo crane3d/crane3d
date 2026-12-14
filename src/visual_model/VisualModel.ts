@@ -2,13 +2,13 @@ import * as THREE from "three";
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2";
 import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry";
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import { deunit } from "../util/Conversion";
 import { CurveSegmentGroupBuilder } from "./VisualModelBuilder";
 import { BetterRaycastingPoints } from "./VisualModelRaycasting";
 
 /**
- * This class hierarchy mirrors the c3d hierarchy into the THREE.js Object3D hierarchy.
+ * This class hierarchy mirrors the kernel hierarchy into the THREE.js Object3D hierarchy.
  * This allows view objects to have type safety and polymorphism/encapsulation where appropriate.
  * 
  * We want a class hierarchy like CurveEdge <: Edge <: TopologyItem, and Face <: TopologyItem
@@ -38,7 +38,7 @@ export abstract class PlaneItem extends THREE.Object3D {
 
 export abstract class Item extends SpaceItem {
     private _useNominal2: undefined;
-    get simpleName(): c3d.SimpleName { return this.userData.simpleName }
+    get simpleName(): gk.SimpleName { return this.userData.simpleName }
 }
 
 class SolidLOD extends THREE.LOD {
@@ -144,7 +144,7 @@ export class PlaneInstance<T extends PlaneItem> extends Item {
 
 // TODO: this should not subclass THREE.Object3D
 export class ControlPoint extends THREE.Object3D {
-    static simpleName(parentId: c3d.SimpleName, index: number) {
+    static simpleName(parentId: gk.SimpleName, index: number) {
         return `control-point,${parentId},${index}`;
     }
 
@@ -230,7 +230,7 @@ emptyGeometry.setAttribute('position', new THREE.Float32BufferAttribute([], 3));
 const emptyPoints = new THREE.Points(emptyGeometry);
 
 export class Surface extends SpaceItem {
-    static build(grid: c3d.MeshBuffer, material: THREE.Material): Surface {
+    static build(grid: gk.MeshBuffer, material: THREE.Material): Surface {
         const geometry = new THREE.BufferGeometry();
         geometry.setIndex(new THREE.BufferAttribute(grid.index, 1));
         geometry.setAttribute('position', new THREE.BufferAttribute(grid.position, 3));
@@ -289,7 +289,7 @@ export abstract class TopologyItem {
 export abstract class Edge extends TopologyItem { }
 
 export class CurveEdge extends Edge {
-    static simpleName(parentId: c3d.SimpleName, index: number) {
+    static simpleName(parentId: gk.SimpleName, index: number) {
         return `edge,${parentId},${index}`;
     }
 
@@ -318,7 +318,7 @@ export class CurveEdge extends Edge {
 }
 
 export class Vertex {
-    static build(edge: c3d.EdgeBuffer, material: LineMaterial) { }
+    static build(edge: gk.EdgeBuffer, material: LineMaterial) { }
 }
 
 export type GeometryGroup = { start: number; count: number; materialIndex?: number | undefined };
@@ -354,14 +354,14 @@ export class Face extends TopologyItem {
     parent!: FaceGroup;
     get parentItem() { return this.parent.parentItem }
 
-    static simpleName(parentId: c3d.SimpleName, index: number) {
+    static simpleName(parentId: gk.SimpleName, index: number) {
         return `face,${parentId},${index}`;
     }
     get uuid() { return this.simpleName }
 
     readonly faceId?: number;
 
-    constructor(readonly group: Readonly<GeometryGroup>, readonly grid: c3d.Grid | undefined, userData: { simpleName: string, index: number, faceId?: number }) {
+    constructor(readonly group: Readonly<GeometryGroup>, readonly grid: gk.Grid | undefined, userData: { simpleName: string, index: number, faceId?: number }) {
         super(userData.simpleName, userData.index);
         this.faceId = userData.faceId;
         this.layers.set(Layers.Face);

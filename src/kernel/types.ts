@@ -47,7 +47,7 @@ export type KernelResult<T> =
     | { readonly ok: false; readonly error: KernelError };
 
 export interface FaceMeshChunk {
-    readonly faceId: number;            // Stable topology ID (replaces legacy C3D SimpleName)
+    readonly faceId: number;            // Stable topology ID (replaces legacy SimpleName)
     readonly positions: Float32Array;   // xyz * vertexCount (V8 managed)
     readonly normals: Float32Array;     // nxnynz * vertexCount (V8 managed)
     readonly indices: Uint32Array;      // 3 * triangleCount (V8 managed)

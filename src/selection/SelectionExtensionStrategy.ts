@@ -1,7 +1,7 @@
 import { DatabaseLike } from "../editor/DatabaseLike";
 import { Intersectable } from "../visual_model/Intersectable";
 import * as visual from '../visual_model/VisualModel';
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 
 export class SelectionExtensionStrategy {
     constructor(protected readonly db: DatabaseLike) { }
@@ -37,7 +37,7 @@ export class SelectionExtensionStrategy {
         return this.findLoop(model, parent, simpleName, true);
     }
 
-    private findLoop(model: c3d.CurveEdge, parent: c3d.Solid, simpleName: c3d.SimpleName, side: boolean): visual.CurveEdge[] {
+    private findLoop(model: gk.CurveEdge, parent: gk.Solid, simpleName: gk.SimpleName, side: boolean): visual.CurveEdge[] {
         const { success, findLoop } = side ? model.FindOrientedEdgePlus() : model.FindOrientedEdgeMinus();
         if (!success)
             return [];

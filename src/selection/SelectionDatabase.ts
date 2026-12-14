@@ -1,6 +1,6 @@
 import { CompositeDisposable, Disposable } from 'event-kit';
 import signals from 'signals';
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 import { Agent, DatabaseLike } from "../editor/DatabaseLike";
 import { EditorSignals } from '../editor/EditorSignals';
 import { Empty } from '../editor/Empties';
@@ -29,11 +29,11 @@ export interface HasSelection {
     has(item: visual.Item): boolean;
     hasSelectedChildren(solid: visual.Solid | visual.SpaceInstance<visual.Curve3D>): boolean;
 
-    readonly solidIds: ReadonlySet<c3d.SimpleName>;
+    readonly solidIds: ReadonlySet<gk.SimpleName>;
     readonly edgeIds: ReadonlySet<string>;
     readonly faceIds: ReadonlySet<string>;
-    readonly regionIds: ReadonlySet<c3d.SimpleName>;
-    readonly curveIds: ReadonlySet<c3d.SimpleName>;
+    readonly regionIds: ReadonlySet<gk.SimpleName>;
+    readonly curveIds: ReadonlySet<gk.SimpleName>;
     readonly controlPointIds: ReadonlySet<string>;
 
     saveToMemento(): SelectionMemento;
@@ -85,11 +85,11 @@ export interface SignalLike {
 }
 
 export class Selection implements HasSelection, ModifiesSelection, MementoOriginator<SelectionMemento> {
-    readonly solidIds = new Set<c3d.SimpleName>();
+    readonly solidIds = new Set<gk.SimpleName>();
     readonly edgeIds = new Set<string>();
     readonly faceIds = new Set<string>();
-    readonly regionIds = new Set<c3d.SimpleName>();
-    readonly curveIds = new Set<c3d.SimpleName>();
+    readonly regionIds = new Set<gk.SimpleName>();
+    readonly curveIds = new Set<gk.SimpleName>();
     readonly controlPointIds = new Set<string>();
     readonly groupIds = new Set<GroupId>();
     readonly emptyIds = new Set<GroupId>();
@@ -97,7 +97,7 @@ export class Selection implements HasSelection, ModifiesSelection, MementoOrigin
     // selectedChildren is the set of solids that have actively selected topological items;
     // It's used in selection logic -- you can't select a solid if its face is already selected, for instance;
     // Further, when you delete a solid, if it has any selected faces, you need to unselect those faces as well.
-    private readonly parentsWithSelectedChildren = new RefCounter<c3d.SimpleName>();
+    private readonly parentsWithSelectedChildren = new RefCounter<gk.SimpleName>();
 
     constructor(
         readonly db: DatabaseLike,

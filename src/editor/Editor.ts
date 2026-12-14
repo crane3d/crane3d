@@ -5,204 +5,131 @@ import * as THREE from "three";
 import Command from '../command/Command';
 import { CommandExecutor } from "../command/CommandExecutor";
 import { GizmoMaterialDatabase } from "../command/GizmoMaterials";
-import { SimpleName } from "../visual_model/VisualModel";
+import { SelectionCommandManager } from "../command/SelectionCommandManager";
+import { ExportCommand, ImportCommand } from "../commands/CommandLike";
+import CommandRegistry from "../components/atom/CommandRegistry";
+import TooltipManager from "../components/atom/tooltip-manager";
+import {Outliner} from "../components/outliner/Outliner";
+import KeyboardEventManager from "../components/viewport/KeyboardEventManager";
+import { Viewport } from "../components/viewport/Viewport";
+import { ChangeSelectionExecutor } from "../selection/ChangeSelectionExecutor";
+import { SelectionCommandRegistrar } from "../selection/CommandRegistrar";
+import { SelectionDatabase } from "../selection/SelectionDatabase";
+import { ConfigFiles, OrbitMode } from "../startup/ConfigFiles";
+import defaultSettings from '../startup/default-settings';
+import defaultTheme from '../startup/default-theme';
+import { Z } from "../util/Constants";
+import { Helpers } from "../util/Helpers";
+import { RenderedSceneBuilder } from "../visual_model/RenderedSceneBuilder";
 import { Clipboard } from "./Clipboard";
+import ContourManager from "./curves/ContourManager";
 import { CrossPointDatabase } from "./curves/CrossPointDatabase";
 import { PlanarCurveDatabase } from "./curves/PlanarCurveDatabase";
 import { RegionManager } from "./curves/RegionManager";
+import { DatabaseLike } from "./DatabaseLike";
 import { EditorSignals } from "./EditorSignals";
 import { Empties } from "./Empties";
 import { GeometryDatabase } from "./GeometryDatabase";
-import { Groups } from "./Groups";
 import { EditorOriginator, History } from "./History";
-import { ImporterExporter } from "./ImporterExporter";
-import { LayerManager } from "./LayerManager";
-import MaterialDatabase from "./MaterialDatabase";
-import { MeshCreator } from "./MeshCreator";
-import { Nodes } from "./Nodes";
+import { Images } from "./Images";
+import { ImporterExporter, supportedExtensions } from "./ImporterExporter";
+import LayerManager from "./LayerManager";
+import { BasicMaterialDatabase } from "./MaterialDatabase";
+import { DoCacheMeshCreator, ParallelMeshCreator } from "./MeshCreator";
 import { PlaneDatabase } from "./PlaneDatabase";
 import { Scene } from "./Scene";
-import { SelectionDatabase } from "../selection/SelectionDatabase";
-import { ChangeSelectionExecutor } from "../selection/ChangeSelectionExecutor";
-import { SnapManager } from "./snaps/SnapManager";
-import { CommandRegistrar } from "../selection/CommandRegistrar";
-import { ConfigFiles } from "../startup/ConfigFiles";
-import defaultTheme from "../startup/default-theme";
-import defaultSettings from "../startup/default-settings";
-import { Viewport } from "../components/viewport/Viewport";
-import { RenderedSceneBuilder } from "../visual_model/RenderedSceneBuilder";
-import TooltipManager from "../components/atom/tooltip-manager";
-import { Theme } from "../startup/ConfigFiles";
-import { Settings } from "../startup/ConfigFiles";
 import { Backup } from "./serialization/Backup";
-import { PointPicker } from "../command/point-picker/PointPicker";
-import { ObjectPicker } from "../command/ObjectPicker";
+import { SnapManager } from './snaps/SnapManager';
+import { SolidCopier } from "./SolidCopier";
+import { TextureLoader } from "./TextureLoader";
 
-type State = { tag: 'none' } | { tag: 'executing', command: Command };
+THREE.Object3D.DefaultUp = Z;
 
 export class Editor {
-    private readonly _db = new GeometryDatabase(this.meshCreator, this.materials, this.signals);
-    get db() { return this._db; }
+    private readonly disposable = new CompositeDisposable();
+    dispose() { this.disposable.dispose() }
+
+    readonly textures = new TextureLoader();
+    readonly viewports: Set<Viewport> = new Set();
+    readonly outliners: Set<Outliner> = new Set();
 
     readonly signals = new EditorSignals();
-    readonly registry = new CommandRegistrar();
-    readonly materials = new MaterialDatabase(this.signals);
-    readonly curves = new PlanarCurveDatabase(this._db, this.materials, this.signals);
+    readonly registry = new CommandRegistry();
+    readonly materials = new BasicMaterialDatabase(this.signals);
+    readonly gizmos = new GizmoMaterialDatabase(this.signals, this.styles);
+    readonly copier = new SolidCopier();
+    readonly meshCreator = new DoCacheMeshCreator(new ParallelMeshCreator(), this.copier);
+    readonly _db = new GeometryDatabase(this.meshCreator, this.copier, this.materials, this.signals);
+
+    readonly curves = new PlanarCurveDatabase(this._db);
     readonly regions = new RegionManager(this._db, this.curves);
-    readonly crosses = new CrossPointDatabase();
-    readonly empties = new Empties(this.materials, this.signals);
+    readonly contours = new ContourManager(this._db, this.curves, this.regions, this.signals);
+    readonly db = this.contours as DatabaseLike;
+    readonly images = new Images();
+    readonly empties = new Empties(this.images, this.signals);
     readonly scene = new Scene(this._db, this.empties, this.materials, this.signals);
-    readonly layers = new LayerManager(this.scene, this.signals);
+
     readonly selection = new SelectionDatabase(this._db, this.scene, this.materials, this.signals);
-    readonly highlighter = new RenderedSceneBuilder(this._db, this.scene, this.materials, this.selection, this.signals);
+
+    readonly registrar = new SelectionCommandRegistrar(this);
+
+    readonly crosses = new CrossPointDatabase();
     readonly snaps = new SnapManager(this.db, this.scene, this.crosses, this.signals);
     readonly keymaps = new KeymapManager();
     readonly tooltips = new TooltipManager({ keymapManager: this.keymaps, viewRegistry: null });
-    readonly planes = new PlaneDatabase(this.signals);
-    readonly originator = new EditorOriginator(this._db, this.empties, this.scene, this.materials, this.selection, this.snaps, this.crosses, this.curves);
+    readonly layers = new LayerManager(this.selection.selected, this.signals);
+    readonly helpers: Helpers = new Helpers(this.signals, this.styles);
+    readonly changeSelection = new ChangeSelectionExecutor(this.selection, this.db, this.scene, this.signals);
+    readonly commandForSelection = new SelectionCommandManager(this);
+    readonly originator = new EditorOriginator(this._db, this.empties, this.scene, this.materials, this.selection.selected, this.snaps, this.crosses, this.curves, this.contours, this.viewports, this.images);
     readonly history = new History(this.originator, this.signals);
     readonly executor = new CommandExecutor(this);
-    readonly changeSelection = new ChangeSelectionExecutor(this.selection, this.db, this.scene, this.signals);
-    readonly importer = new ImporterExporter(this);
+    readonly keyboard = new KeyboardEventManager(this.keymaps);
+    readonly backup = new Backup(this.originator, this.signals);
+    readonly highlighter = new RenderedSceneBuilder(this.db, this.scene, this.textures, this.selection, this.styles, this.signals);
+    readonly importer = new ImporterExporter(this.originator, this._db, this.empties, this.scene, this.images, this.contours, this.signals);
+    readonly planes = new PlaneDatabase(this.signals);
     readonly clipboard = new Clipboard(this);
-    readonly backup = new Backup(this);
-    readonly viewports: Set<Viewport> = new Set();
-    activeViewport?: Viewport;
+
     windowLoaded = false;
 
-    styles: Theme = defaultTheme;
-    settings: Settings = defaultSettings;
-
-    private state: State = { tag: 'none' };
-
-    constructor(private readonly meshCreator = new MeshCreator()) {
-        this.onWindowResize = this.onWindowResize.bind(this);
-        this.onWindowLoad = this.onWindowLoad.bind(this);
-        this.onBlur = this.onBlur.bind(this);
-        this.onFocus = this.onFocus.bind(this);
-        this.onDblClick = this.onDblClick.bind(this);
-        this.onKeyDown = this.onKeyDown.bind(this);
-        this.onKeyUp = this.onKeyUp.bind(this);
-        this.onWheel = this.onWheel.bind(this);
-        this.onPointerMove = this.onPointerMove.bind(this);
-        this.onPointerDown = this.onPointerDown.bind(this);
-        this.onPointerUp = this.onPointerUp.bind(this);
-        this.onContextMenu = this.onContextMenu.bind(this);
-
+    constructor(readonly settings = defaultSettings, readonly styles = defaultTheme) {
         window.addEventListener('resize', this.onWindowResize, false);
         window.addEventListener('load', this.onWindowLoad, false);
-        window.addEventListener('blur', this.onBlur, false);
-        window.addEventListener('focus', this.onFocus, false);
 
-        ipcRenderer.on('menu-command', this.onMenuCommand);
+        this.signals.viewportActivated.add(this.onViewportActivated);
+
+        this.disposable.add(new Disposable(() => window.removeEventListener('resize', this.onWindowResize)));
+        this.disposable.add(new Disposable(() => window.removeEventListener('load', this.onWindowLoad)));
+
+        this.registry.attach(window);
+        this.keymaps.defaultTarget = document.body;
+
+        this.registerCommands();
     }
 
-    private readonly disposable = new CompositeDisposable();
-    dispose() {
-        this.disposable.dispose();
-        window.removeEventListener('resize', this.onWindowResize);
-        window.removeEventListener('load', this.onWindowLoad);
-        window.removeEventListener('blur', this.onBlur);
-        window.removeEventListener('focus', this.onFocus);
-        ipcRenderer.removeListener('menu-command', this.onMenuCommand);
+    async enqueue(command: Command, interrupt?: boolean) {
+        await this.executor.enqueue(command, interrupt);
     }
 
-    private onMenuCommand = (event: IpcRendererEvent, command: string, ...args: any[]) => {
-        switch (command) {
-            case 'file:new':
-                this.clear();
-                break;
-            case 'file:open':
-                this.open();
-                break;
-            case 'file:save-as':
-                this.saveAs();
-                break;
-            case 'file:import':
-                this.import();
-                break;
-            case 'file:export':
-                this.export();
-                break;
-            case 'edit:undo':
-                this.history.undo();
-                break;
-            case 'edit:redo':
-                this.history.redo();
-                break;
-            case 'edit:copy':
-                this.clipboard.copy();
-                break;
-            case 'edit:paste':
-                this.clipboard.paste();
-                break;
-            case 'edit:repeat-last-command':
-                this.executor.repeatLastCommand();
-                break;
-            case 'selection:convert:face':
-                this.changeSelection.convertToFace();
-                break;
-            case 'selection:convert:edge':
-                this.changeSelection.convertToEdge();
-                break;
-            case 'selection:convert:solid':
-                this.changeSelection.convertToSolid();
-                break;
-            case 'selection:deselect-all':
-                this.changeSelection.deselectAll();
-                break;
-        }
-    }
-
-    enqueue(command: Command, interrupt = true): Promise<void> {
-        return this.executor.enqueue(command, interrupt);
-    }
-
-    onWindowResize() {
+    onWindowResize = () => {
         this.signals.windowResized.dispatch();
     }
 
-    onWindowLoad() {
+    onWindowLoad = () => {
         this.windowLoaded = true;
         this.signals.windowLoaded.dispatch();
     }
 
-    onBlur() {
-        this.keymaps.clearQueuedKeystrokes();
+    private _activeViewport?: Viewport;
+    get activeViewport() { return this._activeViewport ?? [...this.viewports][0] }
+    onViewportActivated = (v: Viewport) => {
+        this._activeViewport = v;
     }
 
-    onFocus() {
-    }
-
-    onDblClick(e: MouseEvent) {
-    }
-
-    onKeyDown(e: KeyboardEvent) {
-    }
-
-    onKeyUp(e: KeyboardEvent) {
-    }
-
-    onWheel(e: WheelEvent) {
-    }
-
-    onPointerMove(e: PointerEvent) {
-    }
-
-    onPointerDown(e: PointerEvent) {
-    }
-
-    onPointerUp(e: PointerEvent) {
-    }
-
-    onContextMenu(e: MouseEvent) {
-    }
-
-    async clear() {
-        await this.executor.cancelActiveCommand();
-        this.originator.clear();
-        this.history.clear();
-        this.signals.historyChanged.dispatch();
+    clear = async () => {
+        await this.backup.clear();
+        ipcRenderer.invoke('reload');
     }
 
     async open() {
@@ -212,53 +139,108 @@ export class Editor {
                 { name: 'Plasticity files', extensions: ['plasticity'] },
             ]
         });
-        if (filePaths === undefined || filePaths.length === 0) return;
         const filePath = filePaths[0];
+        this.executor.cancelActiveCommand();
         await this.importer.open(filePath);
     }
 
-    async saveAs() {
-        const { filePath } = await ipcRenderer.invoke('show-save-dialog', {
-            filters: [
-                { name: 'Plasticity files', extensions: ['plasticity'] },
-            ]
-        });
-        if (filePath === undefined) return;
-        await this.importer.export(filePath);
-    }
-
-    async import() {
-        const { filePaths } = await ipcRenderer.invoke('show-open-dialog', {
-            properties: ['openFile', 'multiSelections'],
-            filters: [
-                { name: 'All supported files', extensions: ['stp', 'step', 'igs', 'iges', 'sat', 'sab', 'plasticity', 'obj', 'stl'] },
-                { name: 'STEP files', extensions: ['stp', 'step'] },
-                { name: 'IGES files', extensions: ['igs', 'iges'] },
-                { name: 'ACIS files', extensions: ['sat', 'sab'] },
-                { name: 'Plasticity files', extensions: ['plasticity'] },
-                { name: 'Wavefront OBJ', extensions: ['obj'] },
-                { name: 'STL', extensions: ['stl'] },
-            ]
-        });
-        if (filePaths === undefined || filePaths.length === 0) return;
-        await this.importer.import(filePaths);
+    async import(files?: string[]) {
+        if (files === undefined) {
+            const { filePaths } = await ipcRenderer.invoke('show-open-dialog', {
+                properties: ['openFile', 'multiSelections'],
+                filters: [
+                    { name: 'All supported', extensions: supportedExtensions },
+                    { name: 'STEP files', extensions: ['stp', 'step'] },
+                    { name: 'IGES files', extensions: ['igs', 'iges'] },
+                    { name: 'SAT files', extensions: ['sat'] },
+                    { name: 'Parasolid files', extensions: ['x_t', 'x_b'] },
+                    { name: 'C3D files', extensions: ['c3d'] },
+                    { name: 'Image files', extensions: ['png', 'jpg', 'jpeg'] }
+                ]
+            });
+            files = filePaths;
+        }
+        const command = new ImportCommand(this);
+        command.filePaths = files!;
+        this.enqueue(command);
     }
 
     async export() {
-        const { filePath } = await ipcRenderer.invoke('show-save-dialog', {
+        const { canceled, filePath } = await ipcRenderer.invoke('show-save-dialog', {
             filters: [
+                { name: 'Plasticity files', extensions: ['plasticity'] },
+                { name: 'C3D files', extensions: ['c3d'] },
                 { name: 'STEP files', extensions: ['stp', 'step'] },
                 { name: 'IGES files', extensions: ['igs', 'iges'] },
-                { name: 'ACIS files', extensions: ['sat', 'sab'] },
+                { name: 'SAT files', extensions: ['sat'] },
+                { name: 'Parasolid files', extensions: ['x_t', 'x_b'] },
                 { name: 'Wavefront OBJ', extensions: ['obj'] },
-                { name: 'STL', extensions: ['stl'] },
             ]
         });
-        if (filePath === undefined) return;
-        await this.importer.export(filePath);
+        if (canceled) return;
+        if (/\.obj$/.test(filePath!)) {
+            const command = new ExportCommand(this);
+            command.filePath = filePath!;
+            this.enqueue(command);
+        } else {
+            this.importer.export(filePath!);
+        }
     }
+
+    private async undo() {
+        this.executor.cancelActiveCommand();
+        console.info("Undo");
+        this.history.undo();
+        this.executor.enqueueDefaultCommand();
+    }
+
+    private redo() {
+        this.executor.cancelActiveCommand();
+        console.info("Redo");
+        this.history.redo();
+        this.executor.enqueueDefaultCommand();
+    }
+
+    private registerCommands() {
+        const d = this.registry.add(document.body, {
+            'file:new': () => this.clear(),
+            'file:open': () => this.open(),
+            'file:import': () => this.import(),
+            'file:save-as': () => this.export(),
+            'edit:undo': () => this.undo(),
+            'edit:redo': () => this.redo(),
+            'edit:copy': () => this.clipboard.copy(),
+            'edit:paste': () => this.clipboard.paste(),
+            'edit:repeat-last-command': () => this.executor.repeatLastCommand(),
+            'settings:orbit-controls:set-default': () => updateOrbitControls('default'),
+            'settings:orbit-controls:set-blender': () => updateOrbitControls('blender'),
+            'settings:orbit-controls:set-maya': () => updateOrbitControls('maya'),
+            'settings:orbit-controls:set-moi3d': () => updateOrbitControls('moi3d'),
+            'settings:orbit-controls:set-3dsmax': () => updateOrbitControls('3dsmax'),
+            'settings:orbit-controls:set-touchpad': () => updateOrbitControls('touchpad'),
+            'noop': () => { },
+        });
+        ipcRenderer.on('menu-command', this.command);
+        this.disposable.add(new Disposable(() => {
+            ipcRenderer.removeListener('menu-command', this.command);
+        }));
+        this.disposable.add(d);
+        this.disposable.add(this.registrar.register(this.registry));
+    }
+
+    private command = (event: IpcRendererEvent, ...args: any[]) => {
+        const element = this.activeViewport?.domElement ?? document.body;
+        element.dispatchEvent(new CustomEvent(args[0], { bubbles: true }));
+    }
+
 
     debug() {
         this.originator.debug();
+        this.executor.debug();
     }
+}
+
+export function updateOrbitControls(mode: OrbitMode): void {
+    ConfigFiles.updateOrbitControls(mode);
+    ipcRenderer.send('window-event', 'window-reload');
 }

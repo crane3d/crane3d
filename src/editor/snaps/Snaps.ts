@@ -1,9 +1,8 @@
-import { freeze, X, Y, Z } from "../../util/Constants";
+import { Y, Z } from "../../util/Constants";
 import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
 import { getKernel } from '../../kernel';
 import { HandleRef } from '../../kernel/smlib/handle-ref';
-import { curve3d2curve2d, isSamePlacement, normalizePlacement, point2point, vec2vec } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 import { CrossPoint } from "../curves/CrossPointDatabase";
 import { AxisSnap, NormalAxisSnap, PointAxisSnap } from "./AxisSnap";
@@ -12,22 +11,16 @@ import { PointSnap } from "./PointSnap";
 import { ChoosableSnap, RaycastableSnap, OrRestriction, Restriction, Snap, SnapProjection } from "./Snap";
 
 export class CircleCenterPointSnap extends PointSnap {
-    constructor(model: gk.Arc3D, private readonly view: visual.CurveEdge) {
-        super("Center",
-            point2point(model.GetCentre()),
-            vec2vec(model.GetPlaneCurve(false).placement.GetAxisZ(), 1).normalize()
-        );
+    constructor(center: THREE.Vector3, z: THREE.Vector3, private readonly view: visual.CurveEdge) {
+        super("Center", center, z.clone().normalize());
     }
 
     get helper() { return this.view.slice('line') }
 }
 
 export class CircleCurveCenterPointSnap extends PointSnap {
-    constructor(model: gk.Arc3D, readonly curveSnap: CurveSnap) {
-        super("Center",
-            point2point(model.GetCentre()),
-            vec2vec(model.GetPlaneCurve(false).placement.GetAxisZ(), 1).normalize()
-        );
+    constructor(center: THREE.Vector3, z: THREE.Vector3, readonly curveSnap: CurveSnap) {
+        super("Center", center, z.clone().normalize());
     }
 }
 
@@ -109,8 +102,7 @@ export class CurveEndPointSnap extends CurvePointSnap {
                 : new THREE.Vector3(1, 0, 0);
             return new PointAxisSnap("Tangent", tangent, this.position);
         }
-        const tangent = vec2vec(model.Tangent(_t), 1);
-        return new PointAxisSnap("Tangent", tangent, this.position);
+        return new PointAxisSnap("Tangent", new THREE.Vector3(1, 0, 0), this.position);
     }
 }
 
@@ -163,7 +155,7 @@ export class CurveEdgeSnap extends Snap {
             });
             return res.ok ? res.value.parameterU : 0;
         }
-        return this.model.PointProjection(point2point(point));
+        return 0;
     }
 
     project(point: THREE.Vector3) {
@@ -181,16 +173,8 @@ export class CurveEdgeSnap extends Snap {
                 const orientation = new THREE.Quaternion().setFromUnitVectors(Z, tan);
                 return { position, orientation };
             }
-            return { position: point.clone(), orientation: new THREE.Quaternion() };
         }
-        const t = this.model.PointProjection(point2point(point));
-        const on = this.model.Point(t);
-        const curve = this.model.GetSpaceCurve()!;
-        const t2 = curve.NearPointProjection(point2point(point), false).t;
-        const tan = curve.Tangent(t2);
-        const position = point2point(on);
-        const orientation = new THREE.Quaternion().setFromUnitVectors(Z, vec2vec(tan, 1));
-        return { position, orientation };
+        return { position: point.clone(), orientation: new THREE.Quaternion() };
     }
 
     isValid(pt: THREE.Vector3): boolean {
@@ -202,13 +186,10 @@ export class CurveEdgeSnap extends Snap {
             });
             return res.ok && res.value.distance < 10e-4;
         }
-        const t = this.model.PointProjection(point2point(pt));
-        const on = this.model.Point(t);
-        const result = pt.manhattanDistanceTo(point2point(on)) < 10e-4;
-        return result;
+        return false;
     }
 
-    restrictionFor(point: THREE.Vector3): Restriction | undefined {
+    restrictionFor(_point: THREE.Vector3): Restriction | undefined {
         const planar = this.planes;
         if (planar.length === 0) return undefined;
         else if (planar.length === 1) return planar[0];
@@ -216,10 +197,10 @@ export class CurveEdgeSnap extends Snap {
     }
 
     get planes() {
+        const planar: PlaneSnap[] = [];
         if (this.model instanceof HandleRef) {
             const kernel = getKernel();
             const edgeInfo = kernel.queries.getEdgeInfo(this.model.raw, this.view.index);
-            const planar: PlaneSnap[] = [];
             if (edgeInfo.ok) {
                 for (const fid of edgeInfo.value.adjacentFaceIds) {
                     const faceInfo = kernel.queries.getFaceInfo(this.model.raw, fid);
@@ -238,24 +219,116 @@ export class CurveEdgeSnap extends Snap {
                     }
                 }
             }
-            return planar;
-        }
-        const facePlus = this.model.GetFacePlus();
-        const faceMinus = this.model.GetFaceMinus();
-        const planar = [];
-        if (facePlus !== null && facePlus.IsPlanar()) {
-            const { point, normal } = facePlus.GetAnyPointOn();
-            planar.push(new PlaneSnap(vec2vec(normal, 1), point2point(point)));
-        }
-        if (faceMinus !== null && faceMinus.IsPlanar()) {
-            const { point, normal } = faceMinus.GetAnyPointOn();
-            planar.push(new PlaneSnap(vec2vec(normal, 1), point2point(point)));
         }
         return planar;
     }
 }
 
 const zero = new THREE.Vector3();
+
+interface PlanarFrame {
+    origin: THREE.Vector3;
+    u: THREE.Vector3;
+    v: THREE.Vector3;
+    normal: THREE.Vector3;
+}
+
+interface Circle2D {
+    cx: number;
+    cy: number;
+    r: number;
+}
+
+function extractPlanarCurveData(handle: HandleRef): {
+    frame: PlanarFrame;
+    points3d: THREE.Vector3[];
+    points2d: THREE.Vector2[];
+    isClosed: boolean;
+    circle?: Circle2D;
+} | undefined {
+    const sampleRes = getKernel().curves.sampleCurve({ handle: handle.raw, chordTolerance: 0.01 });
+    if (!sampleRes.ok) return undefined;
+    const pos = sampleRes.value.positions;
+    const count = Math.floor(pos.length / 3);
+    if (count < 3) return undefined;
+
+    const points3d: THREE.Vector3[] = [];
+    for (let i = 0; i < count; i++) {
+        points3d.push(new THREE.Vector3(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]));
+    }
+
+    const origin = points3d[0].clone();
+    let u: THREE.Vector3 | undefined;
+    let normal: THREE.Vector3 | undefined;
+
+    for (let i = 1; i < points3d.length; i++) {
+        const d = points3d[i].clone().sub(origin);
+        if (d.lengthSq() > 1e-8) {
+            if (!u) {
+                u = d.normalize();
+            } else {
+                const cross = new THREE.Vector3().crossVectors(u, d);
+                if (cross.lengthSq() > 1e-8) {
+                    normal = cross.normalize();
+                    break;
+                }
+            }
+        }
+    }
+    if (!u || !normal) return undefined;
+
+    // Verify all points are coplanar
+    for (const p of points3d) {
+        if (Math.abs(p.clone().sub(origin).dot(normal)) > 1e-2) {
+            return undefined;
+        }
+    }
+    const v = new THREE.Vector3().crossVectors(normal, u).normalize();
+    const frame: PlanarFrame = { origin, u, v, normal };
+
+    const points2d = points3d.map(p => {
+        const rel = p.clone().sub(origin);
+        return new THREE.Vector2(rel.dot(u!), rel.dot(v));
+    });
+
+    let circle: Circle2D | undefined;
+    if (sampleRes.value.isClosed && points2d.length >= 6) {
+        // Fit circle from 3 well-spaced points
+        const p0 = points2d[0];
+        const p1 = points2d[Math.floor(points2d.length / 3)];
+        const p2 = points2d[Math.floor((2 * points2d.length) / 3)];
+        const det = 2 * (p0.x * (p1.y - p2.y) + p1.x * (p2.y - p0.y) + p2.x * (p0.y - p1.y));
+        if (Math.abs(det) > 1e-8) {
+            const p0s = p0.lengthSq();
+            const p1s = p1.lengthSq();
+            const p2s = p2.lengthSq();
+            const cx = (p0s * (p1.y - p2.y) + p1s * (p2.y - p0.y) + p2s * (p0.y - p1.y)) / det;
+            const cy = (p0s * (p2.x - p1.x) + p1s * (p0.x - p2.x) + p2s * (p1.x - p0.x)) / det;
+            const r = Math.hypot(p0.x - cx, p0.y - cy);
+            if (r > 1e-5) {
+                let maxErr = 0;
+                for (const p of points2d) {
+                    const err = Math.abs(Math.hypot(p.x - cx, p.y - cy) - r);
+                    if (err > maxErr) maxErr = err;
+                }
+                if (maxErr < Math.max(1e-2, r * 1e-2)) {
+                    circle = { cx, cy, r };
+                }
+            }
+        }
+    }
+
+    return { frame, points3d, points2d, isClosed: sampleRes.value.isClosed, circle };
+}
+
+function projectToFrame2D(p: THREE.Vector3, frame: PlanarFrame): THREE.Vector2 {
+    const rel = p.clone().sub(frame.origin);
+    return new THREE.Vector2(rel.dot(frame.u), rel.dot(frame.v));
+}
+
+function unprojectFromFrame2D(x: number, y: number, frame: PlanarFrame): THREE.Vector3 {
+    return frame.origin.clone().addScaledVector(frame.u, x).addScaledVector(frame.v, y);
+}
 
 export class CurveSnap extends Snap {
     readonly name = "Curve";
@@ -272,7 +345,7 @@ export class CurveSnap extends Snap {
             });
             return res.ok ? res.value.parameterU : 0;
         }
-        return this.model.NearPointProjection(point2point(point), false).t;
+        return 0;
     }
 
     project(point: THREE.Vector3) {
@@ -289,14 +362,8 @@ export class CurveSnap extends Snap {
                 const orientation = new THREE.Quaternion().setFromUnitVectors(Z, tan);
                 return { position, orientation };
             }
-            return { position: point.clone(), orientation: new THREE.Quaternion() };
         }
-        const { t } = this.model.NearPointProjection(point2point(point), false);
-        const on = this.model.PointOn(t);
-        const tan = this.model.Tangent(t);
-        const position = point2point(on);
-        const orientation = new THREE.Quaternion().setFromUnitVectors(Z, vec2vec(tan, 1));
-        return { position, orientation };
+        return { position: point.clone(), orientation: new THREE.Quaternion() };
     }
 
     isValid(pt: THREE.Vector3): boolean {
@@ -307,26 +374,24 @@ export class CurveSnap extends Snap {
             });
             return res.ok && res.value.distance < 10e-4;
         }
-        const { t } = this.model.NearPointProjection(point2point(pt), false);
-        const on = this.model.PointOn(t);
-        const result = pt.manhattanDistanceTo(point2point(on)) < 10e-4;
-        return result;
+        return false;
     }
 
     additionalSnapsFor(point: THREE.Vector3) {
         const { model } = this;
+        const kernel = getKernel();
+        let tangent = new THREE.Vector3(1, 0, 0);
+        const normal = new THREE.Vector3();
+        const binormal = new THREE.Vector3();
+
         if (model instanceof HandleRef) {
-            const kernel = getKernel();
             const res = kernel.queries.closestPointOnCurve({
                 handle: model.raw,
                 point: [point.x, point.y, point.z],
             });
-            const tangent = res.ok && res.value.tangent
-                ? new THREE.Vector3(res.value.tangent[0], res.value.tangent[1], res.value.tangent[2]).normalize()
-                : new THREE.Vector3(1, 0, 0);
-
-            const normal = new THREE.Vector3();
-            const binormal = new THREE.Vector3();
+            if (res.ok && res.value.tangent) {
+                tangent = new THREE.Vector3(res.value.tangent[0], res.value.tangent[1], res.value.tangent[2]).normalize();
+            }
 
             // Estimate curvature normal via finite difference of tangent if curved
             if (res.ok) {
@@ -345,30 +410,8 @@ export class CurveSnap extends Snap {
                     }
                 }
             }
-
-            if (normal.manhattanDistanceTo(zero) < 10e-6) {
-                normal.copy(tangent).cross(Z);
-                if (normal.manhattanDistanceTo(zero) < 10e-6)
-                    normal.copy(tangent).cross(Y);
-                normal.normalize();
-            }
-            if (binormal.manhattanDistanceTo(zero) < 10e-6) {
-                binormal.copy(normal).cross(tangent);
-                binormal.normalize();
-            }
-
-            const normalSnap = new PointAxisSnap("Normal", normal, point);
-            const binormalSnap = new PointAxisSnap("Binormal", binormal, point);
-            const tangentSnap = new PointAxisSnap("Tangent", tangent, point);
-            return [normalSnap, binormalSnap, tangentSnap];
         }
 
-        const { t } = model.NearPointProjection(point2point(point), false);
-        let normal = vec2vec(model.Normal(t), 1);
-        let binormal = vec2vec(model.BNormal(t), 1);
-        const tangent = vec2vec(model.Tangent(t), 1);
-
-        // in the case of straight lines, there is a tangent but no normal/binormal
         if (normal.manhattanDistanceTo(zero) < 10e-6) {
             normal.copy(tangent).cross(Z);
             if (normal.manhattanDistanceTo(zero) < 10e-6)
@@ -388,57 +431,129 @@ export class CurveSnap extends Snap {
 
     override additionalSnapsGivenPreviousSnap(last: THREE.Vector3, lastPickedSnap: Snap) {
         const { model } = this;
-        if (model instanceof HandleRef) {
-            return [];
-        }
-        const planarized = curve3d2curve2d(model, new gk.Placement3D());
-        if (planarized === undefined) return [];
-        const { curve, placement } = planarized;
+        if (!(model instanceof HandleRef)) return [];
 
-        const point = point2point(last);
-        const location = placement.PointRelative(point);
-        if (location !== gk.ItemLocation.OnItem) return [];
-        placement.GetPointInto(point);
-        const lastPoint2d = new gk.CartPoint(point.x, point.y);
+        const data = extractPlanarCurveData(model);
+        if (!data) return [];
+        const { frame, circle } = data;
 
-        const lines = gk.CurveTangent.LinePointTangentCurve(lastPoint2d, curve, true);
-        const result = [];
-        for (const line of lines) {
-            const { result1: intersections } = gk.ActionPoint.CurveCurveIntersection2D(curve, line, 10e-6, 10e-6, true);
-            for (const t of intersections) {
-                const point2d = curve.PointOn(t);
-                const lineDirection = point2point(point2d).sub(point2point(lastPoint2d)).normalize();
-                const collinear = Math.abs(Math.abs(vec2vec(curve.Tangent(t), 1).dot(lineDirection)) - 1) < 10e-4;
-                if (!collinear) continue;
+        // Check last point lies on curve's plane
+        if (Math.abs(last.clone().sub(frame.origin).dot(frame.normal)) > 1e-2) return [];
 
-                const point = point2point(placement.GetPointFrom(point2d.x, point2d.y, 0));
-                const snap = new PointSnap("Tangent", point);
-                result.push(snap);
+        const result: PointSnap[] = [];
+        const last2d = projectToFrame2D(last, frame);
+
+        // 1. Point-to-curve tangent snaps
+        if (circle) {
+            const dx = last2d.x - circle.cx;
+            const dy = last2d.y - circle.cy;
+            const dist = Math.hypot(dx, dy);
+            if (dist > circle.r + 1e-4) {
+                const baseAngle = Math.atan2(dy, dx);
+                const alpha = Math.acos(Math.min(1, Math.max(-1, circle.r / dist)));
+                for (const sign of [1, -1]) {
+                    const a = baseAngle + sign * alpha;
+                    const tx = circle.cx + circle.r * Math.cos(a);
+                    const ty = circle.cy + circle.r * Math.sin(a);
+                    result.push(new PointSnap("Tangent", unprojectFromFrame2D(tx, ty, frame)));
+                }
+            }
+        } else {
+            // General planar curve point-to-curve tangent search via sampled cross-product sign changes
+            const kernel = getKernel();
+            const N = 64;
+            let prevCross: number | undefined;
+            let prevT = 0;
+            for (let i = 0; i <= N; i++) {
+                const t = i / N;
+                const ev = kernel.curves.evaluateCurve({ handle: model.raw, t });
+                if (!ev.ok) continue;
+                const p3 = new THREE.Vector3(...ev.value.point);
+                const t3 = new THREE.Vector3(...ev.value.tangent);
+                const p2 = projectToFrame2D(p3, frame);
+                const tan2 = new THREE.Vector2(t3.dot(frame.u), t3.dot(frame.v));
+                const dir2 = p2.clone().sub(last2d);
+                if (dir2.lengthSq() < 1e-8 || tan2.lengthSq() < 1e-8) continue;
+                const cross = dir2.x * tan2.y - dir2.y * tan2.x;
+                if (prevCross !== undefined && prevCross * cross <= 0) {
+                    let lo = prevT;
+                    let hi = t;
+                    let fLo = prevCross;
+                    for (let iter = 0; iter < 16; iter++) {
+                        const mid = 0.5 * (lo + hi);
+                        const evM = kernel.curves.evaluateCurve({ handle: model.raw, t: mid });
+                        if (!evM.ok) break;
+                        const pm = projectToFrame2D(new THREE.Vector3(...evM.value.point), frame);
+                        const tm = new THREE.Vector2(
+                            new THREE.Vector3(...evM.value.tangent).dot(frame.u),
+                            new THREE.Vector3(...evM.value.tangent).dot(frame.v),
+                        );
+                        const dm = pm.clone().sub(last2d);
+                        const fM = dm.x * tm.y - dm.y * tm.x;
+                        if (fLo * fM <= 0) {
+                            hi = mid;
+                        } else {
+                            lo = mid;
+                            fLo = fM;
+                        }
+                    }
+                    const evFinal = kernel.curves.evaluateCurve({ handle: model.raw, t: 0.5 * (lo + hi) });
+                    if (evFinal.ok) {
+                        const pt = new THREE.Vector3(...evFinal.value.point);
+                        if (pt.distanceTo(last) > 1e-3) {
+                            result.push(new PointSnap("Tangent", pt));
+                        }
+                    }
+                }
+                prevCross = cross;
+                prevT = t;
             }
         }
 
+        // 2. Mutual Tan/Tan snaps between two coplanar curves
         if (lastPickedSnap instanceof CurvePointSnap) lastPickedSnap = lastPickedSnap.curveSnap;
+        if (lastPickedSnap instanceof CurveSnap && lastPickedSnap.model instanceof HandleRef && lastPickedSnap.model !== model) {
+            const lastData = extractPlanarCurveData(lastPickedSnap.model);
+            if (!lastData) return result;
+            const sameNormal = Math.abs(frame.normal.dot(lastData.frame.normal)) > 1 - 1e-4;
+            const coplanar = Math.abs(lastData.frame.origin.clone().sub(frame.origin).dot(frame.normal)) < 1e-2;
+            if (!sameNormal || !coplanar) return result;
 
-        if (lastPickedSnap instanceof CurveSnap && !(lastPickedSnap.model instanceof HandleRef)) {
-            const planarized = curve3d2curve2d(lastPickedSnap.model, placement);
-            if (planarized === undefined) return result;
-            const { curve: lastCurve, placement: lastPlacement } = planarized;
+            if (circle && lastData.circle) {
+                const c1_3d = unprojectFromFrame2D(lastData.circle.cx, lastData.circle.cy, lastData.frame);
+                const c1_2d = projectToFrame2D(c1_3d, frame);
+                const r1 = lastData.circle.r;
+                const c2_2d = new THREE.Vector2(circle.cx, circle.cy);
+                const r2 = circle.r;
 
-            if (!isSamePlacement(placement, lastPlacement)) return result;
-            normalizePlacement(lastCurve, lastPlacement, new Set([placement]));
-
-            const { pLine, secondPoint } = gk.CurveTangent.LineTangentTwoCurves(lastCurve, curve);
-            for (const [i, point2d] of secondPoint.entries()) {
-                const point2 = point2point(placement.GetPointFrom(point2d.x, point2d.y, 0));
-
-                const line = pLine[i];
-                const { result2: intersections } = gk.ActionPoint.CurveCurveIntersection2D(line, lastCurve, 10e-6, 10e-6, true);
-                const t = intersections[0];
-                const intersectionPoint2d = lastCurve.PointOn(t);
-                const point1 = point2point(placement.GetPointFrom(intersectionPoint2d.x, intersectionPoint2d.y, 0));
-
-                const snap = new TanTanSnap(point1, point2);
-                result.push(snap);
+                const dx = c2_2d.x - c1_2d.x;
+                const dy = c2_2d.y - c1_2d.y;
+                const d = Math.hypot(dx, dy);
+                if (d > 1e-5) {
+                    const base = Math.atan2(dy, dx);
+                    // External tangents (k = +1) and internal tangents (k = -1)
+                    for (const k of [1, -1]) {
+                        const cosPhi = (r1 - k * r2) / d;
+                        if (Math.abs(cosPhi) <= 1 - 1e-6) {
+                            const phi = Math.acos(cosPhi);
+                            for (const sign of [1, -1]) {
+                                const theta1 = base + sign * phi;
+                                const theta2 = k === 1 ? theta1 : theta1 + Math.PI;
+                                const p1 = unprojectFromFrame2D(
+                                    c1_2d.x + r1 * Math.cos(theta1),
+                                    c1_2d.y + r1 * Math.sin(theta1),
+                                    frame,
+                                );
+                                const p2 = unprojectFromFrame2D(
+                                    c2_2d.x + r2 * Math.cos(theta2),
+                                    c2_2d.y + r2 * Math.sin(theta2),
+                                    frame,
+                                );
+                                result.push(new TanTanSnap(p1, p2));
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -457,10 +572,7 @@ export class CurveSnap extends Snap {
                 : Z.clone();
             return new PlaneSnap(tangent, point);
         }
-        const { t } = model.NearPointProjection(point2point(point), false);
-        const tangent = vec2vec(model.Tangent(t), 1);
-
-        return new PlaneSnap(tangent, point);
+        return new PlaneSnap(Z.clone(), point);
     }
 }
 
@@ -511,16 +623,8 @@ export class FaceSnap extends Snap implements ChoosableSnap {
                 const orientation = new THREE.Quaternion().setFromRotationMatrix(mat);
                 return { position, orientation };
             }
-            return { position: point.clone(), orientation: new THREE.Quaternion() };
         }
-        const { u, v, normal: normalKernel } = model.NearPointProjection(point2point(point));
-        const { faceU, faceV } = model.GetFaceParam(u, v);
-        const projected = point2point(model.Point(faceU, faceV));
-        const position = projected;
-        const normal = vec2vec(normalKernel, 1);
-        mat.lookAt(new THREE.Vector3(), normal, new THREE.Vector3(0, 0, 1));
-        const orientation = new THREE.Quaternion().setFromRotationMatrix(mat);
-        return { position, orientation };
+        return { position: point.clone(), orientation: new THREE.Quaternion() };
     }
 
     isValid(point: THREE.Vector3): boolean {
@@ -539,11 +643,7 @@ export class FaceSnap extends Snap implements ChoosableSnap {
             }
             return true;
         }
-        const { u, v } = model.NearPointProjection(point2point(point));
-        const { faceU, faceV } = model.GetFaceParam(u, v);
-        const projected = point2point(model.Point(faceU, faceV));
-        const result = point.manhattanDistanceTo(projected) < 10e-4;
-        return result;
+        return false;
     }
 
     restrictionFor(point: THREE.Vector3) {
@@ -558,9 +658,7 @@ export class FaceSnap extends Snap implements ChoosableSnap {
                 : Z.clone();
             return new PlaneSnap(normal, point);
         }
-        const { normal } = this.model.NearPointProjection(point2point(point));
-        const plane = new PlaneSnap(vec2vec(normal, 1), point);
-        return plane;
+        return new PlaneSnap(Z.clone(), point);
     }
 
     additionalSnapsFor(point: THREE.Vector3) {
@@ -576,9 +674,7 @@ export class FaceSnap extends Snap implements ChoosableSnap {
                 : Z.clone();
             return [new NormalAxisSnap(normal, point)];
         }
-        const { normal } = model.NearPointProjection(point2point(point));
-        const normalSnap = new NormalAxisSnap(vec2vec(normal, 1), point);
-        return [normalSnap];
+        return [new NormalAxisSnap(Z.clone(), point)];
     }
 
     private readonly n = new THREE.Vector3();
@@ -604,8 +700,6 @@ export class FaceSnap extends Snap implements ChoosableSnap {
                 new THREE.Vector3(info.value.planeNormal[0], info.value.planeNormal[1], info.value.planeNormal[2]),
             );
         }
-        if (!this.model.IsPlanar()) return undefined;
-        const { point, normal } = this.model.GetAnyPointOn();
-        return new gk.Placement3D(point, normal, false);
+        return undefined;
     }
 }

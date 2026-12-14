@@ -5,7 +5,7 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 import * as gk from '../kernel/kernel';
 import { EdgePolylineChunk, FaceMeshChunk, KernelMeshData } from '../kernel/index';
 import { GeometryDatabase } from "../editor/GeometryDatabase";
-import { computeControlPointInfo, deunit, point2point } from "../util/Conversion";
+import { deunit } from "../util/Conversion";
 import { GConstructor } from "../util/Util";
 import { ControlPoint, ControlPointGroup, Curve3D, CurveEdge, CurveGroup, CurveSegment, Face, FaceGroup, GeometryGroup, Layers, PlaneInstance, PlaneItem, Region, RenderOrder, Solid, SolidLevel, SpaceInstance, SpaceItem } from "./VisualModel";
 import { BetterRaycastingPoints, BetterRaycastingPointsMaterial } from "./VisualModelRaycasting";
@@ -428,38 +428,12 @@ export class CurveSegmentGroupBuilder extends CurveBuilder<CurveSegment> {
 }
 
 export class ControlPointGroupBuilder {
-    static build(item: gk.SpaceItem, parentId: gk.SimpleName, material: BetterRaycastingPointsMaterial): ControlPointGroup {
-        let points: gk.CartPoint3D[] = [];
-        switch (item.Type()) {
-            case gk.SpaceType.PolyCurve3D: {
-                const controlPoints = item.Cast<gk.PolyCurve3D>(gk.SpaceType.PolyCurve3D).GetPoints();
-                points = points.concat(controlPoints);
-                break;
-            }
-            case gk.SpaceType.Contour3D: {
-                const contour = item.Cast<gk.Contour3D>(gk.SpaceType.Contour3D);
-                const infos = computeControlPointInfo(contour);
-                for (const info of infos) points.push(point2point(info.origin));
-                break;
-            }
-            default: {
-                const curve = item.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
-                points.push(curve.GetLimitPoint(1));
-                if (!curve.IsClosed()) points.push(curve.GetLimitPoint(2));
-                break;
-            }
-        }
-        const better = this.fromCartPoints(points, parentId, material);
-        return new ControlPointGroup(points.length, better);
-    }
-
-    private static fromCartPoints(ps: gk.CartPoint3D[], parentId: gk.SimpleName, material: BetterRaycastingPointsMaterial) {
-        const info: THREE.Vector3[] = ps.map(p => point2point(p));
-        const geometry = this.geometry(info);
-        geometry.setAttribute('color', new THREE.Uint8BufferAttribute(new Uint8Array(ps.length * 3), 3, true))
+    static build(_item: gk.SpaceItem, _parentId: gk.SimpleName, material: BetterRaycastingPointsMaterial): ControlPointGroup {
+        const geometry = this.geometry([]);
+        geometry.setAttribute('color', new THREE.Uint8BufferAttribute(new Uint8Array(0), 3, true));
         const points = new BetterRaycastingPoints(geometry, material);
         points.layers.set(Layers.ControlPoint);
-        return points;
+        return new ControlPointGroup(0, points);
     }
 
     static geometry(points: THREE.Vector3[]) {

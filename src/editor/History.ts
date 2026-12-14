@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { ProxyCamera } from '../components/viewport/ProxyCamera';
 import * as c3d from '../kernel/kernel';
 import { getKernel } from '../kernel';
-import { HandleRef } from '../kernel/smlib/handle-ref';
 import { HandleRef } from '../kernel/index';
 import { RefCounter } from '../util/Util';
 import * as visual from "../visual_model/VisualModel";

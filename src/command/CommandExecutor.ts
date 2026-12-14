@@ -15,7 +15,7 @@ import { AlreadyFinishedError } from "../util/CancellablePromise";
 import { Helpers } from "../util/Helpers";
 import { GConstructor } from "../util/Util";
 import Command from "./Command";
-import { KernelNotMigratedError } from "../kernel/legacy-c3d-stub";
+import { KernelNotMigratedError } from "../kernel/index";
 import { NoOpError, ValidationError } from "./GeometryFactory";
 import { SelectionCommandManager } from "./SelectionCommandManager";
 

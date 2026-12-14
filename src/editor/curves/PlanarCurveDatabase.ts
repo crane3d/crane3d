@@ -1,4 +1,5 @@
 import * as c3d from '../../kernel/kernel';
+import { HandleRef } from '../../kernel/index';
 import { origin, X, Z } from '../../util/Constants';
 import { curve3d2curve2d, isSamePlacement, normalizePlacement, polyline2contour } from '../../util/Conversion';
 import * as visual from "../../visual_model/VisualModel";
@@ -12,13 +13,23 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
     private readonly curve2info = new Map<c3d.SimpleName, CurveInfo>();
     private readonly placements = new Set<c3d.Placement3D>();
 
+    private readonly kernelCurveHandles = new Map<c3d.SimpleName, HandleRef>();
+
     constructor(
         private readonly db: DatabaseLike,
     ) {
-        const origin = new c3d.CartPoint3D(0, 0, 0);
-        const X = new c3d.Vector3D(1, 0, 0);
-        const Z = new c3d.Vector3D(0, 0, 1);
-        this.placements.add(new c3d.Placement3D(origin, Z, X, false));
+        try {
+            const o = new c3d.CartPoint3D(0, 0, 0);
+            const xAxis = new c3d.Vector3D(1, 0, 0);
+            const zAxis = new c3d.Vector3D(0, 0, 1);
+            this.placements.add(new c3d.Placement3D(o, zAxis, xAxis, false));
+        } catch {
+            // SMLib kernel mode does not require legacy C3D Placement3D initialization
+        }
+    }
+
+    getKernelCurveHandles(): HandleRef[] {
+        return [...this.kernelCurveHandles.values()];
     }
 
     /**
@@ -35,6 +46,10 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
         const { curve2info, db } = this;
 
         const inst = db.lookup(newCurve);
+        if ((inst as unknown) instanceof HandleRef) {
+            this.kernelCurveHandles.set(newCurve.simpleName, inst as unknown as HandleRef);
+            return;
+        }
         const item = inst.GetSpaceItem()!;
         let curve3d = item.Cast<c3d.Curve3D>(item.IsA());
 

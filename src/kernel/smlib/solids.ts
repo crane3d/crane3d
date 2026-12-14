@@ -12,6 +12,7 @@ export class SmlibSolids implements IKernelSolids {
         readonly distanceBack?: number;
         readonly draftAngleRad?: number;
         readonly capEnds?: boolean;
+        readonly faceId?: number;
     }): KernelResult<SolidOperationOutput> {
         return this.binding.extrude(params);
     }
@@ -22,6 +23,7 @@ export class SmlibSolids implements IKernelSolids {
         readonly axisDir: Vec3;
         readonly angleRad: number;
         readonly capEnds?: boolean;
+        readonly faceId?: number;
     }): KernelResult<SolidOperationOutput> {
         return this.binding.revolve(params);
     }

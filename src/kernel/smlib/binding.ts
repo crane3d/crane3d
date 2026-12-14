@@ -83,6 +83,7 @@ export interface SmlibNativeBinding {
         readonly distanceBack?: number;
         readonly draftAngleRad?: number;
         readonly capEnds?: boolean;
+        readonly faceId?: number;
     }): KernelResult<SolidOperationOutput>;
     revolve(params: {
         readonly profileHandle: RawHandle;
@@ -90,6 +91,7 @@ export interface SmlibNativeBinding {
         readonly axisDir: Vec3;
         readonly angleRad: number;
         readonly capEnds?: boolean;
+        readonly faceId?: number;
     }): KernelResult<SolidOperationOutput>;
     booleanUnion(params: { readonly target: RawHandle; readonly tools: readonly RawHandle[] }): KernelResult<SolidOperationOutput>;
     booleanSubtract(params: { readonly target: RawHandle; readonly tools: readonly RawHandle[] }): KernelResult<SolidOperationOutput>;

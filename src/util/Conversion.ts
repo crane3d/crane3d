@@ -1,33 +1,33 @@
 import * as THREE from "three";
-import * as c3d from '../kernel/kernel';
+import * as gk from '../kernel/kernel';
 
-export function point2point(from: THREE.Vector3, factor?: number): c3d.CartPoint3D;
-export function point2point(from: THREE.Vector2, factor?: number): c3d.CartPoint;
-export function point2point(from: c3d.CartPoint3D, factor?: number): THREE.Vector3;
-export function point2point(from: c3d.FloatPoint3D, factor?: number): THREE.Vector3;
-export function point2point(from: c3d.CartPoint, factor?: number): THREE.Vector2;
-export function point2point(from: THREE.Vector3 | THREE.Vector2 | c3d.CartPoint3D | c3d.FloatPoint3D | c3d.CartPoint, factor = unit(1)): THREE.Vector3 | THREE.Vector2 | c3d.CartPoint3D | c3d.CartPoint {
-    if (from instanceof c3d.CartPoint3D || from instanceof c3d.FloatPoint3D) {
+export function point2point(from: THREE.Vector3, factor?: number): gk.CartPoint3D;
+export function point2point(from: THREE.Vector2, factor?: number): gk.CartPoint;
+export function point2point(from: gk.CartPoint3D, factor?: number): THREE.Vector3;
+export function point2point(from: gk.FloatPoint3D, factor?: number): THREE.Vector3;
+export function point2point(from: gk.CartPoint, factor?: number): THREE.Vector2;
+export function point2point(from: THREE.Vector3 | THREE.Vector2 | gk.CartPoint3D | gk.FloatPoint3D | gk.CartPoint, factor = unit(1)): THREE.Vector3 | THREE.Vector2 | gk.CartPoint3D | gk.CartPoint {
+    if (from instanceof gk.CartPoint3D || from instanceof gk.FloatPoint3D) {
         return new THREE.Vector3(from.x / factor, from.y / factor, from.z / factor);
-    } else if (from instanceof c3d.CartPoint) {
+    } else if (from instanceof gk.CartPoint) {
         return new THREE.Vector2(from.x / factor, from.y / factor);
     } else if (from instanceof THREE.Vector2) {
-        return new c3d.CartPoint(from.x * factor, from.y * factor);
+        return new gk.CartPoint(from.x * factor, from.y * factor);
     } else {
-        return new c3d.CartPoint3D(from.x * factor, from.y * factor, from.z * factor);
+        return new gk.CartPoint3D(from.x * factor, from.y * factor, from.z * factor);
     }
 }
 
-export function vec2vec(from: THREE.Vector3, factor?: number): c3d.Vector3D;
-export function vec2vec(from: c3d.Vector3D, factor?: number): THREE.Vector3;
-export function vec2vec(from: c3d.Vector, factor?: number): THREE.Vector2;
-export function vec2vec(from: THREE.Vector3 | c3d.Vector3D | c3d.Vector, factor = unit(1)): THREE.Vector3 | THREE.Vector2 | c3d.Vector3D {
-    if (from instanceof c3d.Vector3D) {
+export function vec2vec(from: THREE.Vector3, factor?: number): gk.Vector3D;
+export function vec2vec(from: gk.Vector3D, factor?: number): THREE.Vector3;
+export function vec2vec(from: gk.Vector, factor?: number): THREE.Vector2;
+export function vec2vec(from: THREE.Vector3 | gk.Vector3D | gk.Vector, factor = unit(1)): THREE.Vector3 | THREE.Vector2 | gk.Vector3D {
+    if (from instanceof gk.Vector3D) {
         return new THREE.Vector3(from.x / factor, from.y / factor, from.z / factor);
-    } else if (from instanceof c3d.Vector) {
+    } else if (from instanceof gk.Vector) {
         return new THREE.Vector2(from.x / factor, from.y / factor);
     } else {
-        return new c3d.Vector3D(from.x * factor, from.y * factor, from.z * factor);
+        return new gk.Vector3D(from.x * factor, from.y * factor, from.z * factor);
     }
 }
 
@@ -55,10 +55,10 @@ export function quat2axisAngle(quat: THREE.Quaternion): { axis: THREE.Vector3, a
     return { axis, angle };
 }
 
-export function mat2mat(mat: c3d.Matrix3D, into?: THREE.Matrix4): THREE.Matrix4;
-export function mat2mat(mat: THREE.Matrix4, into?: c3d.Matrix3D): c3d.Matrix3D;
-export function mat2mat(mat: THREE.Matrix4 | c3d.Matrix3D, into?: THREE.Matrix4 | c3d.Matrix3D): THREE.Matrix4 | c3d.Matrix3D {
-    if (mat instanceof c3d.Matrix3D) {
+export function mat2mat(mat: gk.Matrix3D, into?: THREE.Matrix4): THREE.Matrix4;
+export function mat2mat(mat: THREE.Matrix4, into?: gk.Matrix3D): gk.Matrix3D;
+export function mat2mat(mat: THREE.Matrix4 | gk.Matrix3D, into?: THREE.Matrix4 | gk.Matrix3D): THREE.Matrix4 | gk.Matrix3D {
+    if (mat instanceof gk.Matrix3D) {
         if (into === undefined) into = new THREE.Matrix4();
         if (!(into instanceof THREE.Matrix4)) throw new Error();
         const row0 = mat.GetColumn(0);
@@ -74,13 +74,13 @@ export function mat2mat(mat: THREE.Matrix4 | c3d.Matrix3D, into?: THREE.Matrix4 
         );
         return into;
     } else {
-        if (into === undefined) into = new c3d.Matrix3D();
-        if (!(into instanceof c3d.Matrix3D)) throw new Error();
+        if (into === undefined) into = new gk.Matrix3D();
+        if (!(into instanceof gk.Matrix3D)) throw new Error();
         const elements = mat.elements;
-        const col0 = new c3d.Homogeneous3D(elements[0], elements[1], elements[2], elements[3]);
-        const col1 = new c3d.Homogeneous3D(elements[4], elements[5], elements[6], elements[7]);
-        const col2 = new c3d.Homogeneous3D(elements[8], elements[9], elements[10], elements[11]);
-        const col3 = new c3d.Homogeneous3D(elements[12], elements[13], elements[14], elements[15]);
+        const col0 = new gk.Homogeneous3D(elements[0], elements[1], elements[2], elements[3]);
+        const col1 = new gk.Homogeneous3D(elements[4], elements[5], elements[6], elements[7]);
+        const col2 = new gk.Homogeneous3D(elements[8], elements[9], elements[10], elements[11]);
+        const col3 = new gk.Homogeneous3D(elements[12], elements[13], elements[14], elements[15]);
         into.SetRow(0, col0);
         into.SetRow(1, col1);
         into.SetRow(2, col2);
@@ -89,54 +89,54 @@ export function mat2mat(mat: THREE.Matrix4 | c3d.Matrix3D, into?: THREE.Matrix4 
     }
 }
 
-export function inst2curve(instance: c3d.Item): c3d.Curve3D | undefined {
-    if (!(instance instanceof c3d.SpaceInstance)) return;
+export function inst2curve(instance: gk.Item): gk.Curve3D | undefined {
+    if (!(instance instanceof gk.SpaceInstance)) return;
     const item = instance.GetSpaceItem()!;
-    const curve = item.Cast<c3d.Curve3D>(item.IsA());
-    if (!(curve instanceof c3d.Curve3D)) return;
+    const curve = item.Cast<gk.Curve3D>(item.IsA());
+    if (!(curve instanceof gk.Curve3D)) return;
     return curve;
 }
 
-export type ContourAndPlacement = { curve: c3d.Curve, placement: c3d.Placement3D, surface?: c3d.Surface }
+export type ContourAndPlacement = { curve: gk.Curve, placement: gk.Placement3D, surface?: gk.Surface }
 
-let _X: c3d.Axis3D | undefined;
-let _Y: c3d.Axis3D | undefined;
-function getAxisX(): c3d.Axis3D { return _X ??= new c3d.Axis3D(new c3d.Vector3D(1, 0, 0)); }
-function getAxisY(): c3d.Axis3D { return _Y ??= new c3d.Axis3D(new c3d.Vector3D(0, 1, 0)); }
+let _X: gk.Axis3D | undefined;
+let _Y: gk.Axis3D | undefined;
+function getAxisX(): gk.Axis3D { return _X ??= new gk.Axis3D(new gk.Vector3D(1, 0, 0)); }
+function getAxisY(): gk.Axis3D { return _Y ??= new gk.Axis3D(new gk.Vector3D(0, 1, 0)); }
 
 // NOTE: right now this is a delicate balancing act and subject to revision
 // Lines can be on an infinite number of planes.
 // A hint is a strong preference for which plane a line should be on
 // Without a hint, if a line is already associated with a plane, it's preferable to use that
 // IsStraight(false) and IsStraight(true) behave differently. A hermit curve that happens to be straight will return true for one and not the other
-export function curve3d2curve2d(curve3d: c3d.Curve3D, hint?: c3d.Placement3D, strict = false): ContourAndPlacement | undefined {
-    if (hint === undefined && curve3d.IsA() === c3d.SpaceType.PlaneCurve) {
-        const { curve2d, placement } = curve3d.GetPlaneCurve(false, new c3d.PlanarCheckParams(0.01));
-        const dup = curve2d.Duplicate().Cast<c3d.Curve>(c3d.PlaneType.Curve);
+export function curve3d2curve2d(curve3d: gk.Curve3D, hint?: gk.Placement3D, strict = false): ContourAndPlacement | undefined {
+    if (hint === undefined && curve3d.IsA() === gk.SpaceType.PlaneCurve) {
+        const { curve2d, placement } = curve3d.GetPlaneCurve(false, new gk.PlanarCheckParams(0.01));
+        const dup = (curve2d.Duplicate() as gk.KernelCompatObject).Cast<gk.Curve>(gk.PlaneType.Curve);
         return { curve: dup, placement };
     } else if (curve3d.IsStraight(true)) {
-        hint ??= new c3d.Placement3D();
+        hint ??= new gk.Placement3D();
         let result;
         result = planarizeLine(curve3d, hint);
         if (result !== undefined) return result;
         if (strict) return;
-        const rotatedX = new c3d.Placement3D(hint);
+        const rotatedX = new gk.Placement3D(hint);
         rotatedX.Rotate(getAxisX(), Math.PI / 2);
         result = planarizeLine(curve3d, rotatedX);
         if (result !== undefined) return result;
-        const rotatedY = new c3d.Placement3D(hint);
+        const rotatedY = new gk.Placement3D(hint);
         rotatedY.Rotate(getAxisY(), Math.PI / 2);
         return planarizeLine(curve3d, rotatedY);
     } else if (curve3d.IsPlanar()) {
         const { curve2d, placement } = curve3d.GetPlaneCurve(false);
-        const dup = curve2d.Duplicate().Cast<c3d.Curve>(c3d.PlaneType.Curve);
+        const dup = (curve2d.Duplicate() as gk.KernelCompatObject).Cast<gk.Curve>(gk.PlaneType.Curve);
         return { curve: dup, placement };
     }
     return undefined;
 }
 
-function planarizeLine(curve3d: c3d.Curve3D, hint: c3d.Placement3D) {
-    hint = new c3d.Placement3D(hint);
+function planarizeLine(curve3d: gk.Curve3D, hint: gk.Placement3D) {
+    hint = new gk.Placement3D(hint);
     const points2d = [];
 
     const inout = point2point(curve3d.GetLimitPoint(1));
@@ -149,16 +149,16 @@ function planarizeLine(curve3d: c3d.Curve3D, hint: c3d.Placement3D) {
 
     for (const point of [curve3d.GetLimitPoint(1), curve3d.GetLimitPoint(2)]) {
         const location = hint.PointRelative(point, 10e-3);
-        if (location !== c3d.ItemLocation.OnItem) return;
+        if (location !== gk.ItemLocation.OnItem) return;
         const { x, y } = hint.PointProjection(point);
-        points2d.push(new c3d.CartPoint(x, y));
+        points2d.push(new gk.CartPoint(x, y));
     }
-    const curve2d = c3d.ActionCurve.SplineCurve(points2d, false, c3d.PlaneType.Polyline);
+    const curve2d = gk.ActionCurve.SplineCurve(points2d, false, gk.PlaneType.Polyline);
     return { curve: curve2d, placement: hint };
 
 }
 
-export function normalizePlacement(curve2d: c3d.Curve, placement: c3d.Placement3D, candidates: Set<c3d.Placement3D>) {
+export function normalizePlacement(curve2d: gk.Curve, placement: gk.Placement3D, candidates: Set<gk.Placement3D>) {
     let bestExistingPlacement;
     for (const candidate of candidates) {
         if (isSamePlacement(placement, candidate)) {
@@ -179,7 +179,7 @@ export function normalizePlacement(curve2d: c3d.Curve, placement: c3d.Placement3
     return bestExistingPlacement;
 }
 
-export function isSamePlacement(placement1: c3d.Placement3D, placement2: c3d.Placement3D): boolean {
+export function isSamePlacement(placement1: gk.Placement3D, placement2: gk.Placement3D): boolean {
     const Z1 = placement1.GetAxisZ();
     const Z2 = placement2.GetAxisZ();
     const origin = point2point(placement2.GetOrigin());
@@ -189,7 +189,7 @@ export function isSamePlacement(placement1: c3d.Placement3D, placement2: c3d.Pla
     return Z1.Colinear(Z2) && ZdotOffset < 10e-4;
 }
 
-export function isSmoothlyConnected(before: c3d.Curve3D, active: c3d.Curve3D, after?: c3d.Curve3D): boolean {
+export function isSmoothlyConnected(before: gk.Curve3D, active: gk.Curve3D, after?: gk.Curve3D): boolean {
     const active_tangent_begin = vec2vec(active.Tangent(active.GetTMin()), 1);
     const before_tangent_end = vec2vec(before.Tangent(before.GetTMax()), 1);
     const active_tangent_end = vec2vec(active.Tangent(active.GetTMax()), 1);
@@ -210,12 +210,12 @@ export interface ControlPointInfo {
     limit: 'other' | 'first' | 'last';
 }
 
-export function computeControlPointInfo(contour: c3d.Contour3D): ControlPointInfo[] {
+export function computeControlPointInfo(contour: gk.Contour3D): ControlPointInfo[] {
     const segments = contour.GetSegments();
     const allControlPoints = [];
     for (const [segmentIndex, segment] of segments.entries()) {
-        if (segment.Type() === c3d.SpaceType.PolyCurve3D && segment.IsA() !== c3d.SpaceType.Polyline3D) {
-            const polycurve = segment.Cast<c3d.PolyCurve3D>(segment.IsA());
+        if (segment.Type() === gk.SpaceType.PolyCurve3D && segment.IsA() !== gk.SpaceType.Polyline3D) {
+            const polycurve = (segment as gk.KernelCompatObject).Cast<gk.PolyCurve3D>(segment.IsA());
             const points = polycurve.GetPoints();
             for (const [i, point] of points.entries()) {
                 const limit: ControlPointInfo['limit'] = i === 0 ? 'first' : 'other';
@@ -231,7 +231,7 @@ export function computeControlPointInfo(contour: c3d.Contour3D): ControlPointInf
     const lastSegmentIndex = segments.length - 1;
     const info: ControlPointInfo = { origin: point2point(contour.GetLimitPoint(2)), segmentIndex: lastSegmentIndex, limit: 'last', index: -1 }
     const lastSegment = segments[lastSegmentIndex];
-    const lastSegmentIsPolyCurve = lastSegment.Type() === c3d.SpaceType.PolyCurve3D && lastSegment.IsA() !== c3d.SpaceType.Polyline3D;
+    const lastSegmentIsPolyCurve = lastSegment.Type() === gk.SpaceType.PolyCurve3D && lastSegment.IsA() !== gk.SpaceType.Polyline3D;
     if (!contour.IsClosed() && !lastSegmentIsPolyCurve) allControlPoints.push(info);
 
     const result = [];
@@ -249,7 +249,7 @@ export interface CornerAngle {
     angle: number;
 }
 
-export function cornerInfo(contour: c3d.Contour3D): Map<number, CornerAngle> {
+export function cornerInfo(contour: gk.Contour3D): Map<number, CornerAngle> {
     const allCorners = new Map<number, CornerAngle>();
     const segmentCount = contour.GetSegmentsCount();
     for (let i = 1, l = segmentCount; i < l; i++) {
@@ -267,7 +267,7 @@ export function cornerInfo(contour: c3d.Contour3D): Map<number, CornerAngle> {
     return allCorners;
 }
 
-function convertCornerAngleInfo(index: number, info: ReturnType<c3d.Contour3D["GetCornerAngle"]>) {
+function convertCornerAngleInfo(index: number, info: ReturnType<gk.Contour3D["GetCornerAngle"]>) {
     return {
         index,
         origin: point2point(info.origin),
@@ -277,7 +277,7 @@ function convertCornerAngleInfo(index: number, info: ReturnType<c3d.Contour3D["G
     }
 }
 
-export function composeMainName(type: c3d.CreatorType, clock: number): number {
+export function composeMainName(type: gk.CreatorType, clock: number): number {
     type &= 0b1111111111;
     type <<= 32 - 10;
     type |= clock;
@@ -294,108 +294,108 @@ export function decomposeMainName(mainName: number): [number, number] {
     return [type, clock];
 }
 
-function polyline2segments(polyline: c3d.Polyline3D): c3d.Polyline3D[] {
+function polyline2segments(polyline: gk.Polyline3D): gk.Polyline3D[] {
     const points = polyline.GetPoints();
     if (points.length < 2) throw new Error("invalid precondition");
     let prev = points.shift()!;
     const start = prev;
-    const segments: c3d.Polyline3D[] = [];
+    const segments: gk.Polyline3D[] = [];
     for (const curr of points) {
-        const segment = new c3d.Polyline3D([prev, curr], false);
+        const segment = new gk.Polyline3D([prev, curr], false);
         segments.push(segment);
         prev = curr;
     }
     if (polyline.IsClosed()) {
-        const segment = new c3d.Polyline3D([prev, start], false);
+        const segment = new gk.Polyline3D([prev, start], false);
         segments.push(segment);
     }
     return segments;
 }
 
-export async function polyline2contour(polyline: c3d.Polyline3D): Promise<c3d.Contour3D> {
+export async function polyline2contour(polyline: gk.Polyline3D): Promise<gk.Contour3D> {
     const segments = polyline2segments(polyline);
-    const contours = await c3d.ActionCurve3D.CreateContours_async(segments, 1e-3);
+    const contours = await gk.ActionCurve3D.CreateContours_async(segments, 1e-3);
     return contours[0];
 }
 
-export async function normalizeCurve(curve: c3d.Curve3D): Promise<c3d.Contour3D> {
-    const result = new c3d.Contour3D();
-    const process: c3d.Curve3D[] = [curve];
+export async function normalizeCurve(curve: gk.Curve3D): Promise<gk.Contour3D> {
+    const result = new gk.Contour3D();
+    const process: gk.Curve3D[] = [curve];
     while (process.length > 0) {
         const item = process.shift()!;
-        const cast = item.constructor === c3d.Curve3D ? item.Cast<c3d.Curve3D>(item.IsA()) : item;
-        if (cast instanceof c3d.LineSegment3D) {
-            result.AddCurveWithRuledCheck(new c3d.Polyline3D([cast.GetLimitPoint(1), cast.GetLimitPoint(2)], false), 10e-5, true);
-        } else if (cast instanceof c3d.Polyline3D) {
+        const cast = item.constructor === gk.Curve3D ? item.Cast<gk.Curve3D>(item.IsA()) : item;
+        if (cast instanceof gk.LineSegment3D) {
+            result.AddCurveWithRuledCheck(new gk.Polyline3D([cast.GetLimitPoint(1), cast.GetLimitPoint(2)], false), 10e-5, true);
+        } else if (cast instanceof gk.Polyline3D) {
             const segments = polyline2segments(cast);
             for (const seg of segments) {
                 result.AddCurveWithRuledCheck(seg, 10e-5, true);
             }
-        } else if (cast instanceof c3d.Contour3D) {
+        } else if (cast instanceof gk.Contour3D) {
             for (const segment of cast.GetSegments().reverse()) process.unshift(segment);
-        } else if (cast instanceof c3d.TrimmedCurve3D) {
+        } else if (cast instanceof gk.TrimmedCurve3D) {
             const basis = cast.GetBasisCurve();
-            const bcast = basis.Cast<c3d.Curve3D>(basis.IsA());
-            if (bcast instanceof c3d.Polyline3D) {
+            const bcast = basis.Cast<gk.Curve3D>(basis.IsA());
+            if (bcast instanceof gk.Polyline3D) {
                 const originalPoints = bcast.GetPoints();
                 const ts = [...Array(originalPoints.length).keys()];
                 const tmin = bcast.GetTMin();
                 const tmax = bcast.GetTMax();
                 const keep = ts.filter(t => t > tmin && t < tmax);
                 const points = [bcast.GetLimitPoint(1), ...keep.map(t => bcast._PointOn(t)), bcast.GetLimitPoint(2)];
-                result.AddCurveWithRuledCheck(new c3d.Polyline3D(points, false), 10e-5, true);
+                result.AddCurveWithRuledCheck(new gk.Polyline3D(points, false), 10e-5, true);
             } else {
-                console.warn("Unsupported trimmed curve: " + c3d.SpaceType[basis.IsA()]);
-                result.AddCurveWithRuledCheck(cast.Duplicate().Cast<c3d.Curve3D>(cast.IsA()), 10e-5, true);
+                console.warn("Unsupported trimmed curve: " + gk.SpaceType[basis.IsA()]);
+                result.AddCurveWithRuledCheck(cast.Duplicate().Cast<gk.Curve3D>(cast.IsA()), 10e-5, true);
             }
-        } else if (cast instanceof c3d.PlaneCurve) {
+        } else if (cast instanceof gk.PlaneCurve) {
             const { placement, curve2d } = cast.GetPlaneCurve(false);
             const curve3d = curve2d2curve3d(curve2d, placement);
             if (curve3d !== undefined) {
                 process.unshift(curve3d);
             } else {
-                result.AddCurveWithRuledCheck(item.Duplicate().Cast<c3d.Curve3D>(item.IsA()), 10e-5, true);
+                result.AddCurveWithRuledCheck(item.Duplicate().Cast<gk.Curve3D>(item.IsA()), 10e-5, true);
             }
-        } else if (cast instanceof c3d.SurfaceIntersectionCurve) {
+        } else if (cast instanceof gk.SurfaceIntersectionCurve) {
             process.unshift(cast.GetSpaceCurve()!);
-        } else if (cast instanceof c3d.ContourOnPlane) {
+        } else if (cast instanceof gk.ContourOnPlane) {
             const placement = cast.GetPlacement();
             const contour = cast.GetContour();
             for (let i = contour.GetSegmentsCount() - 1; i >= 0; i--) {
                 const segment = contour.GetSegment(i)!;
-                process.unshift(new c3d.PlaneCurve(placement, segment, false))
+                process.unshift(new gk.PlaneCurve(placement, segment, false))
             }
         } else {
-            result.AddCurveWithRuledCheck(item.Duplicate().Cast<c3d.Curve3D>(item.IsA()), 10e-5, true);
+            result.AddCurveWithRuledCheck(item.Duplicate().Cast<gk.Curve3D>(item.IsA()), 10e-5, true);
         }
     }
     return result;
 }
 
-export function curve2d2curve3d(curve: c3d.Curve, placement: c3d.Placement3D): c3d.Curve3D | undefined {
-    const cast = curve.Cast<c3d.Curve>(curve.IsA());
-    if (cast instanceof c3d.LineSegment) {
+export function curve2d2curve3d(curve: gk.Curve, placement: gk.Placement3D): gk.Curve3D | undefined {
+    const cast = curve.Cast<gk.Curve>(curve.IsA());
+    if (cast instanceof gk.LineSegment) {
         const p1_2d = cast.GetPoint1();
         const p2_2d = cast.GetPoint2();
         const p1 = placement.GetPointFrom(p1_2d.x, p1_2d.y, 0);
         const p2 = placement.GetPointFrom(p2_2d.x, p2_2d.y, 0);
-        return new c3d.Polyline3D([p1, p2], false);
-    } else if (cast instanceof c3d.Contour) {
-        const result = new c3d.Contour3D();
+        return new gk.Polyline3D([p1, p2], false);
+    } else if (cast instanceof gk.Contour) {
+        const result = new gk.Contour3D();
         for (let i = 0, l = cast.GetSegmentsCount(); i < l; i++) {
             const segment2d = cast.GetSegment(i)!;
-            const segment3d = curve2d2curve3d(segment2d, placement) ?? c3d.ActionCurve3D.PlaneCurve(placement, segment2d);
+            const segment3d = curve2d2curve3d(segment2d, placement) ?? gk.ActionCurve3D.PlaneCurve(placement, segment2d);
             result.AddCurveWithRuledCheck(segment3d, 10e-4, true);
         }
         return result;
-    } else if (cast instanceof c3d.Arc) {
-        return new c3d.Arc3D(cast, placement);
-    } else if (cast instanceof c3d.Nurbs) {
-        return c3d.Nurbs3D.Create(cast, placement)!;
-    } else if (cast instanceof c3d.Polyline) {
-        return new c3d.Polyline3D(cast, placement)!;
-    } else if (cast instanceof c3d.CubicSpline) {
-        return c3d.CubicSpline3D.Create(cast, placement)!;
+    } else if (cast instanceof gk.Arc) {
+        return new gk.Arc3D(cast, placement);
+    } else if (cast instanceof gk.Nurbs) {
+        return gk.Nurbs3D.Create(cast, placement)!;
+    } else if (cast instanceof gk.Polyline) {
+        return new gk.Polyline3D(cast, placement)!;
+    } else if (cast instanceof gk.CubicSpline) {
+        return gk.CubicSpline3D.Create(cast, placement)!;
     }
 }
 

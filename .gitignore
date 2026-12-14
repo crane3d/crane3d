@@ -136,3 +136,6 @@ MathematicalNode.txt
 Converter.txt
 
 SCRATCH
+
+# SMLib CMake temporary build directory
+backends/smlib/build/

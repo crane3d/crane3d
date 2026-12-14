@@ -132,6 +132,78 @@ export class SymmetryFactory extends GeometryFactory {
     private _names?: gk.SNameMaker;
     private get names() { return this._names ??= new gk.SNameMaker(composeMainName(gk.CreatorType.SymmetrySolid, this.db.version), gk.ESides.SideNone, 0); }
 
+    private get symmetryPlane() {
+        const { origin, quaternion, move } = this;
+        const offsetOrigin = new THREE.Vector3(0, 0, move / 2).applyQuaternion(quaternion).add(origin);
+        const keepNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(quaternion).normalize();
+        return { offsetOrigin, keepNormal };
+    }
+
+    private clipSolidToHalfSpace(solidHandle: any, offsetOrigin: THREE.Vector3, keepNormal: THREE.Vector3) {
+        const kernel = getKernel();
+        const bboxRes = kernel.queries.getBoundingBox(solidHandle);
+        if (!bboxRes.ok) {
+            const cloned = kernel.lifecycle.cloneHandle(solidHandle);
+            if (!cloned.ok) throw new Error(cloned.error.message);
+            return cloned.value;
+        }
+        const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
+        const corners = [
+            [minX, minY, minZ], [maxX, minY, minZ], [minX, maxY, minZ], [maxX, maxY, minZ],
+            [minX, minY, maxZ], [maxX, minY, maxZ], [minX, maxY, maxZ], [maxX, maxY, maxZ],
+        ];
+        let minDot = Infinity;
+        let maxDot = -Infinity;
+        for (const [cx, cy, cz] of corners) {
+            const d = (cx - offsetOrigin.x) * keepNormal.x +
+                      (cy - offsetOrigin.y) * keepNormal.y +
+                      (cz - offsetOrigin.z) * keepNormal.z;
+            if (d < minDot) minDot = d;
+            if (d > maxDot) maxDot = d;
+        }
+        // If solid lies entirely on the kept side (or entirely on the discarded side), cut has no effect
+        if (minDot >= -1e-4 || maxDot <= 1e-4) {
+            const cloned = kernel.lifecycle.cloneHandle(solidHandle);
+            if (!cloned.ok) throw new Error(cloned.error.message);
+            return cloned.value;
+        }
+        const dx = maxX - minX;
+        const dy = maxY - minY;
+        const dz = maxZ - minZ;
+        const extent = Math.max(Math.hypot(dx, dy, dz) * 4, 100);
+        const ref = Math.abs(keepNormal.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0);
+        const xAxis = new THREE.Vector3().crossVectors(ref, keepNormal).normalize();
+
+        const rectRes = kernel.curves.createRectangle({
+            center: [offsetOrigin.x, offsetOrigin.y, offsetOrigin.z],
+            normal: [keepNormal.x, keepNormal.y, keepNormal.z],
+            xAxis: [xAxis.x, xAxis.y, xAxis.z],
+            width: extent * 2,
+            height: extent * 2,
+        });
+        if (!rectRes.ok) throw new Error(rectRes.error.message);
+        const boxRes = kernel.solids.extrude({
+            profileHandle: rectRes.value,
+            direction: [-keepNormal.x, -keepNormal.y, -keepNormal.z],
+            distance: extent,
+            capEnds: true,
+        });
+        kernel.lifecycle.disposeHandle(rectRes.value);
+        if (!boxRes.ok) throw new Error(boxRes.error.message);
+
+        const subRes = kernel.solids.booleanSubtract({
+            target: solidHandle,
+            tools: [boxRes.value.handle],
+        });
+        kernel.lifecycle.disposeHandle(boxRes.value.handle);
+        if (!subRes.ok) {
+            const cloned = kernel.lifecycle.cloneHandle(solidHandle);
+            if (!cloned.ok) throw new Error(cloned.error.message);
+            return cloned.value;
+        }
+        return subRes.value.handle;
+    }
+
     async beforeCalculate() {
         const { shouldCut, model, names } = this;
         const { params, mirrorPlacement } = this.shellCuttingParams;
@@ -153,7 +225,51 @@ export class SymmetryFactory extends GeometryFactory {
     }
 
     async calculate() {
-        const { shouldCut, shouldUnion, model, names } = this;
+        const { shouldCut, shouldUnion, model } = this;
+        if ((model as unknown) instanceof HandleRef) {
+            const solidRef = model as unknown as HandleRef;
+            const { offsetOrigin, keepNormal } = this.symmetryPlane;
+            const kernel = getKernel();
+            return getKernelQueue().enqueue(() => {
+                const cutHandle = shouldCut
+                    ? this.clipSolidToHalfSpace(solidRef.raw, offsetOrigin, keepNormal)
+                    : (() => {
+                        const c = kernel.lifecycle.cloneHandle(solidRef.raw);
+                        if (!c.ok) throw new Error(c.error.message);
+                        return c.value;
+                    })();
+                const mirRes = kernel.solids.mirrorHandle({
+                    handle: cutHandle,
+                    planeOrigin: [offsetOrigin.x, offsetOrigin.y, offsetOrigin.z],
+                    planeNormal: [keepNormal.x, keepNormal.y, keepNormal.z],
+                });
+                if (!mirRes.ok) {
+                    kernel.lifecycle.disposeHandle(cutHandle);
+                    throw new Error(mirRes.error.message);
+                }
+                const mirroredHandle = mirRes.value.handle;
+
+                if (!shouldCut && !shouldUnion) {
+                    kernel.lifecycle.disposeHandle(cutHandle);
+                    return [new HandleRef(mirroredHandle, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.Solid];
+                }
+                if (shouldCut && !shouldUnion) {
+                    return [
+                        new HandleRef(cutHandle, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.Solid,
+                        new HandleRef(mirroredHandle, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.Solid,
+                    ];
+                }
+                const unionRes = kernel.solids.booleanUnion({
+                    target: cutHandle,
+                    tools: [mirroredHandle],
+                });
+                kernel.lifecycle.disposeHandle(cutHandle);
+                kernel.lifecycle.disposeHandle(mirroredHandle);
+                if (!unionRes.ok) throw new Error(unionRes.error.message);
+                return [new HandleRef(unionRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.Solid];
+            });
+        }
+        const { names } = this;
 
         const { cutAndMirrored, cut, mirrorPlacement } = await this.beforeCalculate();
 
@@ -179,6 +295,7 @@ export class SymmetryFactory extends GeometryFactory {
     }
 
     async calculatePhantoms(): Promise<PhantomInfo[]> {
+        if ((this.model as unknown) instanceof HandleRef) return [];
         const { cutAndMirrored } = await this.beforeCalculate();
         const material = phantom_blue;
         return [{ phantom: cutAndMirrored, material }];
@@ -194,6 +311,45 @@ export class SymmetryFactory extends GeometryFactory {
 
     async doUpdate(abortEarly: () => boolean) {
         const { solid, model } = this;
+        if ((model as unknown) instanceof HandleRef) {
+            const solidRef = model as unknown as HandleRef;
+            const { offsetOrigin, keepNormal } = this.symmetryPlane;
+            const kernel = getKernel();
+            try {
+                const previewRef = await getKernelQueue().enqueue(() => {
+                    const cutHandle = this.shouldCut
+                        ? this.clipSolidToHalfSpace(solidRef.raw, offsetOrigin, keepNormal)
+                        : (() => {
+                            const c = kernel.lifecycle.cloneHandle(solidRef.raw);
+                            if (!c.ok) throw new Error(c.error.message);
+                            return c.value;
+                        })();
+                    const mirRes = kernel.solids.mirrorHandle({
+                        handle: cutHandle,
+                        planeOrigin: [offsetOrigin.x, offsetOrigin.y, offsetOrigin.z],
+                        planeNormal: [keepNormal.x, keepNormal.y, keepNormal.z],
+                    });
+                    if (!mirRes.ok) {
+                        kernel.lifecycle.disposeHandle(cutHandle);
+                        throw new Error(mirRes.error.message);
+                    }
+                    const unionRes = kernel.solids.booleanUnion({
+                        target: cutHandle,
+                        tools: [mirRes.value.handle],
+                    });
+                    kernel.lifecycle.disposeHandle(cutHandle);
+                    kernel.lifecycle.disposeHandle(mirRes.value.handle);
+                    if (!unionRes.ok) throw new Error(unionRes.error.message);
+                    return new HandleRef(unionRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+                });
+                const temp = await this.db.replaceWithTemporaryItem(solid, previewRef as unknown as gk.Solid);
+                this.cleanupTemps();
+                return this.temps = this.showTemps([temp]);
+            } catch {
+                this.cleanupTemps();
+                return [];
+            }
+        }
 
         return this.db.optimization(solid, async () => {
             const { Z, params } = this.shellCuttingParams;

@@ -151,4 +151,12 @@ bool TransformCurve(
     MappedError& outError
 );
 
+bool MirrorCurve(
+    const SmCurve* source,
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
 }  // namespace crane::smlib

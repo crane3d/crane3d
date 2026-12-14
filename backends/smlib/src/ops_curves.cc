@@ -992,4 +992,51 @@ bool TransformCurve(
     return true;
 }
 
+bool MirrorCurve(
+    const SmCurve* source,
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    outCurve = nullptr;
+    if (source == nullptr) {
+        outError = {"INVALID_HANDLE", "mirrorHandle: curve handle is invalid", 0};
+        return false;
+    }
+    if (!IsFiniteVec3(planeOrigin) || !IsFiniteVec3(planeNormal)) {
+        outError = {"INVALID_INPUT", "mirrorHandle: plane parameters must be finite", 0};
+        return false;
+    }
+    Vec3 nUnit;
+    if (!Normalize(planeNormal, nUnit)) {
+        outError = {"INVALID_INPUT", "mirrorHandle: planeNormal must be non-zero", 0};
+        return false;
+    }
+
+    SmBSplineCurve* cloned = nullptr;
+    if (!CloneCurveAsBSpline(source, cloned, outError)) {
+        return false;
+    }
+    ScopedCurve guard(cloned);
+
+    Vec3 xAxis, yAxis, zAxis;
+    BuildOrthonormalFrame(nUnit, nullptr, xAxis, yAxis, zAxis);
+    SmAxis2Placement toLocal = MakeInversePlacementFromFrame(planeOrigin, xAxis, yAxis, zAxis);
+    SmAxis2Placement toWorld = MakePlacementFromFrame(planeOrigin, xAxis, yAxis, zAxis);
+    SmAxis2Placement identity;
+    SmVector3d flipZ(1.0, 1.0, -1.0);
+
+    SmStatus st = cloned->Transform(toLocal);
+    if (st == SM_SUCCESS) st = cloned->Transform(identity, &flipZ);
+    if (st == SM_SUCCESS) st = cloned->Transform(toWorld);
+    if (st != SM_SUCCESS) {
+        outError = {"KERNEL_ERROR", "mirrorHandle: curve Mirror transform failed", static_cast<int>(st)};
+        return false;
+    }
+
+    outCurve = guard.release();
+    return true;
+}
+
 }  // namespace crane::smlib

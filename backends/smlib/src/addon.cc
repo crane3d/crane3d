@@ -1135,16 +1135,29 @@ Napi::Value MirrorHandleFn(const Napi::CallbackInfo& info) {
             return MakeErrorResult(env, "INVALID_INPUT", "mirrorHandle", "Expected handle, planeOrigin, planeNormal");
         }
         SmBrep* brep = HandleTable::Instance().GetBrep(handle);
-        if (brep == nullptr) {
-            return MakeErrorResult(env, "INVALID_HANDLE", "mirrorHandle", "Handle is stale or invalid");
+        if (brep != nullptr) {
+            SolidOpResult res;
+            MappedError err;
+            if (!MirrorBrepOp(brep, planeOrigin, planeNormal, res, err)) {
+                return MakeErrorResult(env, err.code, "mirrorHandle", err.message, err.smStatus);
+            }
+            KernelHandle h = HandleTable::Instance().InsertBrep(res.brep);
+            return MakeOkResult(env, SolidOpResultToNapi(env, res, h));
         }
-        SolidOpResult res;
-        MappedError err;
-        if (!MirrorBrepOp(brep, planeOrigin, planeNormal, res, err)) {
-            return MakeErrorResult(env, err.code, "mirrorHandle", err.message, err.smStatus);
+        SmCurve* curve = HandleTable::Instance().GetCurve(handle);
+        if (curve != nullptr) {
+            SmCurve* mirroredCurve = nullptr;
+            MappedError err;
+            if (!MirrorCurve(curve, planeOrigin, planeNormal, mirroredCurve, err)) {
+                return MakeErrorResult(env, err.code, "mirrorHandle", err.message, err.smStatus);
+            }
+            KernelHandle h = HandleTable::Instance().InsertCurve(mirroredCurve);
+            SolidOpResult emptyRes;
+            Napi::Object out = SolidOpResultToNapi(env, emptyRes, h);
+            out.Set("handle", HandleToNapi(env, h, "curve"));
+            return MakeOkResult(env, out);
         }
-        KernelHandle h = HandleTable::Instance().InsertBrep(res.brep);
-        return MakeOkResult(env, SolidOpResultToNapi(env, res, h));
+        return MakeErrorResult(env, "INVALID_HANDLE", "mirrorHandle", "Handle is stale or invalid");
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "mirrorHandle", ex.what());
     } catch (...) {

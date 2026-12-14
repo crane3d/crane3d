@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { point2point, unit, vec2vec } from '../../util/Conversion';
 import { SweepFactory, SweptParams } from "./SweepFactory";
 
@@ -24,8 +25,41 @@ export class RevolutionFactory extends SweepFactory implements RevolutionParams 
     shape = Shape.Torus;
 
     async calculate() {
-        const { origin, axis: direction, contours2d, curves3d, names, thickness1, thickness2, surface, side1: scalarValue1, side2: scalarValue2, shape } = this;
+        const { origin, axis: direction, contours2d, curves3d, thickness1, thickness2, surface, side1: scalarValue1, side2: scalarValue2, shape } = this;
 
+        if (this.kernelProfileHandle !== undefined) {
+            const profileRef = this.kernelProfileHandle;
+            const faceId = this.kernelFaceId;
+            const totalAngle = scalarValue1 + scalarValue2;
+            const kernel = getKernel();
+            const solidRef = await getKernelQueue().enqueue(() => {
+                const revRes = kernel.solids.revolve({
+                    profileHandle: profileRef.raw,
+                    faceId,
+                    axisOrigin: [origin.x, origin.y, origin.z],
+                    axisDir: [direction.x, direction.y, direction.z],
+                    angleRad: totalAngle,
+                    capEnds: true,
+                });
+                if (!revRes.ok) throw new Error(revRes.error.message);
+                let currentHandle = revRes.value.handle;
+                const thick = Math.max(thickness1, thickness2);
+                if (thick > 1e-9) {
+                    const offRes = kernel.solids.offsetBrep({
+                        handle: currentHandle,
+                        distance: thick,
+                    });
+                    if (offRes.ok) {
+                        kernel.lifecycle.disposeHandle(currentHandle);
+                        currentHandle = offRes.value.handle;
+                    }
+                }
+                return new HandleRef(currentHandle, (h) => { kernel.lifecycle.disposeHandle(h); });
+            });
+            return solidRef as unknown as gk.Solid;
+        }
+
+        const { names } = this;
         const sweptData = contours2d.length > 0
             ? new gk.SweptData(surface, contours2d)
             : new gk.SweptData(curves3d[0]);

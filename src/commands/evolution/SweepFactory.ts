@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
+import { getKernel, HandleRef } from '../../kernel/index';
 import { GeometryFactory } from '../../command/GeometryFactory';
 import { composeMainName, normalizePlacement, point2point } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
@@ -23,6 +24,9 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
     protected contours2d: gk.Contour[] = [];
     protected curves3d: gk.Curve3D[] = [];
     protected _center!: THREE.Vector3;
+    protected kernelProfileHandle?: HandleRef;
+    protected kernelFaceId?: number;
+    protected _faceNormal?: THREE.Vector3;
 
     protected _placement!: gk.Placement3D;
     get placement() { return this._placement; }
@@ -34,6 +38,15 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
             return;
 
         this._curves = curves;
+        const firstHandle = this.db.lookupHandle?.(curves[0]);
+        if (firstHandle !== undefined) {
+            this.kernelProfileHandle = firstHandle;
+            this.kernelFaceId = undefined;
+            const bbox = new THREE.Box3();
+            for (const curve of curves) bbox.expandByObject(curve);
+            this._center = bbox.getCenter(new THREE.Vector3());
+            return;
+        }
         const contours2d: gk.Contour[] = [];
         const curves3d: gk.Curve3D[] = [];
         const placements = new Set<gk.Placement3D>();
@@ -106,6 +119,15 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
             return;
 
         this._regions = regions;
+        const firstHandle = this.db.lookupHandle?.(regions[0]);
+        if (firstHandle !== undefined) {
+            this.kernelProfileHandle = firstHandle;
+            this.kernelFaceId = undefined;
+            const bbox = new THREE.Box3();
+            for (const region of regions) bbox.expandByObject(region);
+            this._center = bbox.getCenter(new THREE.Vector3());
+            return;
+        }
         const contours = [];
         const placements = new Set<gk.Placement3D>();
         for (const region of regions) {
@@ -134,6 +156,23 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
     get face() { return this._face; }
     set face(face: visual.Face) {
         this._face = face;
+        const solidRef = this.db.lookupHandle?.(face.parentItem);
+        if (solidRef !== undefined) {
+            this.kernelProfileHandle = solidRef;
+            this.kernelFaceId = face.index;
+            const infoRes = getKernel().queries.getFaceInfo(solidRef.raw, face.index);
+            if (infoRes.ok) {
+                const c = infoRes.value.centroid;
+                const n = infoRes.value.normalAtCentroid;
+                this._center = new THREE.Vector3(c[0], c[1], c[2]);
+                this._faceNormal = new THREE.Vector3(n[0], n[1], n[2]).normalize();
+            } else {
+                const bbox = face.boundingBox ?? new THREE.Box3();
+                this._center = bbox.getCenter(new THREE.Vector3());
+                this._faceNormal = new THREE.Vector3(0, 0, 1);
+            }
+            return;
+        }
         const model = this.db.lookupTopologyItem(face);
 
         const { surface, contours } = model.GetSurfaceCurvesData();

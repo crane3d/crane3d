@@ -84,8 +84,9 @@ describe("Composite planar contour", () => {
         const center = new THREE.Vector3();
         bbox.getCenter(center);
         expect(center).toApproximatelyEqual(new THREE.Vector3());
-        expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-1.14, -1.14, -1.14));
-        expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1.14, 1.14, 1.14));
+        // SMLib offsetBrep uses rolling-ball offset joins (exact distance 1.0 + 0.1 = 1.1)
+        expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-1.1, -1.1, -1.1));
+        expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1.1, 1.1, 1.1));
     })
 });
 

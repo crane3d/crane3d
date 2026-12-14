@@ -120,6 +120,13 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
                     },
                     this.controlPointModel,
                 );
+            } else if (model.raw.kind === 'region') {
+                const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'standard');
+                view = build.PlaneInstanceBuilder.fromKernelMesh(
+                    meshData,
+                    name,
+                    this.materials.region(),
+                );
             } else {
                 const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'standard');
                 view = build.SolidBuilder.fromKernelMesh(
@@ -200,6 +207,13 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
                         occludedLine: this.materials.lineDashed(),
                         controlPoint: this.materials.controlPoint(),
                     },
+                );
+            } else if (model.raw.kind === 'region') {
+                const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'preview');
+                view = build.PlaneInstanceBuilder.fromKernelMesh(
+                    meshData,
+                    tempId,
+                    materials?.region ?? this.materials.region(),
                 );
             } else {
                 const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'preview');

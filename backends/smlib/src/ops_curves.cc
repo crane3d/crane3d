@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <deque>
 #include <vector>
 
 namespace crane::smlib {
@@ -527,10 +528,24 @@ bool CreateInterpolatedSplineCurve(
     }
 
     // SmApiCreateCurveInterpPoints requires >= 4 points (degree-3 cubic).
-    // If exactly 3 points (open), insert a midpoint on the longer segment so we get a smooth cubic.
-    if (cleaned.size() == 3) {
-        Vec3 m0 = Scale(Add(cleaned[0], cleaned[1]), 0.5);
-        cleaned.insert(cleaned.begin() + 1, m0);
+    // If exactly 3 points (open), sample symmetric quarter points of the exact quadratic parabola
+    // through P0, P1, P2 so the cubic interpolant is symmetric with zero overshoot.
+    bool wasThreePoints = (cleaned.size() == 3);
+    if (wasThreePoints) {
+        const Vec3 p0 = cleaned[0];
+        const Vec3 p1 = cleaned[1];
+        const Vec3 p2 = cleaned[2];
+        Vec3 q1 = {
+            0.375 * p0[0] + 0.75 * p1[0] - 0.125 * p2[0],
+            0.375 * p0[1] + 0.75 * p1[1] - 0.125 * p2[1],
+            0.375 * p0[2] + 0.75 * p1[2] - 0.125 * p2[2],
+        };
+        Vec3 q3 = {
+            -0.125 * p0[0] + 0.75 * p1[0] + 0.375 * p2[0],
+            -0.125 * p0[1] + 0.75 * p1[1] + 0.375 * p2[1],
+            -0.125 * p0[2] + 0.75 * p1[2] + 0.375 * p2[2],
+        };
+        cleaned = {p0, q1, p1, q3, p2};
     }
 
     SmApiGetOrCreateContext();
@@ -540,9 +555,11 @@ bool CreateInterpolatedSplineCurve(
     }
 
     SmCurve* spline = nullptr;
-    SmApiStatus status = SmApiCreateCurveInterpPoints(smPts, spline, SM_CP_CHORDLENGTH);
+    SmApiStatus status = SmApiCreateCurveInterpPoints(
+        smPts, spline, wasThreePoints ? SM_CP_UNIFORM : SM_CP_CHORDLENGTH);
     if (status != SM_SUCCESS || spline == nullptr) {
-        status = SmApiCreateCurveInterpPoints(smPts, spline, SM_CP_UNIFORM);
+        status = SmApiCreateCurveInterpPoints(
+            smPts, spline, wasThreePoints ? SM_CP_CHORDLENGTH : SM_CP_UNIFORM);
     }
     if (status != SM_SUCCESS || spline == nullptr) {
         outError = MapSmStatus(status, "createInterpolatedSpline");
@@ -703,8 +720,10 @@ bool JoinCurvesOp(
         e = {ep[0], ep[1], ep[2]};
     };
 
-    ordered.Add(rawSegments[0]);
-    senses.Add(TRUE);
+    std::deque<SmBSplineCurve*> chainCurves;
+    std::deque<SmBoolean> chainSenses;
+    chainCurves.push_back(rawSegments[0]);
+    chainSenses.push_back(TRUE);
     used[0] = true;
     Vec3 curStart, curEnd;
     getEnds(rawSegments[0], curStart, curEnd);
@@ -712,23 +731,28 @@ bool JoinCurvesOp(
     for (size_t step = 1; step < rawSegments.size(); ++step) {
         size_t bestIdx = rawSegments.size();
         bool bestForward = true;
+        bool bestAppend = true;
         double bestDist = std::numeric_limits<double>::max();
 
         for (size_t i = 0; i < rawSegments.size(); ++i) {
             if (used[i]) continue;
             Vec3 s, e;
             getEnds(rawSegments[i], s, e);
-            double dStart = Length(Sub(s, curEnd));
-            double dEnd = Length(Sub(e, curEnd));
-            if (dStart < bestDist) {
-                bestDist = dStart;
-                bestIdx = i;
-                bestForward = true;
+            double dEndToStart = Length(Sub(s, curEnd));
+            double dEndToEnd = Length(Sub(e, curEnd));
+            double dStartToEnd = Length(Sub(e, curStart));
+            double dStartToStart = Length(Sub(s, curStart));
+            if (dEndToStart < bestDist) {
+                bestDist = dEndToStart; bestIdx = i; bestForward = true; bestAppend = true;
             }
-            if (dEnd < bestDist) {
-                bestDist = dEnd;
-                bestIdx = i;
-                bestForward = false;
+            if (dEndToEnd < bestDist) {
+                bestDist = dEndToEnd; bestIdx = i; bestForward = false; bestAppend = true;
+            }
+            if (dStartToEnd < bestDist) {
+                bestDist = dStartToEnd; bestIdx = i; bestForward = true; bestAppend = false;
+            }
+            if (dStartToStart < bestDist) {
+                bestDist = dStartToStart; bestIdx = i; bestForward = false; bestAppend = false;
             }
         }
 
@@ -738,11 +762,22 @@ bool JoinCurvesOp(
         }
 
         used[bestIdx] = true;
-        ordered.Add(rawSegments[bestIdx]);
-        senses.Add(bestForward ? TRUE : FALSE);
         Vec3 s, e;
         getEnds(rawSegments[bestIdx], s, e);
-        curEnd = bestForward ? e : s;
+        if (bestAppend) {
+            chainCurves.push_back(rawSegments[bestIdx]);
+            chainSenses.push_back(bestForward ? TRUE : FALSE);
+            curEnd = bestForward ? e : s;
+        } else {
+            chainCurves.push_front(rawSegments[bestIdx]);
+            chainSenses.push_front(bestForward ? TRUE : FALSE);
+            curStart = bestForward ? s : e;
+        }
+    }
+
+    for (size_t i = 0; i < chainCurves.size(); ++i) {
+        ordered.Add(chainCurves[i]);
+        senses.Add(chainSenses[i]);
     }
 
     SmBSplineCurve* joined = nullptr;

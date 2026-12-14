@@ -184,12 +184,15 @@ export interface IKernelSolids {
         readonly distanceBack?: number;
         readonly draftAngleRad?: number;
         readonly capEnds?: boolean;
+        readonly faceId?: number;
     }): KernelResult<SolidOperationOutput>;
     revolve(params: {
         readonly profileHandle: RawHandle;
         readonly axisOrigin: Vec3;
         readonly axisDir: Vec3;
         readonly angleRad: number;
+        readonly capEnds?: boolean;
+        readonly faceId?: number;
     }): KernelResult<SolidOperationOutput>;
     booleanUnion(params: { readonly target: RawHandle; readonly tools: readonly RawHandle[] }): KernelResult<SolidOperationOutput>;
     booleanSubtract(params: { readonly target: RawHandle; readonly tools: readonly RawHandle[] }): KernelResult<SolidOperationOutput>;

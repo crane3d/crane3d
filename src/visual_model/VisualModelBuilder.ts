@@ -139,6 +139,20 @@ export class PlaneInstanceBuilder<T extends PlaneItem> implements Builder<PlaneI
     build(simpleName: gk.SimpleName, topologyModel?: GeometryDatabase['topologyModel'], controlPointModel?: GeometryDatabase['controlPointModel']) {
         return this.instance;
     }
+
+    static fromKernelMesh(
+        meshData: KernelMeshData,
+        simpleName: gk.SimpleName,
+        material: THREE.Material,
+    ): PlaneInstance<Region> {
+        const geometry = mergeKernelFaceChunks(meshData.faces);
+        const mesh = new THREE.Mesh(geometry, material);
+        const region = new Region(mesh);
+        region.renderOrder = RenderOrder.Face;
+        const instance = new PlaneInstance<Region>();
+        instance.add(region);
+        return instance;
+    }
 }
 
 export class FaceGroupBuilder {

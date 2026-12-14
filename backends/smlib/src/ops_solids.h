@@ -32,17 +32,20 @@ bool ExtrudeOp(
     double draftAngleRad,
     bool capEnds,
     SolidOpResult& outResult,
-    MappedError& outError
+    MappedError& outError,
+    uint32_t faceId = 0
 );
 
 bool RevolveOp(
     const SmCurve* profileCurve,
+    const SmBrep* profileBrep,
     const Vec3& axisOrigin,
     const Vec3& axisDir,
     double angleRad,
     bool capEnds,
     SolidOpResult& outResult,
-    MappedError& outError
+    MappedError& outError,
+    uint32_t faceId = 0
 );
 
 bool BooleanOp(

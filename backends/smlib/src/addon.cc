@@ -440,7 +440,8 @@ Napi::Value TransformHandleFn(const Napi::CallbackInfo& info) {
             return MakeErrorResult(env, "INVALID_HANDLE", "transformHandle", "Malformed handle object");
         }
         SmBrep* brep = HandleTable::Instance().GetBrep(handle);
-        if (brep == nullptr) {
+        SmCurve* curve = (brep == nullptr) ? HandleTable::Instance().GetCurve(handle) : nullptr;
+        if (brep == nullptr && curve == nullptr) {
             return MakeErrorResult(env, "INVALID_HANDLE", "transformHandle", "Handle is stale or disposed");
         }
         Napi::Array arr = info[1].As<Napi::Array>();
@@ -456,13 +457,22 @@ Napi::Value TransformHandleFn(const Napi::CallbackInfo& info) {
             mat4[i] = v.As<Napi::Number>().DoubleValue();
         }
 
-        SmBrep* transformed = nullptr;
         MappedError err;
-        if (!TransformBrep(brep, mat4, transformed, err)) {
+        if (brep != nullptr) {
+            SmBrep* transformed = nullptr;
+            if (!TransformBrep(brep, mat4, transformed, err)) {
+                return MakeErrorResult(env, err.code, "transformHandle", err.message, err.smStatus);
+            }
+            KernelHandle newHandle = HandleTable::Instance().InsertBrep(transformed);
+            return MakeOkResult(env, HandleToNapi(env, newHandle, "solid"));
+        }
+
+        SmCurve* transformedCurve = nullptr;
+        if (!TransformCurve(curve, mat4, transformedCurve, err)) {
             return MakeErrorResult(env, err.code, "transformHandle", err.message, err.smStatus);
         }
-        KernelHandle newHandle = HandleTable::Instance().InsertBrep(transformed);
-        return MakeOkResult(env, HandleToNapi(env, newHandle, "solid"));
+        KernelHandle newHandle = HandleTable::Instance().InsertCurve(transformedCurve);
+        return MakeOkResult(env, HandleToNapi(env, newHandle, "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "transformHandle", ex.what());
     }

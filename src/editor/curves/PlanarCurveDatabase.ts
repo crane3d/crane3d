@@ -1,4 +1,4 @@
-import * as c3d from '../../kernel/kernel';
+import * as gk from '../../kernel/kernel';
 import { HandleRef } from '../../kernel/index';
 import { origin, X, Z } from '../../util/Constants';
 import { curve3d2curve2d, isSamePlacement, normalizePlacement, polyline2contour } from '../../util/Conversion';
@@ -10,21 +10,21 @@ import { PointOnCurve } from './CrossPointDatabase';
 
 
 export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
-    private readonly curve2info = new Map<c3d.SimpleName, CurveInfo>();
-    private readonly placements = new Set<c3d.Placement3D>();
+    private readonly curve2info = new Map<gk.SimpleName, CurveInfo>();
+    private readonly placements = new Set<gk.Placement3D>();
 
-    private readonly kernelCurveHandles = new Map<c3d.SimpleName, HandleRef>();
+    private readonly kernelCurveHandles = new Map<gk.SimpleName, HandleRef>();
 
     constructor(
         private readonly db: DatabaseLike,
     ) {
         try {
-            const o = new c3d.CartPoint3D(0, 0, 0);
-            const xAxis = new c3d.Vector3D(1, 0, 0);
-            const zAxis = new c3d.Vector3D(0, 0, 1);
-            this.placements.add(new c3d.Placement3D(o, zAxis, xAxis, false));
+            const o = new gk.CartPoint3D(0, 0, 0);
+            const xAxis = new gk.Vector3D(1, 0, 0);
+            const zAxis = new gk.Vector3D(0, 0, 1);
+            this.placements.add(new gk.Placement3D(o, zAxis, xAxis, false));
         } catch {
-            // SMLib kernel mode does not require legacy C3D Placement3D initialization
+            // SMLib kernel mode does not require legacy Placement3D initialization
         }
     }
 
@@ -51,9 +51,9 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
             return;
         }
         const item = inst.GetSpaceItem()!;
-        let curve3d = item.Cast<c3d.Curve3D>(item.IsA());
+        let curve3d = item.Cast<gk.Curve3D>(item.IsA());
 
-        if (curve3d instanceof c3d.Polyline3D) {
+        if (curve3d instanceof gk.Polyline3D) {
             curve3d = await polyline2contour(curve3d);
         }
 
@@ -63,7 +63,7 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
         const { curve: newPlanarCurve, placement } = planarInfo;
 
         // Collect all existing planar curves on same placement
-        const planar2instance = new Map<Curve2dId, c3d.SimpleName>();
+        const planar2instance = new Map<Curve2dId, gk.SimpleName>();
         const allCoplanarCurves = [];
         for (const [simpleName, { planarCurve, placement: existingPlacement }] of curve2info.entries()) {
             if (isSamePlacement(placement, existingPlacement))
@@ -78,34 +78,34 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
         allCoplanarCurves.push(newPlanarCurve);
 
         // Process all curves that intersect the new curve (and their intersections), starting with the new curve itself
-        const curvesToProcess = new Map<Curve2dId, c3d.Curve>();
+        const curvesToProcess = new Map<Curve2dId, gk.Curve>();
         curvesToProcess.set(newPlanarCurve.Id(), newPlanarCurve);
         const visited = new Set<Curve2dId>();
 
         const promises = [];
         while (curvesToProcess.size > 0) {
-            const [id, current] = curvesToProcess.entries().next().value as [bigint, c3d.Curve];
+            const [id, current] = curvesToProcess.entries().next().value as [bigint, gk.Curve];
             curvesToProcess.delete(id);
             const name = planar2instance.get(id)!;
             const { view } = db.lookupItemById(name);
             if (visited.has(id)) continue;
             visited.add(id);
 
-            const crosses = c3d.CurveEnvelope.IntersectWithAll(current, allCoplanarCurves, true);
+            const crosses = gk.CurveEnvelope.IntersectWithAll(current, allCoplanarCurves, true);
 
             // If the curve is a contour, break it into segments and fake those as cross points
-            if (current.IsA() === c3d.PlaneType.Contour) {
-                const contour = current.Cast<c3d.Contour>(c3d.PlaneType.Contour);
+            if (current.IsA() === gk.PlaneType.Contour) {
+                const contour = current.Cast<gk.Contour>(gk.PlaneType.Contour);
                 const params = contour.GetCornerParams();
                 for (const param of params) {
-                    const pointOnCurve1 = new c3d.PointOnCurve(param, current);
-                    const cross = new c3d.CrossPoint(new c3d.CartPoint(0, 0), pointOnCurve1, pointOnCurve1);
+                    const pointOnCurve1 = new gk.PointOnCurve(param, current);
+                    const cross = new gk.CrossPoint(new gk.CartPoint(0, 0), pointOnCurve1, pointOnCurve1);
                     crosses.push(cross);
                 }
                 // If it's closed, add the beginning point
                 if (contour.IsClosed()) {
-                    const pointOnCurve1 = new c3d.PointOnCurve(0, current);
-                    const cross = new c3d.CrossPoint(new c3d.CartPoint(0, 0), pointOnCurve1, pointOnCurve1);
+                    const pointOnCurve1 = new gk.PointOnCurve(0, current);
+                    const cross = new gk.CrossPoint(new gk.CartPoint(0, 0), pointOnCurve1, pointOnCurve1);
                     crosses.push(cross);
                 }
             }
@@ -115,7 +115,7 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
                 continue;
             }
 
-            crosses.sort((a, b) => a.on1.t - b.on1.t);
+            crosses.sort((a: any, b: any) => a.on1.t - b.on1.t);
 
             const { on1: { curve: curve1 } } = crosses[0];
             const view1simplename = planar2instance.get(curve1.Id())!;
@@ -126,12 +126,12 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
                 this.addJoint(crosses[0], planar2instance);
                 this.addJoint(crosses[crosses.length - 1], planar2instance);
 
-                const begPointOn = new c3d.PointOnCurve(current.GetTMin(), current);
-                const begCrossPoint = new c3d.CrossPoint(current.GetLimitPoint(1), begPointOn, begPointOn);
+                const begPointOn = new gk.PointOnCurve(current.GetTMin(), current);
+                const begCrossPoint = new gk.CrossPoint(current.GetLimitPoint(1), begPointOn, begPointOn);
                 crosses.unshift(begCrossPoint);
 
-                const endPointOn = new c3d.PointOnCurve(current.GetTMax(), current);
-                const endCrossPoint = new c3d.CrossPoint(current.GetLimitPoint(2), endPointOn, endPointOn);
+                const endPointOn = new gk.PointOnCurve(current.GetTMax(), current);
+                const endCrossPoint = new gk.CrossPoint(current.GetLimitPoint(2), endPointOn, endPointOn);
                 crosses.push(endCrossPoint);
             } else if (current.IsClosed()) { // And for closed/looping curves we need to add a point
                 crosses.push(crosses[0]);
@@ -163,7 +163,7 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
         await Promise.all(promises);
     }
 
-    private async removeInfo(curve: c3d.SimpleName): Promise<CurveInfo | undefined> {
+    private async removeInfo(curve: gk.SimpleName): Promise<CurveInfo | undefined> {
         const { curve2info, db } = this;
 
         const info = curve2info.get(curve);
@@ -242,7 +242,7 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
         await this.commit(data);
     }
 
-    private async updateCurve(instance: visual.SpaceInstance<visual.Curve3D>, result: Trim[], placement: c3d.Placement3D): Promise<void> {
+    private async updateCurve(instance: visual.SpaceInstance<visual.Curve3D>, result: Trim[], placement: gk.Placement3D): Promise<void> {
         const { curve2info, db } = this;
         const info = curve2info.get(instance.simpleName)!;
         for (const invalid of info.fragments) {
@@ -251,9 +251,9 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
                 db.removeItem(item, 'automatic')
             });
         }
-        const views: Promise<c3d.SimpleName>[] = [];
+        const views: Promise<gk.SimpleName>[] = [];
         for (const { trimmed, start, stop } of result) {
-            const inst = new c3d.SpaceInstance(new c3d.PlaneCurve(placement, trimmed, true));
+            const inst = new gk.SpaceInstance(new gk.PlaneCurve(placement, trimmed, true));
             const p = db.addItem(inst, 'automatic').then(item => {
                 item.underlying.befragment(start, stop, instance);
                 return item.simpleName;
@@ -264,7 +264,7 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
         await Promise.all(views);
     }
 
-    private planarizeAndNormalize(curve3d: c3d.Curve3D): { curve: c3d.Curve; placement: c3d.Placement3D; } | undefined {
+    private planarizeAndNormalize(curve3d: gk.Curve3D): { curve: gk.Curve; placement: gk.Placement3D; } | undefined {
         const planar = curve3d2curve2d(curve3d);
         if (planar === undefined) return;
 
@@ -273,12 +273,12 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
         return { curve, placement: bestExistingPlacement };
     }
 
-    lookup(instance: visual.SpaceInstance<visual.Curve3D> | c3d.SimpleName): Readonly<CurveInfo> {
+    lookup(instance: visual.SpaceInstance<visual.Curve3D> | gk.SimpleName): Readonly<CurveInfo> {
         const simpleName = instance instanceof visual.SpaceInstance ? instance.simpleName : instance;
         return this.curve2info.get(simpleName)!;
     }
 
-    findWithSamePlacement(placement: c3d.Placement3D): c3d.Curve[] {
+    findWithSamePlacement(placement: gk.Placement3D): gk.Curve[] {
         const candidates = this.curve2info.values();
         const coplanarCurves = [];
         for (const candidate of candidates) {
@@ -289,7 +289,7 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
         return coplanarCurves;
     }
 
-    private addJoint(cross: c3d.CrossPoint, planar2instance: Map<Curve2dId, c3d.SimpleName>) {
+    private addJoint(cross: gk.CrossPoint, planar2instance: Map<Curve2dId, gk.SimpleName>) {
         const { on1: { curve: curve1, t: t1 }, on2: { curve: curve2, t: t2 } } = cross;
         const view1simpleName = planar2instance.get(curve1.Id())!;
         const view2simpleName = planar2instance.get(curve2.Id())!;
@@ -345,10 +345,10 @@ export class PlanarCurveDatabase implements MementoOriginator<CurveMemento> {
 }
 
 export class CurveInfo {
-    readonly touched = new Set<c3d.SimpleName>();
-    fragments = new Array<Promise<c3d.SimpleName>>();
+    readonly touched = new Set<gk.SimpleName>();
+    fragments = new Array<Promise<gk.SimpleName>>();
     readonly joints = new Joints();
-    constructor(readonly planarCurve: c3d.Curve, readonly placement: c3d.Placement3D) { }
+    constructor(readonly planarCurve: gk.Curve, readonly placement: gk.Placement3D) { }
 }
 
 export class Joint {
@@ -363,4 +363,4 @@ class Joints {
 }
 
 export type Curve2dId = bigint;
-export type Trim = { trimmed: c3d.Curve, start: number, stop: number };
+export type Trim = { trimmed: gk.Curve, start: number, stop: number };

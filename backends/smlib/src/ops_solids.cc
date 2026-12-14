@@ -2,6 +2,19 @@
 
 #include "ops_curves.h"
 #include "ownership_guard.h"
+#include "ops_queries.h"
+
+#include <SmApiFillets.h>
+#include <SmApiHeal.h>
+#include <SmApiPrimitives.h>
+#include <SmApiTrimmedSurfaces.h>
+#include <SmEdgeuse.h>
+#include <SmLoop.h>
+#include <SmPlane.h>
+#include <SmSurface.h>
+#include <algorithm>
+#include <unordered_map>
+#include <unordered_set>
 
 #include <SmApiBrep.h>
 #include <SmApiGeneral.h>
@@ -425,6 +438,801 @@ bool MirrorBrepOp(
 
     outResult.brep = guard.release();
     return true;
+}
+
+
+namespace {
+
+SmEdge* FindEdgeByTopologyId(const SmBrep* brep, uint32_t edgeId) {
+    if (brep == nullptr || edgeId == 0) return nullptr;
+    SmTArray<SmEdge*> edges;
+    brep->GetEdges(edges);
+    for (ULONG i = 0; i < edges.GetSize(); ++i) {
+        if (GetTopologyId(edges[i]) == edgeId) {
+            return edges[i];
+        }
+    }
+    return nullptr;
+}
+
+SmFace* FindFaceByTopologyId(const SmBrep* brep, uint32_t faceId) {
+    if (brep == nullptr || faceId == 0) return nullptr;
+    SmTArray<SmFace*> faces;
+    brep->GetFaces(faces);
+    for (ULONG i = 0; i < faces.GetSize(); ++i) {
+        if (GetTopologyId(faces[i]) == faceId) {
+            return faces[i];
+        }
+    }
+    return nullptr;
+}
+
+void BuildOrthonormalFrame(const Vec3& normal, Vec3& outX, Vec3& outY, Vec3& outZ) {
+    Normalize(normal, outZ);
+    Vec3 ref = (std::abs(outZ[2]) < 0.9) ? Vec3{0.0, 0.0, 1.0} : Vec3{1.0, 0.0, 0.0};
+    Normalize(Cross(ref, outZ), outX);
+    Normalize(Cross(outZ, outX), outY);
+}
+
+bool RunFilletOrChamferImpl(
+    const SmBrep* source,
+    const std::vector<uint32_t>& edgeIds,
+    double radius,
+    uint32_t crossSectionType,
+    uint32_t continuity,
+    double thumbweight,
+    bool isChamfer,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    const char* opName = isChamfer ? "chamferEdges" : "filletEdges";
+    outResult = SolidOpResult{};
+    if (source == nullptr) {
+        outError = {"INVALID_HANDLE", std::string(opName) + ": source handle is invalid", 0, edgeIds};
+        return false;
+    }
+    if (!std::isfinite(radius) || radius <= 0.0) {
+        outError = {"INVALID_INPUT", std::string(opName) + ": radius/distance must be > 0", 0, edgeIds};
+        return false;
+    }
+
+    auto attempt = [&](bool healFirst, SolidOpResult& res, MappedError& err) -> bool {
+        SmBrep* copyRaw = nullptr;
+        SmApiStatus copyStatus = CopyBrepWithTopologyIds(source, copyRaw);
+        ScopedBrep guard(copyRaw);
+        if (copyStatus != SM_SUCCESS || !guard) {
+            err = MapSmStatus(copyStatus, opName, "FILLET_FAILED");
+            err.failingTopologyIds = edgeIds;
+            return false;
+        }
+        if (healFirst) {
+            SmApiHealBrep(guard.get());
+        }
+
+        auto session = BeginTopologyTracking(guard.get());
+        SmApiStatus status = SM_SUCCESS;
+
+        if (edgeIds.empty()) {
+            if (isChamfer) {
+                status = SmApiChamferFillet(guard.get(), radius);
+            } else {
+                status = SmApiCircularFillet(guard.get(), radius);
+            }
+        } else {
+            SmTArray<SmEdge*> targetEdges;
+            std::vector<uint32_t> missingIds;
+            for (uint32_t eid : edgeIds) {
+                SmEdge* e = FindEdgeByTopologyId(guard.get(), eid);
+                if (e == nullptr) {
+                    missingIds.push_back(eid);
+                } else {
+                    targetEdges.Add(e);
+                }
+            }
+            if (!missingIds.empty() || targetEdges.GetSize() == 0) {
+                err = {
+                    "FILLET_FAILED",
+                    std::string(opName) + ": one or more requested edgeIds not found",
+                    0,
+                    missingIds.empty() ? edgeIds : missingIds,
+                };
+                return false;
+            }
+            ULONG xsect = isChamfer ? 0UL : static_cast<ULONG>(crossSectionType);
+            ULONG cont = continuity < 1 ? 1UL : (continuity > 3 ? 3UL : static_cast<ULONG>(continuity));
+            double tw = (std::isfinite(thumbweight) && thumbweight > 0.0) ? thumbweight : 1.0;
+            status = SmApiFilletEdges(guard.get(), targetEdges, radius, xsect, cont, tw);
+        }
+
+        if (status != SM_SUCCESS) {
+            err = MapSmStatus(status, opName, "FILLET_FAILED");
+            err.code = "FILLET_FAILED";
+            err.failingTopologyIds = edgeIds;
+            return false;
+        }
+
+        FinalizeTopologyTracking(std::move(session), guard.get(), res.changes);
+        res.brep = guard.release();
+        return true;
+    };
+
+    if (attempt(false, outResult, outError)) {
+        return true;
+    }
+    // Retry once with SmApiHealBrep pre-conditioning if geometry failed (not missing edgeIds)
+    if (outError.smStatus != 0) {
+        MappedError retryErr;
+        if (attempt(true, outResult, retryErr)) {
+            return true;
+        }
+        outError = retryErr;
+    }
+    return false;
+}
+
+}  // namespace
+
+bool FilletEdgesOp(
+    const SmBrep* source,
+    const std::vector<uint32_t>& edgeIds,
+    double radius,
+    uint32_t crossSectionType,
+    uint32_t continuity,
+    double thumbweight,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    return RunFilletOrChamferImpl(
+        source, edgeIds, radius, crossSectionType, continuity, thumbweight, false, outResult, outError
+    );
+}
+
+bool ChamferEdgesOp(
+    const SmBrep* source,
+    const std::vector<uint32_t>& edgeIds,
+    double distance,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    return RunFilletOrChamferImpl(
+        source, edgeIds, distance, 0, 1, 1.0, true, outResult, outError
+    );
+}
+
+bool LoftCurvesOp(
+    const std::vector<std::vector<const SmCurve*>>& profiles,
+    uint32_t degree,
+    bool capEnds,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (profiles.size() < 2) {
+        outError = {"INVALID_INPUT", "loftCurves: at least 2 profiles are required", 0};
+        return false;
+    }
+    SmApiGetOrCreateContext();
+    SmTArray<ULONG> curvesPerProfile;
+    SmTArray<const SmCurve*> allCurves;
+    std::vector<ScopedCurve> ownedCurves;
+
+    for (const auto& prof : profiles) {
+        if (prof.empty()) {
+            outError = {"INVALID_INPUT", "loftCurves: profile cannot be empty", 0};
+            return false;
+        }
+        curvesPerProfile.Add(static_cast<ULONG>(prof.size()));
+        for (const SmCurve* c : prof) {
+            if (c == nullptr) {
+                outError = {"INVALID_HANDLE", "loftCurves: invalid curve handle in profile", 0};
+                return false;
+            }
+            SmBSplineCurve* bs = nullptr;
+            if (!CloneCurveAsBSpline(c, bs, outError)) {
+                return false;
+            }
+            ownedCurves.emplace_back(bs);
+            allCurves.Add(bs);
+        }
+    }
+
+    ULONG maxDeg = static_cast<ULONG>(profiles.size() - 1);
+    ULONG deg = static_cast<ULONG>(degree == 0 ? 1 : degree);
+    if (deg > maxDeg) deg = maxDeg;
+    if (deg > 3) deg = 3;
+
+    SmBrep* rawResult = nullptr;
+    SmApiStatus status = SmApiCreateSkinPrimitive(
+        curvesPerProfile,
+        allCurves,
+        deg,
+        capEnds ? TRUE : FALSE,
+        rawResult,
+        nullptr,
+        nullptr,
+        nullptr
+    );
+    ScopedBrep guard(rawResult);
+    if (status != SM_SUCCESS || !guard) {
+        outError = MapSmStatus(status, "loftCurves");
+        return false;
+    }
+
+    AssignInitialTopologyIds(guard.get());
+    RecordAllCreatedTopology(guard.get(), outResult.changes);
+    outResult.brep = guard.release();
+    return true;
+}
+
+bool PipeSweepOp(
+    const SmCurve* pathCurve,
+    double radius,
+    bool capEnds,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (pathCurve == nullptr) {
+        outError = {"INVALID_HANDLE", "pipeSweep: pathCurve handle is invalid", 0};
+        return false;
+    }
+    if (!std::isfinite(radius) || radius <= 0.0) {
+        outError = {"INVALID_INPUT", "pipeSweep: radius must be > 0", 0};
+        return false;
+    }
+    SmApiGetOrCreateContext();
+    SmBSplineCurve* bsPath = nullptr;
+    if (!CloneCurveAsBSpline(pathCurve, bsPath, outError)) {
+        return false;
+    }
+    ScopedCurve pathGuard(bsPath);
+
+    SmBrep* rawResult = nullptr;
+    SmApiStatus status = SmApiCreatePipeSweep(radius, bsPath, capEnds ? TRUE : FALSE, rawResult);
+    ScopedBrep guard(rawResult);
+    if (status != SM_SUCCESS || !guard) {
+        outError = MapSmStatus(status, "pipeSweep");
+        return false;
+    }
+
+    AssignInitialTopologyIds(guard.get());
+    RecordAllCreatedTopology(guard.get(), outResult.changes);
+    outResult.brep = guard.release();
+    return true;
+}
+
+bool CurveSweepOp(
+    const std::vector<const SmCurve*>& profileCurves,
+    const SmCurve* pathCurve,
+    bool capEnds,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (profileCurves.empty() || pathCurve == nullptr) {
+        outError = {"INVALID_INPUT", "curveSweep: profileCurves and pathCurve are required", 0};
+        return false;
+    }
+    SmApiGetOrCreateContext();
+    std::vector<ScopedCurve> ownedProfiles;
+    SmTArray<SmCurve*> smProfiles;
+    for (const SmCurve* c : profileCurves) {
+        if (c == nullptr) {
+            outError = {"INVALID_HANDLE", "curveSweep: invalid profile curve handle", 0};
+            return false;
+        }
+        SmBSplineCurve* bs = nullptr;
+        if (!CloneCurveAsBSpline(c, bs, outError)) {
+            return false;
+        }
+        ownedProfiles.emplace_back(bs);
+        smProfiles.Add(bs);
+    }
+
+    SmBSplineCurve* bsPath = nullptr;
+    if (!CloneCurveAsBSpline(pathCurve, bsPath, outError)) {
+        return false;
+    }
+    ScopedCurve pathGuard(bsPath);
+
+    SmBrep* rawResult = nullptr;
+    SmApiStatus status = SmApiCreateCurveSweep(
+        smProfiles, bsPath, nullptr, nullptr, nullptr, rawResult, nullptr, nullptr, nullptr
+    );
+    if (status != SM_SUCCESS || rawResult == nullptr) {
+        SmTArray<SmCurve*> pathArr;
+        pathArr.Add(bsPath);
+        status = SmApiCreateSweepAlongPlanarPath(
+            smProfiles, pathArr, FALSE, capEnds ? 3 : 0, rawResult
+        );
+    }
+    ScopedBrep guard(rawResult);
+    if (status != SM_SUCCESS || !guard) {
+        outError = MapSmStatus(status, "curveSweep");
+        return false;
+    }
+
+    AssignInitialTopologyIds(guard.get());
+    RecordAllCreatedTopology(guard.get(), outResult.changes);
+    outResult.brep = guard.release();
+    return true;
+}
+
+bool ShellSolidOp(
+    const SmBrep* source,
+    const std::vector<uint32_t>& openFaceIds,
+    double thickness,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (source == nullptr) {
+        outError = {"INVALID_HANDLE", "shellSolid: source handle is invalid", 0, openFaceIds};
+        return false;
+    }
+    if (!std::isfinite(thickness) || std::abs(thickness) < 1.0e-9) {
+        outError = {"INVALID_INPUT", "shellSolid: thickness must be non-zero", 0, openFaceIds};
+        return false;
+    }
+
+    auto attempt = [&](SmBoolean extendedOffset, bool healFirst, SolidOpResult& res, MappedError& err) -> bool {
+        SmBrep* copyRaw = nullptr;
+        SmApiStatus copyStatus = CopyBrepWithTopologyIds(source, copyRaw);
+        ScopedBrep copyGuard(copyRaw);
+        if (copyStatus != SM_SUCCESS || !copyGuard) {
+            err = MapSmStatus(copyStatus, "shellSolid", "SHELL_FAILED");
+            err.failingTopologyIds = openFaceIds;
+            return false;
+        }
+        if (healFirst) {
+            SmApiHealBrep(copyGuard.get());
+        }
+
+        SmTArray<const SmFace*> facesToOpen;
+        std::vector<uint32_t> missingIds;
+        for (uint32_t fid : openFaceIds) {
+            SmFace* f = FindFaceByTopologyId(copyGuard.get(), fid);
+            if (f == nullptr) {
+                missingIds.push_back(fid);
+            } else {
+                facesToOpen.Add(f);
+            }
+        }
+        if (!missingIds.empty()) {
+            err = {"SHELL_FAILED", "shellSolid: one or more openFaceIds not found", 0, missingIds};
+            return false;
+        }
+
+        // In SMLib SmApiShellBrepFull, negative dOffsetDistance shells inward when thickness > 0.
+        // We accept positive thickness as inward wall thickness (matching CAD convention),
+        // and negative thickness as outward wall thickness.
+        double smOffset = -thickness;
+        SmBrep* rawResult = nullptr;
+        SmApiStatus status = SmApiShellBrepFull(
+            copyGuard.get(),
+            smOffset,
+            extendedOffset,
+            TRUE,
+            TRUE,
+            facesToOpen,
+            rawResult
+        );
+        ScopedBrep resultGuard(rawResult);
+        if (status != SM_SUCCESS || !resultGuard) {
+            err = MapSmStatus(status, "shellSolid", "SHELL_FAILED");
+            err.code = "SHELL_FAILED";
+            err.failingTopologyIds = openFaceIds;
+            return false;
+        }
+
+        AssignInitialTopologyIds(resultGuard.get());
+        RecordAllCreatedTopology(resultGuard.get(), res.changes);
+        res.brep = resultGuard.release();
+        return true;
+    };
+
+    if (attempt(TRUE, false, outResult, outError)) return true;
+    if (outError.smStatus != 0) {
+        MappedError err2;
+        if (attempt(FALSE, false, outResult, err2)) return true;
+        MappedError err3;
+        if (attempt(TRUE, true, outResult, err3)) return true;
+        outError = err2;
+    }
+    return false;
+}
+
+bool OffsetBrepOp(
+    const SmBrep* source,
+    double distance,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (source == nullptr) {
+        outError = {"INVALID_HANDLE", "offsetBrep: source handle is invalid", 0};
+        return false;
+    }
+    if (!std::isfinite(distance) || std::abs(distance) < 1.0e-9) {
+        outError = {"INVALID_INPUT", "offsetBrep: distance must be non-zero", 0};
+        return false;
+    }
+
+    auto attempt = [&](SmBoolean extendedOffset, SolidOpResult& res, MappedError& err) -> bool {
+        SmBrep* copyRaw = nullptr;
+        SmApiStatus copyStatus = CopyBrepWithTopologyIds(source, copyRaw);
+        ScopedBrep copyGuard(copyRaw);
+        if (copyStatus != SM_SUCCESS || !copyGuard) {
+            err = MapSmStatus(copyStatus, "offsetBrep");
+            return false;
+        }
+
+        SmBrep* rawResult = nullptr;
+        SmApiStatus status = SmApiOffsetBrepFull(copyGuard.get(), distance, extendedOffset, TRUE, rawResult);
+        ScopedBrep resultGuard(rawResult);
+        if (status != SM_SUCCESS || !resultGuard) {
+            err = MapSmStatus(status, "offsetBrep");
+            return false;
+        }
+
+        AssignInitialTopologyIds(resultGuard.get());
+        RecordAllCreatedTopology(resultGuard.get(), res.changes);
+        res.brep = resultGuard.release();
+        return true;
+    };
+
+    if (attempt(TRUE, outResult, outError)) return true;
+    MappedError err2;
+    if (attempt(FALSE, outResult, err2)) return true;
+    return false;
+}
+
+bool CreatePlanarRegionOp(
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    const std::vector<const SmCurve*>& outerLoopCurves,
+    const std::vector<std::vector<const SmCurve*>>& innerHoleLoops,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (!IsFiniteVec3(planeOrigin) || !IsFiniteVec3(planeNormal)) {
+        outError = {"INVALID_INPUT", "createPlanarRegion: plane parameters must be finite", 0};
+        return false;
+    }
+    if (outerLoopCurves.empty()) {
+        outError = {"INVALID_INPUT", "createPlanarRegion: outerLoopCurves cannot be empty", 0};
+        return false;
+    }
+
+    Vec3 xAxis, yAxis, zAxis;
+    if (!Normalize(planeNormal, zAxis)) {
+        outError = {"INVALID_INPUT", "createPlanarRegion: planeNormal must be non-zero", 0};
+        return false;
+    }
+    BuildOrthonormalFrame(zAxis, xAxis, yAxis, zAxis);
+
+    SmApiGetOrCreateContext();
+
+    // Clone all curves and compute 2D UV extent in plane coordinates
+    SmTArray<ULONG> loopCounts;
+    SmTArray<SmCurve*> rawCurves;
+    std::vector<SmCurve*> allocatedCurves;
+    double minU = 1e30, maxU = -1e30, minV = 1e30, maxV = -1e30;
+
+    auto addLoop = [&](const std::vector<const SmCurve*>& loop) -> bool {
+        if (loop.empty()) return true;
+        loopCounts.Add(static_cast<ULONG>(loop.size()));
+        for (const SmCurve* c : loop) {
+            if (c == nullptr) {
+                outError = {"INVALID_HANDLE", "createPlanarRegion: invalid curve handle", 0};
+                return false;
+            }
+            SampledCurveData sampled;
+            if (SampleCurveOp(c, 0.05, sampled, outError)) {
+                for (size_t i = 0; i + 2 < sampled.positions.size(); i += 3) {
+                    double dx = sampled.positions[i] - planeOrigin[0];
+                    double dy = sampled.positions[i + 1] - planeOrigin[1];
+                    double dz = sampled.positions[i + 2] - planeOrigin[2];
+                    double u = dx * xAxis[0] + dy * xAxis[1] + dz * xAxis[2];
+                    double v = dx * yAxis[0] + dy * yAxis[1] + dz * yAxis[2];
+                    minU = std::min(minU, u);
+                    maxU = std::max(maxU, u);
+                    minV = std::min(minV, v);
+                    maxV = std::max(maxV, v);
+                }
+            }
+            SmBSplineCurve* bs = nullptr;
+            if (!CloneCurveAsBSpline(c, bs, outError)) {
+                return false;
+            }
+            allocatedCurves.push_back(bs);
+            rawCurves.Add(bs);
+        }
+        return true;
+    };
+
+    if (!addLoop(outerLoopCurves)) {
+        for (SmCurve* c : allocatedCurves) delete c;
+        return false;
+    }
+    for (const auto& hole : innerHoleLoops) {
+        if (!addLoop(hole)) {
+            for (SmCurve* c : allocatedCurves) delete c;
+            return false;
+        }
+    }
+
+    if (minU > maxU || minV > maxV) {
+        minU = -10.0; maxU = 10.0; minV = -10.0; maxV = 10.0;
+    }
+    double margin = std::max(1.0, 0.25 * std::max(maxU - minU, maxV - minV));
+    double widthU = (maxU - minU) + 2.0 * margin;
+    double widthV = (maxV - minV) + 2.0 * margin;
+    double startU = minU - margin;
+    double startV = minV - margin;
+
+    SmPlane* rawPlane = nullptr;
+    SmApiStatus planeStatus = SmApiCreatePlane(SmVector3d(startU, startV, 0.0), widthU, widthV, rawPlane);
+    if (planeStatus != SM_SUCCESS || rawPlane == nullptr) {
+        for (SmCurve* c : allocatedCurves) delete c;
+        outError = MapSmStatus(planeStatus, "createPlanarRegion");
+        return false;
+    }
+
+    // Transform XY plane into the target 3D plane frame
+    double mat[16] = {
+        xAxis[0], xAxis[1], xAxis[2], 0.0,
+        yAxis[0], yAxis[1], yAxis[2], 0.0,
+        zAxis[0], zAxis[1], zAxis[2], 0.0,
+        planeOrigin[0], planeOrigin[1], planeOrigin[2], 1.0,
+    };
+    SmAxis2Placement xform;
+    xform.SetFrom4x4(mat);
+    rawPlane->Transform(xform);
+
+    SmBrep* rawResult = nullptr;
+    // Note: SmApiTrimSurfaceWith3dCurves consumes rawPlane and rawCurves on success.
+    SmApiStatus trimStatus = SmApiTrimSurfaceWith3dCurves(rawPlane, loopCounts, rawCurves, rawResult);
+    ScopedBrep guard(rawResult);
+    if (trimStatus != SM_SUCCESS || !guard) {
+        // Fallback: try SmApiCreatePlanarFaces with freshly cloned curves if single loop
+        if (innerHoleLoops.empty()) {
+            SmTArray<SmCurve*> fbCurves;
+            std::vector<SmCurve*> fbOwned;
+            bool okClone = true;
+            for (const SmCurve* c : outerLoopCurves) {
+                SmBSplineCurve* bs = nullptr;
+                MappedError tmpErr;
+                if (!CloneCurveAsBSpline(c, bs, tmpErr)) {
+                    okClone = false;
+                    break;
+                }
+                fbOwned.push_back(bs);
+                fbCurves.Add(bs);
+            }
+            if (okClone) {
+                SmBrep* fbResult = nullptr;
+                SmApiStatus fbStatus = SmApiCreatePlanarFaces(fbCurves, fbResult);
+                if (fbStatus == SM_SUCCESS && fbResult != nullptr) {
+                    guard.reset(fbResult);
+                } else {
+                    for (SmCurve* c : fbOwned) delete c;
+                }
+            } else {
+                for (SmCurve* c : fbOwned) delete c;
+            }
+        }
+        if (!guard) {
+            outError = MapSmStatus(trimStatus, "createPlanarRegion");
+            return false;
+        }
+    }
+
+    AssignInitialTopologyIds(guard.get());
+    RecordAllCreatedTopology(guard.get(), outResult.changes);
+    outResult.brep = guard.release();
+    return true;
+}
+
+bool RemoveFilletOp(
+    const SmBrep* source,
+    const std::vector<uint32_t>& faceIds,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (source == nullptr) {
+        outError = {"INVALID_HANDLE", "removeFillet: source handle is invalid", 0, faceIds};
+        return false;
+    }
+
+    SmBrep* copyRaw = nullptr;
+    SmApiStatus copyStatus = CopyBrepWithTopologyIds(source, copyRaw);
+    ScopedBrep guard(copyRaw);
+    if (copyStatus != SM_SUCCESS || !guard) {
+        outError = MapSmStatus(copyStatus, "removeFillet");
+        return false;
+    }
+
+    auto session = BeginTopologyTracking(guard.get());
+    SmApiStatus status = SmApiRemoveFillet(guard.get());
+    if (status != SM_SUCCESS) {
+        outError = MapSmStatus(status, "removeFillet", "FILLET_FAILED");
+        outError.failingTopologyIds = faceIds;
+        return false;
+    }
+
+    FinalizeTopologyTracking(std::move(session), guard.get(), outResult.changes);
+    outResult.brep = guard.release();
+    return true;
+}
+
+bool DraftExtrudeOp(
+    const std::vector<const SmCurve*>& profileCurves,
+    double height,
+    double draftAngleDeg,
+    bool capEnds,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (profileCurves.empty()) {
+        outError = {"INVALID_INPUT", "draftExtrude: profileCurves cannot be empty", 0};
+        return false;
+    }
+    if (!std::isfinite(height) || std::abs(height) < 1.0e-9 || !std::isfinite(draftAngleDeg)) {
+        outError = {"INVALID_INPUT", "draftExtrude: invalid height or draftAngleDeg", 0};
+        return false;
+    }
+
+    SmApiGetOrCreateContext();
+    std::vector<ScopedCurve> ownedCurves;
+    SmTArray<SmCurve*> smCurves;
+    for (const SmCurve* c : profileCurves) {
+        if (c == nullptr) {
+            outError = {"INVALID_HANDLE", "draftExtrude: invalid curve handle", 0};
+            return false;
+        }
+        SmBSplineCurve* bs = nullptr;
+        if (!CloneCurveAsBSpline(c, bs, outError)) {
+            return false;
+        }
+        ownedCurves.emplace_back(bs);
+        smCurves.Add(bs);
+    }
+
+    SmBrep* rawResult = nullptr;
+    SmApiStatus status = SmApiCreateDraftSweep(
+        smCurves, height, draftAngleDeg, 0, capEnds ? 3 : 0, rawResult
+    );
+    if (status != SM_SUCCESS || rawResult == nullptr) {
+        status = SmApiCreateTaperExtrude(
+            smCurves, height, draftAngleDeg, capEnds ? 3 : 0, FALSE, rawResult
+        );
+    }
+    ScopedBrep guard(rawResult);
+    if (status != SM_SUCCESS || !guard) {
+        outError = MapSmStatus(status, "draftExtrude");
+        return false;
+    }
+
+    AssignInitialTopologyIds(guard.get());
+    RecordAllCreatedTopology(guard.get(), outResult.changes);
+    outResult.brep = guard.release();
+    return true;
+}
+
+bool PushPullPlanarFaceOp(
+    const SmBrep* source,
+    uint32_t faceId,
+    double distance,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    outResult = SolidOpResult{};
+    if (source == nullptr) {
+        outError = {"INVALID_HANDLE", "pushPullPlanarFace: source handle is invalid", 0};
+        return false;
+    }
+    if (!std::isfinite(distance)) {
+        outError = {"INVALID_INPUT", "pushPullPlanarFace: distance must be finite", 0};
+        return false;
+    }
+    if (std::abs(distance) < 1.0e-9) {
+        SmBrep* copyRaw = nullptr;
+        SmApiStatus copyStatus = CopyBrepWithTopologyIds(source, copyRaw);
+        if (copyStatus != SM_SUCCESS || copyRaw == nullptr) {
+            outError = MapSmStatus(copyStatus, "pushPullPlanarFace");
+            return false;
+        }
+        outResult.brep = copyRaw;
+        return true;
+    }
+
+    FaceInfoData faceInfo;
+    if (!GetFaceInfo(const_cast<SmBrep*>(source), faceId, faceInfo, outError)) {
+        return false;
+    }
+    if (!faceInfo.isPlanar) {
+        outError = {"INVALID_INPUT", "pushPullPlanarFace: target face is not planar", 0, {faceId}};
+        return false;
+    }
+
+    SmFace* targetFace = FindFaceByTopologyId(source, faceId);
+    if (targetFace == nullptr) {
+        outError = {"INVALID_HANDLE", "pushPullPlanarFace: faceId not found", 0, {faceId}};
+        return false;
+    }
+
+    // Extract boundary edge curves of the target face
+    SmTArray<SmEdge*> faceEdges;
+    targetFace->GetEdges(faceEdges);
+    if (faceEdges.GetSize() == 0) {
+        outError = {"DEGENERATE_GEOMETRY", "pushPullPlanarFace: face has no boundary edges", 0, {faceId}};
+        return false;
+    }
+
+    SmApiGetOrCreateContext();
+    std::vector<ScopedCurve> ownedCurves;
+    SmTArray<SmCurve*> smCurves;
+    for (ULONG i = 0; i < faceEdges.GetSize(); ++i) {
+        SmCurve* c = faceEdges[i]->GetCurve();
+        if (c == nullptr) continue;
+        SmBSplineCurve* bs = nullptr;
+        if (!CloneCurveAsBSpline(c, bs, outError)) {
+            return false;
+        }
+        ownedCurves.emplace_back(bs);
+        smCurves.Add(bs);
+    }
+    if (smCurves.GetSize() == 0) {
+        outError = {"DEGENERATE_GEOMETRY", "pushPullPlanarFace: failed to extract face loop curves", 0, {faceId}};
+        return false;
+    }
+
+    Vec3 n = faceInfo.normalAtCentroid;
+    Vec3 nUnit;
+    if (!Normalize(n, nUnit)) {
+        outError = {"DEGENERATE_GEOMETRY", "pushPullPlanarFace: invalid face normal", 0, {faceId}};
+        return false;
+    }
+
+    // Small overlap epsilon eliminates coplanar-face boolean degeneracy while keeping exact target volume.
+    constexpr double kOverlap = 1.0e-3;
+    Vec3 sweepDir = (distance > 0.0) ? nUnit : Vec3{-nUnit[0], -nUnit[1], -nUnit[2]};
+    double sweepLen = std::abs(distance) + kOverlap;
+
+    // Shift profile curves backward along sweepDir by kOverlap so prism overlaps the target face cleanly
+    double mat[16] = {
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        -sweepDir[0] * kOverlap, -sweepDir[1] * kOverlap, -sweepDir[2] * kOverlap, 1.0,
+    };
+    SmAxis2Placement shift;
+    shift.SetFrom4x4(mat);
+    for (auto& c : ownedCurves) {
+        c->Transform(shift);
+    }
+
+    SmBrep* rawPrism = nullptr;
+    SmApiStatus sweepStatus = SmApiCreateLinearSweep(
+        smCurves,
+        SmVector3d(sweepDir[0], sweepDir[1], sweepDir[2]),
+        sweepLen,
+        TRUE,
+        rawPrism
+    );
+    ScopedBrep prismGuard(rawPrism);
+    if (sweepStatus != SM_SUCCESS || !prismGuard) {
+        outError = MapSmStatus(sweepStatus, "pushPullPlanarFace");
+        return false;
+    }
+
+    AssignInitialTopologyIds(prismGuard.get());
+    BooleanOpKind boolKind = (distance > 0.0) ? BooleanOpKind::Union : BooleanOpKind::Subtract;
+    return BooleanOp(boolKind, source, {prismGuard.get()}, outResult, outError);
 }
 
 }  // namespace crane::smlib

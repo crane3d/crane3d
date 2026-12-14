@@ -1,10 +1,8 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
-import { GeometryFactory } from '../../command/GeometryFactory';
-import { composeMainName, point2point } from '../../util/Conversion';
+import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import { MultiBooleanFactory } from "../boolean/BooleanFactory";
 import { PossiblyBooleanFactory } from "../boolean/PossiblyBooleanFactory";
-import { X, Y } from "../../util/Constants";
 
 export interface EditCylinderParams {
     radius: number;
@@ -22,28 +20,34 @@ export default class CylinderFactory extends GeometryFactory implements Cylinder
     p1!: THREE.Vector3;
     p2!: THREE.Vector3;
 
-    private names = new c3d.SNameMaker(composeMainName(c3d.CreatorType.ElementarySolid, this.db.version), c3d.ESides.SideNone, 0);
-
     private readonly Z = new THREE.Vector3();
     private readonly _radius = new THREE.Vector3();
 
-    async calculate() {
-        const { p0: base, p2: height } = this;
-
-        const { Z, _radius } = this;
+    async calculate(): Promise<HandleRef> {
+        const { p0: base, Z, _radius } = this;
 
         Z.copy(this.p2).sub(this.p0);
+        const height = Z.length();
         const radius = _radius.copy(this.p1).sub(this.p0).length();
 
-        _radius.copy(Z).cross(X);
-        if (_radius.lengthSq() < 10e-5) _radius.copy(Z).cross(Y);
+        if (height < 1e-6 || radius < 1e-6) {
+            throw new ValidationError("invalid cylinder dimensions");
+        }
 
-        _radius.normalize().multiplyScalar(radius).add(base);
+        const axis = Z.clone().divideScalar(height);
+        const kernel = getKernel();
+        const queue = getKernelQueue();
 
-        const points = [point2point(base), point2point(height), point2point(_radius)]
-
-        const sphere = c3d.ActionSolid.ElementarySolid(points, c3d.ElementaryShellType.Cylinder, this.names);
-        return sphere;
+        return queue.enqueue(() => {
+            const res = kernel.primitives.createCylinder({
+                origin: [base.x, base.y, base.z],
+                axis: [axis.x, axis.y, axis.z],
+                radius,
+                height,
+            });
+            if (!res.ok) throw new ValidationError(res.error.message);
+            return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+        }, { channelId: 'preview:primitive' });
     }
 }
 
@@ -66,7 +70,7 @@ export class EditableCylinderFactory extends GeometryFactory implements Cylinder
     }
     private readonly _radius = new THREE.Vector3();
     set radius(r: number) {
-        const { _radius, radialAxis, p0, p1 } = this;
+        const { _radius, radialAxis, p0 } = this;
         _radius.copy(radialAxis).multiplyScalar(r).add(p0);
     }
 

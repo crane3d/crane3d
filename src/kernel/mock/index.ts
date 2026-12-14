@@ -267,6 +267,14 @@ export class MockKernel implements IKernel {
         joinCurves: () => notImplemented('joinCurves'),
         sampleCurve: () => notImplemented('sampleCurve'),
         evaluateCurve: () => notImplemented('evaluateCurve'),
+        extractEdgeCurve: () => notImplemented('extractEdgeCurve'),
+        trimCurve: () => notImplemented('trimCurve'),
+        splitCurve: () => notImplemented('splitCurve'),
+        blendCurves: () => notImplemented('blendCurves'),
+        filletCurves: () => notImplemented('filletCurves'),
+        projectCurveToPlane: () => notImplemented('projectCurveToPlane'),
+        getCurveControlPoints: () => notImplemented('getCurveControlPoints'),
+        editCurveControlPoints: () => notImplemented('editCurveControlPoints'),
     };
 
     readonly solids: IKernelSolids = {
@@ -287,6 +295,9 @@ export class MockKernel implements IKernel {
         removeFillet: () => notImplemented('removeFillet'),
         draftExtrude: () => notImplemented('draftExtrude'),
         pushPullPlanarFace: () => notImplemented('pushPullPlanarFace'),
+        cutBrep: () => notImplemented('cutBrep'),
+        extendShell: () => notImplemented('extendShell'),
+        draftFaces: () => notImplemented('draftFaces'),
     };
 
     readonly queries: IKernelQueries = {
@@ -365,10 +376,11 @@ export class MockKernel implements IKernel {
         },
         closestPointOnCurve: () => notImplemented('closestPointOnCurve'),
         closestPointOnFace: () => notImplemented('closestPointOnFace'),
-        intersectAxes: () => notImplemented('intersectAxes'),
         intersectCurves: () => notImplemented('intersectCurves'),
         intersectCurveBrep: () => notImplemented('intersectCurveBrep'),
         classifyPointInSolid: () => notImplemented('classifyPointInSolid'),
+        getCurveCanonicalInfo: () => notImplemented('getCurveCanonicalInfo'),
+        evaluateCurveDerivatives: () => notImplemented('evaluateCurveDerivatives'),
     };
 
     readonly tessellation: IKernelTessellation = {

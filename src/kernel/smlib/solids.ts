@@ -45,6 +45,7 @@ export class SmlibSolids implements IKernelSolids {
         readonly cutter?: RawHandle;
         readonly planeOrigin?: Vec3;
         readonly planeNormal?: Vec3;
+        readonly removeCutPortions?: boolean;
     }): KernelResult<SolidOperationOutput> {
         return this.binding.cutBrep(params);
     }
@@ -153,5 +154,23 @@ export class SmlibSolids implements IKernelSolids {
         readonly distance: number;
     }): KernelResult<SolidOperationOutput> {
         return this.binding.pushPullPlanarFace(params);
+    }
+
+    extendShell(params: {
+        readonly handle: RawHandle;
+        readonly distance: number;
+        readonly continuity?: number;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.extendShell(params);
+    }
+
+    draftFaces(params: {
+        readonly handle: RawHandle;
+        readonly faceIds: readonly number[];
+        readonly neutralOrigin: Vec3;
+        readonly pullDirection: Vec3;
+        readonly angleRad: number;
+    }): KernelResult<SolidOperationOutput> {
+        return this.binding.draftFaces(params);
     }
 }

@@ -122,6 +122,7 @@ const totals = {
   instanceofCheck: 0,
   otherDirectRef: 0,
   legacyMethod: 0,
+  boundaryViolation: 0,
 };
 
 function addFinding(relPath, line, category, code) {
@@ -135,6 +136,7 @@ function addFinding(relPath, line, category, code) {
       instanceofCheck: 0,
       otherDirectRef: 0,
       legacyMethod: 0,
+      boundaryViolation: 0,
       items: [],
     });
   }
@@ -257,6 +259,18 @@ for (const file of files) {
   }
 
   visit(sf);
+
+  // 4. Architectural boundary guards for src/commands/ & src/editor/
+  if (relPath.startsWith('src/commands/') || relPath.startsWith('src/editor/')) {
+    const hasSampleCurve = /\.sampleCurve\s*\(/.test(src);
+    const hasCurveRebuild = /\.(createInterpolatedSpline|createLine)\s*\(/.test(src);
+    if (relPath.startsWith('src/commands/') && hasSampleCurve && hasCurveRebuild) {
+      addFinding(relPath, 1, 'boundaryViolation', 'sampleCurve combined with JS curve reconstruction in command factory (use native SMLib curve ops)');
+    }
+    if (/function\s+createHalfSpaceBox\b/.test(src)) {
+      addFinding(relPath, 1, 'boundaryViolation', 'createHalfSpaceBox hack detected (use native SMLib cutBrep plane cutting)');
+    }
+  }
 }
 
 const sortedFiles = Array.from(perFile.values()).sort((a, b) => b.total - a.total);
@@ -274,6 +288,7 @@ if (jsonOutput) {
   console.log(`  - instanceof checks:             ${totals.instanceofCheck}`);
   console.log(`  - other direct refs:             ${totals.otherDirectRef}`);
   console.log(`  - candidate legacy methods:      ${totals.legacyMethod}`);
+  console.log(`  - boundary violations:           ${totals.boundaryViolation}`);
   console.log('\nBy file:');
   for (const f of sortedFiles) {
     const direct = f.constructor + f.staticCall + f.instanceofCheck + f.otherDirectRef;

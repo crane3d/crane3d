@@ -20,6 +20,17 @@
 
 ## Detailed Development Log
 
+### 2026-12-14 — Windows SMLib Build and Submodule Checkout Fixes
+
+- **Changes**:
+  - Renamed the static CMake target to `smlib_kernel` so it and the `smlib` addon generate distinct Visual Studio projects on case-insensitive filesystems.
+  - Moved the `usd-brep` gitlink from `vendor/` to `external/` to match `.gitmodules` and the CMake source path, keeping the pinned revision `9701dd0c`.
+- **Verification**:
+  - Reproduced `MSB4006` with a fresh Visual Studio 2022 build directory and verified the corrected project dependency chain after renaming the static target.
+  - `git submodule update --init --recursive` and `git submodule status --recursive` succeed with `external/usd-brep` at the pinned revision.
+  - `yarn build:smlib` succeeds on Windows with MSVC 19.44 and Node.js 22.19.0, producing `build/Release/smlib.node`.
+  - `yarn test:smlib:cpp` passes the C++ smoke and unit tests. The Jest kernel suites pass all 57 tests across 12 suites using the rebuilt addon.
+
 ### 2026-12-14 — Test Completion Plan P0 (Batch 2: `Move.test.ts` Green & `ArrayFactory` Fixes)
 
 - **Changes**:

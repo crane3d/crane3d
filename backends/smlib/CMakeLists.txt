@@ -47,9 +47,10 @@ file(GLOB SMLIB_SOURCES CONFIGURE_DEPENDS "${SMLIB_SRC_DIR}/*.cpp")
 # Exclude Windows DLL entry point when building as a static library.
 list(FILTER SMLIB_SOURCES EXCLUDE REGEX ".*/SmDllMain\\.cpp$")
 
-add_library(SMLib STATIC ${SMLIB_SOURCES})
-target_include_directories(SMLib SYSTEM PUBLIC "${SMLIB_INC_DIR}")
-target_compile_definitions(SMLib
+# Keep the static library name distinct from the addon on case-insensitive filesystems.
+add_library(smlib_kernel STATIC ${SMLIB_SOURCES})
+target_include_directories(smlib_kernel SYSTEM PUBLIC "${SMLIB_INC_DIR}")
+target_compile_definitions(smlib_kernel
     PUBLIC
         NOMINMAX
         $<$<CONFIG:Debug>:_DEBUG>
@@ -61,7 +62,7 @@ target_compile_definitions(SMLib
 )
 
 if(MSVC)
-    target_compile_options(SMLib PRIVATE
+    target_compile_options(smlib_kernel PRIVATE
         /utf-8
         /bigobj
         /W1
@@ -72,7 +73,7 @@ if(MSVC)
         /wd4305
     )
 else()
-    target_compile_options(SMLib PRIVATE
+    target_compile_options(smlib_kernel PRIVATE
         -Wno-write-strings
         -Wno-unused-variable
         -Wno-unused-but-set-variable
@@ -80,7 +81,7 @@ else()
     )
     if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$" OR APPLE)
         # Keep multiply-add rounding consistent with x86_64/Windows (matches premake5.lua).
-        target_compile_options(SMLib PRIVATE -ffp-contract=off)
+        target_compile_options(smlib_kernel PRIVATE -ffp-contract=off)
     endif()
 endif()
 
@@ -91,7 +92,7 @@ file(GLOB SM_API_SOURCES CONFIGURE_DEPENDS "${SM_API_SRC_DIR}/*.cpp")
 
 add_library(SM_API STATIC ${SM_API_SOURCES})
 target_include_directories(SM_API SYSTEM PUBLIC "${SM_API_INC_DIR}")
-target_link_libraries(SM_API PUBLIC SMLib)
+target_link_libraries(SM_API PUBLIC smlib_kernel)
 # Define SM_API_EXPORTS publicly so Windows consumers of static SM_API never
 # expand SMAPI_EXPORT to __declspec(dllimport).
 target_compile_definitions(SM_API

@@ -127,7 +127,20 @@ else()
 endif()
 
 # ------------------------------------------------------------------------------
-# Standalone C++ smoke test target
+# Shared C++ core sources (compiled without N-API for C++ unit tests, and with
+# CRANE_SMLIB_NAPI for the Node-API addon)
+# ------------------------------------------------------------------------------
+set(SMLIB_BACKEND_CORE_SOURCES
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/handle_table.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/error_mapper.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/topology_id.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ops_primitives.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/ops_queries.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/tessellator.cc"
+)
+
+# ------------------------------------------------------------------------------
+# Standalone C++ smoke & unit test targets
 # ------------------------------------------------------------------------------
 if(BUILD_CPP_TESTS)
     add_executable(smlib_smoke
@@ -139,15 +152,93 @@ if(BUILD_CPP_TESTS)
     else()
         target_compile_options(smlib_smoke PRIVATE -Wall -Wextra)
     endif()
+
+    add_executable(smlib_unit_tests
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit_tests.cpp"
+        ${SMLIB_BACKEND_CORE_SOURCES}
+    )
+    target_include_directories(smlib_unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+    target_link_libraries(smlib_unit_tests PRIVATE SM_API)
+    if(MSVC)
+        target_compile_options(smlib_unit_tests PRIVATE /utf-8 /W3 /wd4996)
+    else()
+        target_compile_options(smlib_unit_tests PRIVATE -Wall -Wextra)
+    endif()
 endif()
 
 # ------------------------------------------------------------------------------
-# Node-API native addon target (implemented in Task T0.3)
+# Node-API native addon target: smlib.node
 # ------------------------------------------------------------------------------
 if(BUILD_NAPI_ADDON)
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/addon.cc")
-        message(STATUS "N-API addon sources found; configure N-API target here.")
+    set(NODE_INCLUDE_DIR "")
+    if(DEFINED CMAKE_JS_INC AND NOT "${CMAKE_JS_INC}" STREQUAL "")
+        set(NODE_INCLUDE_DIR ${CMAKE_JS_INC})
     else()
-        message(STATUS "BUILD_NAPI_ADDON=ON requested, but src/addon.cc does not exist yet (scheduled for T0.3).")
+        execute_process(
+            COMMAND node -p "const path=require('path'); path.resolve(path.dirname(process.execPath), '..', 'include', 'node')"
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
+            OUTPUT_VARIABLE DETECTED_NODE_INC
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+        )
+        if(EXISTS "${DETECTED_NODE_INC}/node_api.h")
+            set(NODE_INCLUDE_DIR "${DETECTED_NODE_INC}")
+        elseif(EXISTS "/usr/include/node/node_api.h")
+            set(NODE_INCLUDE_DIR "/usr/include/node")
+        else()
+            message(FATAL_ERROR "Could not locate node_api.h. Set CMAKE_JS_INC or ensure node headers are installed.")
+        endif()
     endif()
+
+    execute_process(
+        COMMAND node -p "require('path').dirname(require.resolve('node-addon-api/napi.h'))"
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../.."
+        OUTPUT_VARIABLE NODE_ADDON_API_DIR
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    string(REPLACE "\"" "" NODE_ADDON_API_DIR "${NODE_ADDON_API_DIR}")
+    if(NOT EXISTS "${NODE_ADDON_API_DIR}/napi.h")
+        set(NODE_ADDON_API_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../node_modules/node-addon-api")
+    endif()
+
+    add_library(smlib SHARED
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/addon.cc"
+        ${SMLIB_BACKEND_CORE_SOURCES}
+    )
+    set_target_properties(smlib PROPERTIES
+        PREFIX ""
+        SUFFIX ".node"
+    )
+    target_include_directories(smlib
+        PRIVATE
+            "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        SYSTEM PRIVATE
+            ${NODE_INCLUDE_DIR}
+            "${NODE_ADDON_API_DIR}"
+    )
+    target_compile_definitions(smlib PRIVATE
+        CRANE_SMLIB_NAPI=1
+        NAPI_VERSION=8
+    )
+    target_link_libraries(smlib PRIVATE SM_API)
+
+    if(DEFINED CMAKE_JS_LIB AND NOT "${CMAKE_JS_LIB}" STREQUAL "")
+        target_link_libraries(smlib PRIVATE ${CMAKE_JS_LIB})
+    endif()
+
+    if(APPLE)
+        target_link_options(smlib PRIVATE -undefined dynamic_lookup)
+    endif()
+
+    if(MSVC)
+        target_compile_options(smlib PRIVATE /utf-8 /W3 /wd4996)
+    else()
+        target_compile_options(smlib PRIVATE -Wall -Wextra)
+    endif()
+
+    set(SMLIB_OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../build/Release")
+    add_custom_command(TARGET smlib POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${SMLIB_OUTPUT_DIR}"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:smlib>" "${SMLIB_OUTPUT_DIR}/smlib.node"
+        COMMENT "Copying smlib.node to ${SMLIB_OUTPUT_DIR}/smlib.node"
+    )
 endif()

@@ -1,0 +1,81 @@
+#pragma once
+
+#include "common.h"
+#include "error_mapper.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+class SmBrep;
+class SmFace;
+
+namespace crane::smlib {
+
+struct MassPropertiesData {
+    double volume = 0.0;
+    double surfaceArea = 0.0;
+    Vec3 centroid = {0.0, 0.0, 0.0};
+    BoundingBox3 boundingBox = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    uint32_t faceCount = 0;
+    uint32_t edgeCount = 0;
+    uint32_t vertexCount = 0;
+    uint32_t shellCount = 0;
+    bool isClosed = false;
+    bool isManifold = false;
+};
+
+struct FaceInfoData {
+    uint32_t faceId = 0;
+    std::string surfaceType = "other";
+    double area = 0.0;
+    Vec3 centroid = {0.0, 0.0, 0.0};
+    Vec3 normalAtCentroid = {0.0, 0.0, 1.0};
+    bool isPlanar = false;
+    bool hasPlane = false;
+    Vec3 planeOrigin = {0.0, 0.0, 0.0};
+    Vec3 planeNormal = {0.0, 0.0, 1.0};
+    std::vector<uint32_t> adjacentEdgeIds;
+};
+
+struct EdgeInfoData {
+    uint32_t edgeId = 0;
+    std::string curveType = "other";
+    double length = 0.0;
+    bool isClosed = false;
+    Vec3 startPoint = {0.0, 0.0, 0.0};
+    Vec3 endPoint = {0.0, 0.0, 0.0};
+    Vec3 midpoint = {0.0, 0.0, 0.0};
+    std::vector<uint32_t> adjacentFaceIds;
+};
+
+// Returns +1.0 if SmFace's surface normal points outward, -1.0 if inward.
+double GetFaceOutwardNormalSign(const SmFace* face);
+
+bool ComputeMassProperties(
+    SmBrep* brep,
+    MassPropertiesData& outProps,
+    MappedError& outError
+);
+
+bool GetBoundingBox(
+    const SmBrep* brep,
+    BoundingBox3& outBox,
+    MappedError& outError
+);
+
+bool GetFaceInfo(
+    SmBrep* brep,
+    uint32_t faceId,
+    FaceInfoData& outInfo,
+    MappedError& outError
+);
+
+bool GetEdgeInfo(
+    SmBrep* brep,
+    uint32_t edgeId,
+    EdgeInfoData& outInfo,
+    MappedError& outError
+);
+
+}  // namespace crane::smlib

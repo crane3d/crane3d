@@ -139,3 +139,4 @@ SCRATCH
 
 # SMLib CMake temporary build directory
 backends/smlib/build/
+/build/Release/smlib.node

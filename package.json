@@ -25,7 +25,7 @@
         "backtrace-lib": "dsymutil vendor/c3d/Debug/libc3d.dylib -o build/release/libc3d.dSYM && zip -r build/release/libc3d.zip build/release/libc3d.dSYM && curl --data-binary @build/release/libc3d.zip -H 'Expect:' \"https://blurbs.sp.backtrace.io:6098/post?format=symbols&token=$(cat backtrace-access-token.txt)\"",
         "bench": "yarn test Performance",
         "build:smlib": "cmake -S backends/smlib -B backends/smlib/build -DBUILD_NAPI_ADDON=ON -DBUILD_CPP_TESTS=OFF && cmake --build backends/smlib/build --config Release --parallel",
-        "test:smlib:cpp": "cmake -S backends/smlib -B backends/smlib/build -DBUILD_NAPI_ADDON=OFF -DBUILD_CPP_TESTS=ON && cmake --build backends/smlib/build --config Release --target smlib_smoke --parallel && node -e \"const cp=require('child_process'),p=require('path');cp.execFileSync(p.join('backends','smlib','build','Release',process.platform==='win32'?'smlib_smoke.exe':'smlib_smoke'),{stdio:'inherit'});\""
+        "test:smlib:cpp": "cmake -S backends/smlib -B backends/smlib/build -DBUILD_NAPI_ADDON=OFF -DBUILD_CPP_TESTS=ON && cmake --build backends/smlib/build --config Release --target smlib_smoke smlib_unit_tests --parallel && node -e \"const cp=require('child_process'),p=require('path'),ext=process.platform==='win32'?'.exe':'';for(const t of['smlib_smoke','smlib_unit_tests'])cp.execFileSync(p.join('backends','smlib','build','Release',t+ext),{stdio:'inherit'});\""
     },
     "keywords": [],
     "author": {
@@ -53,7 +53,7 @@
         "@types/event-kit": "^2.4.0",
         "@types/jest": "^29.5.14",
         "@types/node": "^22.7.7",
-        "@types/signals": "^1.0.0",
+        "@types/signals": "^1.0.1",
         "@types/stats.js": "^0.17.0",
         "@types/three": "0.139.0",
         "@types/webpack-env": "^1.16.2",
@@ -69,7 +69,7 @@
         "electron": "^19.1.9",
         "eslint": "^9.39.5",
         "eslint-plugin-import": "^2.32.0",
-        "file-loader": "^2.0.0",
+        "file-loader": "^6.2.0",
         "fork-ts-checker-webpack-plugin": "^9.2.4",
         "fs-extra": "^11.4.1",
         "jest": "^29.7.0",

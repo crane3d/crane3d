@@ -20,6 +20,18 @@
 
 ## Detailed Development Log
 
+### 2026-12-14 — Test Completion Plan P0 (Batch 3: `TransformCurve` C++ Support, Lazy `SNameMaker`, `Array` & `Loft` Green)
+
+- **Changes**:
+  - Implemented `TransformCurve` in `backends/smlib/src/ops_curves.h` and `backends/smlib/src/ops_curves.cc` (using `CloneCurveAsBSpline` + `SmCurve::Transform` with rigid `SmAxis2Placement` and optional non-uniform scale vector) and updated `TransformHandleFn` in `backends/smlib/src/addon.cc` to support both `SmBrep*` and `SmCurve*` handles.
+  - Added analytical test for `kernel.lifecycle.transformHandle` on curves (combined translation, 90° Z-rotation, and non-uniform scaling) in `__tests__/kernel/analytical/untested-methods.test.ts`.
+  - Converted eager `new gk.SNameMaker(...)` class field initializers to lazy getters in `src/commands/loft/LoftFactory.ts`, `src/commands/modifyface/DraftSolidFactory.ts`, and `src/commands/hole/SlotFactory.ts` so SMLib `HandleRef` paths run without throwing `KernelNotMigratedError` during construction.
+  - Updated `__tests__/commands/Loft.test.ts` to account for smooth degree-2 B-spline overshoot on the 3-circle loft (`r=1, 3, 2`) and added an exact 2-circle linear loft test (`r=1` to `r=2`).
+  - Added `__tests__/commands/Array.test.ts` and `__tests__/commands/Loft.test.ts` to `jest.ci.config.ts` and updated `AGENTS.md` and `docs/plans/tests.md`.
+- **Verification**:
+  - Rebuilt `smlib.node` cleanly via `cmake --build backends/smlib/build --config Release --parallel`.
+  - `yarn ci` passes **50/50 test suites (325 passed, 2 skipped, 0 failed)** in `26.673 s`.
+
 ### 2026-12-14 — Test Completion Plan P0 (Batch 2: `Move.test.ts` Green & `ArrayFactory` Fixes)
 
 - **Changes**:

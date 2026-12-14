@@ -1,5 +1,6 @@
 import { Signal } from "signals";
 import * as c3d from '../kernel/kernel';
+import { HandleRef } from '../kernel/index';
 import { Measure } from "../components/stats/Measure";
 import { DatabaseLike, MaterialOverride, TemporaryObject } from "../editor/DatabaseLike";
 import { EditorSignals } from '../editor/EditorSignals';
@@ -100,29 +101,37 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
         } finally {
             stats.end();
         }
+        const geometries = toArray(result);
         if (abortEarly()) {
+            for (const g of geometries) {
+                if (g instanceof HandleRef) g.release();
+            }
             return Promise.resolve([]);
         }
 
         // 2. Asynchronously compute the mesh for temporary items.
-        const geometries = toArray(result);
         const zipped = this.zip(this.originalItems, geometries, this.shouldHideOriginalItemDuringUpdate);
 
         const toHide = [];
-        for (const [from, to] of zipped) {
-            if (from === undefined) {
-                temps.push(this.db.addTemporaryItem(to!));
-            } else if (to === undefined) {
-                toHide.push(from);
-            } else {
-                temps.push(this.db.replaceWithTemporaryItem(from, to));
+        try {
+            for (const [from, to] of zipped) {
+                if (from === undefined) {
+                    temps.push(this.db.addTemporaryItem(to!));
+                } else if (to === undefined) {
+                    toHide.push(from);
+                } else {
+                    temps.push(this.db.replaceWithTemporaryItem(from, to));
+                }
+            }
+            // 3. When all async work is complete, we can safely show/hide items to the user;
+            // The specific order of operations is designed to avoid any flicker: compute
+            // everything async, then sync show/hide objects when all data is ready.
+            var finished = await Promise.all(temps);
+        } finally {
+            for (const g of geometries) {
+                if (g instanceof HandleRef) g.release();
             }
         }
-
-        // 3. When all async work is complete, we can safely show/hide items to the user;
-        // The specific order of operations is designed to avoid any flicker: compute
-        // everything async, then sync show/hide objects when all data is ready.
-        const finished = await Promise.all(temps);
 
         // 3.a. Bring the original items to the correct state
         this.restoreOriginalItems();
@@ -142,19 +151,25 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
     }
 
     protected async doCommit(): Promise<visual.Item | visual.Item[]> {
+        let geometries: (c3d.Item | HandleRef)[] = [];
         try {
             const unarray = await this.calculate();
-            const geometries = toArray(unarray);
-            let detached: c3d.Item[] = [];
-            const names = new c3d.SNameMaker(c3d.CreatorType.DetachSolid, c3d.ESides.SideNone, 0);
-            for (const item of geometries) {
-                if (item instanceof c3d.Solid) {
-                    const { parts } = c3d.ActionSolid.DetachParts(item, false, names);
-                    detached = detached.concat(parts);
-                    detached.push(item);
-                } else {
-                    detached.push(item);
+            geometries = toArray(unarray);
+            let detached: (c3d.Item | HandleRef)[] = [];
+            const hasLegacySolid = geometries.some(item => !(item instanceof HandleRef) && item instanceof c3d.Solid);
+            if (hasLegacySolid) {
+                const names = new c3d.SNameMaker(c3d.CreatorType.DetachSolid, c3d.ESides.SideNone, 0);
+                for (const item of geometries) {
+                    if (!(item instanceof HandleRef) && item instanceof c3d.Solid) {
+                        const { parts } = c3d.ActionSolid.DetachParts(item, false, names);
+                        detached = detached.concat(parts);
+                        detached.push(item);
+                    } else {
+                        detached.push(item);
+                    }
                 }
+            } else {
+                detached = geometries;
             }
             const promises = [];
             const zipped = this.zip(this.originalItems, detached, this.shouldRemoveOriginalItemOnCommit);
@@ -171,6 +186,9 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
             const result = await Promise.all(promises);
             return dearray(result, unarray);
         } finally {
+            for (const item of geometries) {
+                if (item instanceof HandleRef) item.release();
+            }
             await Promise.resolve(); // This removes flickering when rendering. // FIXME: is that still true?
             this.finalize();
         }
@@ -194,7 +212,7 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
 
     dispose() { }
 
-    private zip(originals: visual.Item[], replacements: c3d.Item[], shouldRemoveOriginal: boolean) {
+    private zip(originals: visual.Item[], replacements: (c3d.Item | HandleRef)[], shouldRemoveOriginal: boolean) {
         if (shouldRemoveOriginal) {
             return zip(originals, replacements);
         } else {
@@ -202,11 +220,11 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
         }
     }
 
-    calculate(options?: any): Promise<c3d.Item | c3d.Item[]> { throw new Error("Implement this for simple factories"); }
+    calculate(options?: any): Promise<c3d.Item | HandleRef | (c3d.Item | HandleRef)[]> { throw new Error("Implement this for simple factories"); }
     calculatePhantoms(): Promise<PhantomInfo[]> { return Promise.resolve([]) }
 
     protected get cacheKey(): string | undefined { return undefined }
-    calculateWithCache(options?: any): Promise<c3d.Item | c3d.Item[]> {
+    calculateWithCache(options?: any): Promise<c3d.Item | HandleRef | (c3d.Item | HandleRef)[]> {
         let result;
         const cacheKey = this.cacheKey;
         if (cacheKey !== undefined) {
@@ -245,7 +263,6 @@ export abstract class GeometryFactory extends AbstractGeometryFactory {
             case 'updated': {
                 const state: State = { tag: 'updating', hasNext: false, step: 'begin' };
                 this.state = state;
-                c3d.Mutex.EnterParallelRegion();
                 try {
                     const phantoms = this.doPhantoms(abortEarly);
                     const temps = this.doUpdate(abortEarly);
@@ -265,7 +282,6 @@ export abstract class GeometryFactory extends AbstractGeometryFactory {
                 } catch (e) {
                     this.state.failed = e ?? new Error("unknown error");
                 } finally {
-                    c3d.Mutex.ExitParallelRegion();
 
                     await this.continueUpdatingIfMoreWork();
                 }
@@ -276,9 +292,7 @@ export abstract class GeometryFactory extends AbstractGeometryFactory {
                 if (state.hasNext) console.warn("Dropping job because of latency");
                 if (state.step === 'phantoms-completed') {
                     state.step = 'begin';
-                    c3d.Mutex.EnterParallelRegion();
-                    await this.doPhantoms(abortEarly);
-                    c3d.Mutex.ExitParallelRegion();
+                        await this.doPhantoms(abortEarly);
                     if (state.step === 'begin') state.step = state.step = 'phantoms-completed';
                     else state.step = 'all-completed';
                 }
@@ -346,9 +360,7 @@ export abstract class GeometryFactory extends AbstractGeometryFactory {
             case 'failed':
             case 'updating':
                 try {
-                    c3d.Mutex.EnterParallelRegion();
-                    const result = await this.doCommit();
-                    c3d.Mutex.ExitParallelRegion();
+                        const result = await this.doCommit();
                     this.state = { tag: 'committed' };
                     this.signals.factoryCommitted.dispatch();
                     return result;
@@ -422,4 +434,4 @@ export class NoOpError extends ValidationError {
 type SubStep = 'begin' | 'phantoms-completed' | 'calculate-completed' | 'all-completed';
 
 export type PhantomInfo = { phantom: c3d.Item, material: MaterialOverride, ancestor?: visual.Item }
-export type GeometryFactoryCache = Map<string, Promise<c3d.Item | c3d.Item[]>>;
+export type GeometryFactoryCache = Map<string, Promise<c3d.Item | HandleRef | (c3d.Item | HandleRef)[]>>;

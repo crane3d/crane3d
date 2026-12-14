@@ -1,0 +1,115 @@
+# Plasticity SMLib Migration — Development Progress & Changelog
+
+> Reference Plan: `docs/plans/smlib.md`
+> Repository: `crane3d/plasticity` (`master`)
+> Last Updated: 2026-12-14
+
+---
+
+## Overall Milestone Progress
+
+| Phase | Scope | Tasks | Status |
+| :--- | :--- | :--- | :--- |
+| **Phase 0** | External submodule, pure C++ build & `smlib.node` prototype | `T0.1`, `T0.2`, `T0.3`, `T0.4` | **Completed (4/4)** |
+| **Phase 1** | Sever `c3d.node`, connect visual/editor stack to SMLib & Electron 35 LTS | `T1.1`, `T1.2`, `T1.3`, `T1.4` | **Completed (4/4)** |
+| **Phase 2** | MVP modeling loop vertical slice (topology tracking, curves, booleans, snaps, `.smb`) | `T2.1`, `T2.2`, `T2.3`, `T2.4`, `T2.5` | Pending (0/5) |
+| **Phase 3** | Advanced features, 2D DCEL region engine & STEP/IGES | `T3.1`, `T3.2`, `T3.3` | Pending (0/3) |
+| **Phase 4** | Full C3D asset removal & cross-platform CI closure | `T4.1`, `T4.2` | Pending (0/2) |
+
+---
+
+## Detailed Development Log
+
+### 2026-12-14 — Phase 1 Completed (`T1.1` – `T1.4`)
+
+#### `T1.4` Upgrade `electron` to `35.x` LTS and wire `smlib.node` into packaging & CI
+- **Commits (`origin/master`)**: `fb949d59`, `1244086d`, `c31e4255`
+- **Changes**:
+  - Upgraded `electron` in `package.json` from `^19.1.9` to `^35.7.5` and updated `yarn.lock`.
+  - Updated `webpack.renderer.config.js` to copy `build/Release/smlib.node` (with `noErrorOnMissing: true` for optional platform shared libs).
+  - Updated `forge.config.js` to replace legacy `vendor/c3d` / `c3d.node` rebuild checks with `build/Release/smlib.node` `.forge-meta` synchronization.
+  - Updated `.github/workflows/ci.yml` to initialize `external/usd-brep`, build `smlib.node` (`yarn build:smlib`), run `yarn lint`, `yarn exec tsc --noEmit`, Phase 1 Jest integration suites, and `yarn package`.
+- **Verification**:
+  - `yarn build:smlib` -> exit 0 (`SMLib`, `SM_API`, `smlib.node`).
+  - `yarn lint` -> 0 errors / 0 warnings.
+  - `yarn exec tsc --noEmit` -> 0 errors.
+  - `yarn package` -> succeeded; verified `resources/app/.webpack/renderer/smlib.node` in packaged output.
+
+#### `T1.3` Refactor `GeometryDatabase`, `History`, `GeometryFactory` & migrate Box/Sphere/Cylinder
+- **Commits (`origin/master`)**: `16204adc`, `27e5424e`, `5a33eba4`, `5966873b`
+- **Changes**:
+  - Exported shared `getKernelQueue()` (`KernelExecutionQueue`) from `src/kernel/index.ts`.
+  - Added `HandleRef` overloads and `lookupHandle` across `DatabaseLike.ts`, `DatabaseProxy.ts`, and `ContourManager.ts`.
+  - Added `handleModel: Map<SimpleName, HandleRef>` and `CachedSerialMeshCreator` to `GeometryDatabase.ts` with strict reference counting (`retain()` on insert/temp/memento, `release()` on remove/temp-cancel/restore/clear, `cloneHandle()` on `duplicate()`), plus lazy `getFormNote()`.
+  - Extended `GeometryMemento` and `Memento` in `src/editor/History.ts` with `handleModel` and idempotent `dispose()`; `History.add()` disposes dropped `_redoStack` mementos; added `History.clear()`.
+  - Updated `src/command/GeometryFactory.ts` to remove `c3d.Mutex` calls, bypass C3D `DetachParts` for `HandleRef`, and release factory-owned `HandleRef` instances after database retention.
+  - Made `BooleanFactory.names` lazy and short-circuited `PossiblyBooleanFactory.calculatePhantoms()` when `targets.length === 0 || this.newBody` to avoid redundant preview channel supersession; widened `Max<...>` generic in `FilletFactory.ts` for `HandleRef`.
+  - Migrated `src/commands/box/BoxFactory.ts`, `src/commands/sphere/SphereFactory.ts`, and `src/commands/cylinder/CylinderFactory.ts` to `getKernel().primitives` + `getKernelQueue()` (`channelId: 'preview:primitive'`) with **0 `c3d` references**.
+  - Migrated `__tests__/commands/Box.test.ts` and `__tests__/commands/Cylinder.test.ts` to SMLib (asserting bbox, volume, faceCount, `replaceItem`, undo/redo handle reclamation, and preview cancel reclamation; boolean sub-tests marked `test.skip` for Phase 2 `T2.3`).
+- **Verification**:
+  - `git grep "c3d"` in `BoxFactory.ts`, `SphereFactory.ts`, `CylinderFactory.ts` -> **0 matches**.
+  - `yarn exec jest __tests__/commands/Box.test.ts __tests__/commands/Cylinder.test.ts` -> **2/2 suites passed (17 passed, 2 skipped)**, `activeBrepCount` returns to baseline (0 leaks).
+
+#### `T1.2` Refactor rendering pipeline & raycasting (`MeshCreator`, `VisualModelBuilder`, `VisualModelRaycasting`)
+- **Commits (`origin/master`)**: `6b04b034`, `96fc5cea`
+- **Changes**:
+  - Added `CachedSerialMeshCreator` (LRU-512 cache keyed by `${handle.id}:${handle.generation}:${quality}`) in `src/editor/MeshCreator.ts`.
+  - Made `Face.grid` optional and added `Face.faceId` / `CurveEdge.edgeId` in `src/visual_model/VisualModel.ts`.
+  - Added `SolidBuilder.fromKernelMesh`, `FaceGroupBuilder.fromKernelChunks`, `CurveEdgeGroupBuilder.fromKernelChunks`, and `mergeKernelFaceChunks` in `src/visual_model/VisualModelBuilder.ts` (1:1 world units, binding topology IDs and pre-populating face bounding boxes).
+  - Removed `c3d` and `c3d.MeshGrid.LineGridIntersect` from `src/visual_model/VisualModelRaycasting.ts`; implemented pure Three.js `Face.computeBoundingBox` and `Face.raycast` returning `topologyItem` and `faceId`; fixed null-safe `raycasterParams.Line2?.threshold ?? 0` in `CurveGroup.raycast`.
+  - Made module-scope `c3d.Axis3D` constants lazy in `src/util/Conversion.ts`.
+  - Added `__tests__/visual_model/smlib-visual-pipeline.test.ts`.
+- **Verification**:
+  - `yarn exec jest __tests__/visual_model/smlib-visual-pipeline.test.ts` -> **1/1 suite passed (2/2 tests)**, verifying Box -> `CachedSerialMeshCreator` -> `SolidBuilder` -> `THREE.Raycaster` hit distance (`95` at `z=5`), valid `faceId > 0`, `activeBrepCount === 0`, and LRU capacity eviction.
+
+#### `T1.1` Establish legacy C3D isolation stub & sever all direct `c3d.node` runtime imports
+- **Commits (`origin/master`)**: `0f70ef13`, `345a135c`, `146f7285`
+- **Changes**:
+  - Created `src/kernel/legacy-c3d-stub.ts` with a recursive `Proxy` throwing `KernelNotMigratedError` (`code: 'NOT_YET_MIGRATED'`) while exporting real enums from `lib/c3d/enums.ts`.
+  - Severed all direct `build/Release/c3d.node` runtime imports across `src/` (`src/kernel/kernel.ts`, `src/editor/Clipboard.ts`, `src/editor/SolidCopier.ts`, `src/renderer.ts`, `src/command/CommandExecutor.ts`) and `__tests__/console.ts`.
+  - Wired `getKernel().lifecycle.init()` into `src/renderer.ts` and `KernelNotMigratedError` handling into `CommandExecutor.ts`.
+  - Stripped legacy Russian doxygen comments from `lib/c3d/enums.ts` (functionally identical).
+- **Verification**:
+  - `git grep "build/Release/c3d.node" src/` -> **0 matches**.
+  - `yarn lint` & `yarn exec tsc --noEmit` -> 0 errors.
+
+---
+
+### 2026-12-14 — Phase 0 Completed (`T0.1` – `T0.4`)
+
+#### `T0.4` TypeScript kernel contracts, `SmlibKernel` adapter, `MockKernel` & analytical tests
+- **Commit (`origin/master`)**: `0dff72f9`
+- **Changes**:
+  - Implemented `src/kernel/types.ts`, `src/kernel/interfaces.ts`, `src/kernel/queue.ts` (`KernelExecutionQueue` with preview channel supersession), `src/kernel/smlib.ts` (`HandleRef`, `SmlibKernel`), `src/kernel/mock.ts` (`MockKernel`), and `src/kernel/index.ts`.
+  - Added analytical verification tests under `__tests__/kernel/` (Box/Sphere/Cylinder volumes, areas, face counts, bounding boxes, tessellation integrity, and handle lifecycle leak checks).
+- **Verification**:
+  - `yarn exec jest __tests__/kernel/` -> **2/2 suites passed (10/10 tests)**, 0 native leaks.
+
+#### `T0.3` `backends/smlib` N-API addon core, primitives, queries & tessellator
+- **Commit (`origin/master`)**: `7b59bb96`
+- **Changes**:
+  - Implemented N-API addon (`smlib.node`) in `backends/smlib/src/`: handle table with generation validation, lifecycle (`init`, `disposeHandle`, `cloneHandle`, `transformHandle`, `getHandleStats`), primitives (`createBox`, `createSphere`, `createCylinder`), mass/topology queries (`computeMassProperties`), and per-face/per-edge tessellator (`tessellate`).
+- **Verification**:
+  - `yarn build:smlib` builds `build/Release/smlib.node` cleanly; verified via Node/Jest integration tests.
+
+#### `T0.2` Pure C++ CMake build (`backends/smlib/CMakeLists.txt`) & smoke tests
+- **Commit (`origin/master`)**: `c581dcfe`
+- **Changes**:
+  - Authored `backends/smlib/CMakeLists.txt` compiling `SMLib` and `SM_API` as pure C++ static libraries along with standalone C++ smoke/unit test targets (`smlib_smoke`, `smlib_unit_tests`).
+- **Verification**:
+  - `yarn test:smlib:cpp` compiles and passes both C++ test binaries.
+
+#### `T0.1` Migrate `usd-brep` submodule to `external/usd-brep`
+- **Commit (`origin/master`)**: `d30e349e`
+- **Changes**:
+  - Migrated git submodule to `external/usd-brep` and verified source readiness for CMake integration.
+
+---
+
+## Aggregate Test & Build Verification Snapshot (End of Phase 1)
+
+- `yarn build:smlib`: **PASS**
+- `yarn lint`: **PASS** (0 errors, 0 warnings)
+- `yarn exec tsc --noEmit`: **PASS** (0 errors)
+- `yarn exec jest __tests__/kernel/ __tests__/visual_model/smlib-visual-pipeline.test.ts __tests__/commands/Box.test.ts __tests__/commands/Cylinder.test.ts`: **PASS** (5/5 suites, 29 passed, 2 skipped for Phase 2 `T2.3`)
+- `yarn package`: **PASS** (`smlib.node` bundled under `resources/app/.webpack/renderer/smlib.node`)

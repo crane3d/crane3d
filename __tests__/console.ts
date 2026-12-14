@@ -11,7 +11,7 @@ global.console = {
     timeEnd: jest.fn(),
 };
 
-import '../lib/c3d/enums';
+import '../src/kernel/compat-enums';
 
 jest.mock('three/examples/jsm/loaders/EXRLoader.js');
 

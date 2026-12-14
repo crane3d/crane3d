@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { getKernel } from './kernel';
-import '../lib/c3d/enums';
+import './kernel/compat-enums';
 import * as cmd from './commands/GeometryCommands';
 import Clipboard from './components/clipboard/Clipboard';
 import Creators from './components/creators/Creators';

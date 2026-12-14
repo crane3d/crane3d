@@ -1,122 +1,122 @@
-import * as fs from 'fs';
 import { performance } from 'perf_hooks';
-import c3d from '../build/Release/c3d.node';
-import { CrossPointDatabase } from '../src/editor/curves/CrossPointDatabase';
-import { EditorSignals } from '../src/editor/EditorSignals';
-import { GeometryDatabase } from '../src/editor/GeometryDatabase';
-import MaterialDatabase from '../src/editor/MaterialDatabase';
-import { DoCacheMeshCreator, ParallelMeshCreator } from '../src/editor/MeshCreator';
-import { SnapManager } from '../src/editor/snaps/SnapManager';
-import { SolidCopier } from '../src/editor/SolidCopier';
-import { unit } from '../src/util/Conversion';
-import { FakeMaterials } from "../__mocks__/FakeMaterials";
-import './matchers';
+import { SmlibKernel } from '../src/kernel/smlib';
+import { CachedSerialMeshCreator } from '../src/editor/MeshCreator';
 
-jest.setTimeout(20_000);
+describe('SMLib Performance Benchmarks (T4.2)', () => {
+    let kernel: SmlibKernel;
 
-let db: GeometryDatabase;
-let materials: MaterialDatabase;
-let signals: EditorSignals;
-
-// NOTE: run `ndb .` and run the "benchmark" script.
-
-describe.skip("A model with many items", () => {
-    beforeEach(() => {
-        materials = new FakeMaterials();
-        signals = new EditorSignals();
-        db = new GeometryDatabase(new ParallelMeshCreator(), new SolidCopier(), materials, signals);
+    beforeAll(() => {
+        kernel = new SmlibKernel();
+        const initRes = kernel.lifecycle.init();
+        expect(initRes.ok).toBe(true);
     });
 
-    let data: Buffer;
-    beforeEach(async () => {
-        const filePath = '/Users/nickkallen/Downloads/tactical.c3d';
-        data = await fs.promises.readFile(filePath);
-    })
-
-    // NAIVE: 10980 10962 10931 11096
-    // FIRST OPTIMIZATION: 3285 3251 3264 3316 3318
-    // SECOND OPTIMIZATION: (Edge and Face are no longer subclasses of THREE.Object3D) 2834 2896 2998 2857 2823
-    // THIRD OPTIMIZATION: merge buffer geometry 2565 2493 2495 2474 2521.
-    // FOURTH: mesh generation optimization:s 2120 2065 2097 2068 2074
-    // IF we can cache edges during triangulation: 1500
-    test.skip('deserialize', async () => {
-        const start = performance.now();
-        await db.deserialize(data);
-        const end = performance.now();
-        console.log(end - start);
-    })
-
-    // NAIVE: 9981 9091 9917 8902 9868
-    // IF PointSnap doesn't instantiate a snapper & nearby: closer to 6963 6759 6714
-    // If CurveEdgeSnap snapper can be avoided: 6138 6125 6120
-    // Generate helper lazily: 5538 5544 5541
-    test.skip('snaps', async () => {
-        const snaps = new SnapManager(db, new CrossPointDatabase(), signals);
-        const start = performance.now();
-        await db.deserialize(data);
-        const end = performance.now();
-        console.log(end - start);
-    })
-})
-
-describe.skip("One item with many faces", () => {
-    let meshCreator: DoCacheMeshCreator;
-    let copier: SolidCopier;
-
     beforeEach(() => {
-        materials = new FakeMaterials();
-        signals = new EditorSignals();
-        copier = new SolidCopier();
-        meshCreator = new DoCacheMeshCreator(new ParallelMeshCreator(), copier);
-        db = new GeometryDatabase(meshCreator, copier, materials, signals);
+        kernel.lifecycle.disposeAll();
     });
 
-    let wheel: c3d.Solid;
-    beforeEach(async () => {
-        const filePath = '/Users/nickkallen/Downloads/wheel-copy-slow.c3d';
-        const data = await fs.promises.readFile(filePath);
-        await db.deserialize(data);
-        wheel = db.findAll()[0].model;
-    })
+    afterEach(() => {
+        kernel.lifecycle.disposeAll();
+    });
 
-    // 140 140 141 142 142
-    test('create mesh no cache', async () => {
-        const stepData = new c3d.StepData(c3d.StepType.SpaceStep, unit(0.0005));
-        const formNote = new c3d.FormNote(true, true, false, false, false);
-        const start = performance.now();
-        await meshCreator.create(wheel, stepData, formNote, true, true);
-        const end = performance.now();
-        console.log(end - start);
-    })
+    test('Primitive creation benchmark (100x box + cylinder + sphere)', () => {
+        const N = 100;
+        const t0 = performance.now();
+        for (let i = 0; i < N; i++) {
+            const b = kernel.primitives.createBox({ center: [0, 0, 0], size: [10, 10, 10] });
+            const c = kernel.primitives.createCylinder({ origin: [0, 0, 0], axis: [0, 0, 1], radius: 3, height: 10 });
+            const s = kernel.primitives.createSphere({ center: [0, 0, 0], radius: 5 });
+            expect(b.ok && c.ok && s.ok).toBe(true);
+            if (b.ok) kernel.lifecycle.disposeHandle(b.value);
+            if (c.ok) kernel.lifecycle.disposeHandle(c.value);
+            if (s.ok) kernel.lifecycle.disposeHandle(s.value);
+        }
+        const elapsedMs = performance.now() - t0;
+        expect(elapsedMs).toBeLessThan(15000);
+    });
 
-    // 1: 212 208 209 210 208
-    // 2: 171 161 163 163 164
-    test.only('create mesh empty cache', async () => {
-        const stepData = new c3d.StepData(c3d.StepType.SpaceStep, unit(0.0005));
-        const formNote = new c3d.FormNote(true, true, false, false, false);
-        const start = performance.now();
-        await meshCreator.caching(async () => {
-            await meshCreator.create(wheel, stepData, formNote, true, false);
-        });
-        const end = performance.now();
-        console.log(end - start);
-    })
+    test('Boolean subtract & fillet benchmark (50 iterations)', () => {
+        const N = 50;
+        const t0 = performance.now();
+        for (let i = 0; i < N; i++) {
+            const box = kernel.primitives.createBox({ center: [0, 0, 0], size: [10, 10, 10] });
+            const cyl = kernel.primitives.createCylinder({ origin: [0, 0, -6], axis: [0, 0, 1], radius: 2, height: 12 });
+            expect(box.ok && cyl.ok).toBe(true);
+            if (!box.ok || !cyl.ok) continue;
 
-    // 5 6 5 5 6
-    test('create mesh when cache hit', async () => {
-        const stepData = new c3d.StepData(c3d.StepType.SpaceStep, unit(0.0005));
-        const formNote = new c3d.FormNote(true, true, false, false, false);
-        await copier.caching(async () => {
-            await meshCreator.caching(async () => {
-                const pool = copier.pool(wheel, 2);
-                const copy1 = await pool.Pop();
-                await meshCreator.create(copy1, stepData, formNote, true, false);
-                const copy2 = await pool.Pop();
-                const start = performance.now();
-                await meshCreator.create(copy2, stepData, formNote, true, false);
-                const end = performance.now();
-                console.log(end - start);
-            });
-        })
-    })
-})
+            const sub = kernel.solids.booleanSubtract({ target: box.value, tools: [cyl.value] });
+            expect(sub.ok).toBe(true);
+            if (sub.ok) {
+                const h = sub.value.handle;
+                const fil = kernel.solids.filletEdges({
+                    handle: h,
+                    edgeIds: [0],
+                    radius: 0.25,
+                });
+                if (fil.ok) {
+                    kernel.lifecycle.disposeHandle(fil.value.handle);
+                }
+                kernel.lifecycle.disposeHandle(h);
+            }
+            kernel.lifecycle.disposeHandle(cyl.value);
+            kernel.lifecycle.disposeHandle(box.value);
+        }
+        const elapsedMs = performance.now() - t0;
+        expect(elapsedMs).toBeLessThan(30000);
+    }, 35000);
+
+    test('Tessellation cold vs LRU cached benchmark', () => {
+        const box = kernel.primitives.createBox({ center: [0, 0, 0], size: [10, 10, 10] });
+        const cyl = kernel.primitives.createCylinder({ origin: [0, 0, -6], axis: [0, 0, 1], radius: 2, height: 12 });
+        expect(box.ok && cyl.ok).toBe(true);
+        if (!box.ok || !cyl.ok) return;
+
+        const sub = kernel.solids.booleanSubtract({ target: box.value, tools: [cyl.value] });
+        expect(sub.ok).toBe(true);
+        if (!sub.ok) return;
+
+        const targetHandle = sub.value.handle;
+        const meshCreator = new CachedSerialMeshCreator(256, () => kernel);
+
+        const tCold0 = performance.now();
+        const coldMesh = meshCreator.createKernelMesh(targetHandle, 'standard');
+        const coldMs = performance.now() - tCold0;
+        expect(coldMesh.faces.length).toBeGreaterThanOrEqual(7);
+
+        const tWarm0 = performance.now();
+        for (let i = 0; i < 100; i++) {
+            const warmMesh = meshCreator.createKernelMesh(targetHandle, 'standard');
+            expect(warmMesh).toBe(coldMesh);
+        }
+        const warm100Ms = performance.now() - tWarm0;
+        expect(warm100Ms).toBeLessThan(Math.max(coldMs * 20, 50));
+
+        kernel.lifecycle.disposeHandle(targetHandle);
+        kernel.lifecycle.disposeHandle(cyl.value);
+        kernel.lifecycle.disposeHandle(box.value);
+    });
+
+    test('.smb binary serialization roundtrip benchmark (50 iterations)', () => {
+        const box = kernel.primitives.createBox({ center: [0, 0, 0], size: [10, 10, 10] });
+        expect(box.ok).toBe(true);
+        if (!box.ok) return;
+
+        const N = 50;
+        const t0 = performance.now();
+        for (let i = 0; i < N; i++) {
+            const ser = kernel.io.serializeToSmb(box.value);
+            expect(ser.ok).toBe(true);
+            if (!ser.ok) continue;
+            expect(ser.value.byteLength).toBeGreaterThan(0);
+
+            const deser = kernel.io.deserializeFromSmb(ser.value);
+            expect(deser.ok).toBe(true);
+            if (deser.ok) {
+                kernel.lifecycle.disposeHandle(deser.value);
+            }
+        }
+        const elapsedMs = performance.now() - t0;
+        expect(elapsedMs).toBeLessThan(15000);
+        kernel.lifecycle.disposeHandle(box.value);
+    });
+});

@@ -14,6 +14,14 @@ describe('SMLib visual pipeline (T1.2)', () => {
         kernel.lifecycle.init();
     });
 
+    beforeEach(() => {
+        kernel.lifecycle.disposeAll();
+    });
+
+    afterEach(() => {
+        kernel.lifecycle.disposeAll();
+    });
+
     test('Box -> CachedSerialMeshCreator -> SolidBuilder -> THREE.Raycaster hits top face with accurate distance and faceId', () => {
         const boxRes = kernel.primitives.createBox({
             center: [0, 0, 0],

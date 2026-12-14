@@ -1,7 +1,7 @@
 import { BetterRaycastingPointsMaterial } from "../src/visual_model/VisualModelRaycasting";
 import * as THREE from "three";
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial';
-import c3d from '../build/Release/c3d.node';
+import type * as gk from '../src/kernel/kernel';
 import MaterialDatabase from "../src/editor/MaterialDatabase";
 import { MaterialMemento } from "../src/editor/History";
 
@@ -23,21 +23,21 @@ export class FakeMaterials implements MaterialDatabase {
     controlPoint() { return controlPoint }
     region() { return region }
 
-    highlight(o: c3d.Edge): LineMaterial;
-    highlight(o: c3d.Curve3D): LineMaterial;
-    highlight(o: c3d.Face): THREE.Material;
-    highlight(o: c3d.PlaneInstance): THREE.Material;
-    highlight(o: c3d.SpaceInstance): LineMaterial;
+    highlight(o: gk.Edge): LineMaterial;
+    highlight(o: gk.Curve3D): LineMaterial;
+    highlight(o: gk.Face): THREE.Material;
+    highlight(o: gk.PlaneInstance): THREE.Material;
+    highlight(o: gk.SpaceInstance): LineMaterial;
     highlight(o: number): THREE.Color;
     highlight(o: any): THREE.Material | THREE.Color { return highlight }
 
-    hover(o: c3d.Edge): LineMaterial;
-    hover(o: c3d.Curve3D): LineMaterial;
-    hover(o: c3d.SpaceInstance): LineMaterial;
-    hover(o: c3d.Face): THREE.Material;
-    hover(o: c3d.PlaneInstance): THREE.Material;
-    hover(o: c3d.TopologyItem): THREE.Material;
-    hover(o: c3d.Item): THREE.Material;
+    hover(o: gk.Edge): LineMaterial;
+    hover(o: gk.Curve3D): LineMaterial;
+    hover(o: gk.SpaceInstance): LineMaterial;
+    hover(o: gk.Face): THREE.Material;
+    hover(o: gk.PlaneInstance): THREE.Material;
+    hover(o: gk.TopologyItem): THREE.Material;
+    hover(o: gk.Item): THREE.Material;
     hover(o: number): THREE.Color;
     hover(o: any): THREE.Material | THREE.Color {
         return hover

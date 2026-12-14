@@ -1,67 +1,163 @@
-import * as THREE from "three";
-import { CenterCircleFactory } from "../src/commands/circle/CircleFactory";
-import { ObjectPicker } from "../src/command/ObjectPicker";
-import { EditorSignals } from '../src/editor/EditorSignals';
-import { GeometryDatabase } from '../src/editor/GeometryDatabase';
-import MaterialDatabase from '../src/editor/MaterialDatabase';
-import * as visual from '../src/visual_model/VisualModel';
-import { ChangeSelectionExecutor } from "../src/selection/ChangeSelectionExecutor";
-import { SelectionDatabase } from "../src/selection/SelectionDatabase";
-import { FakeMaterials } from "../__mocks__/FakeMaterials";
-import './matchers';
-import c3d from '../build/Release/c3d.node';
+import { SmlibKernel } from '../src/kernel/smlib';
+import { HandleRef } from '../src/kernel/smlib/handle-ref';
+import type { RawHandle } from '../src/kernel/types';
 
-describe("Memory management", () => {
-    let box: c3d.Solid;
+describe('SMLib Memory Management & 1,000-Round Stress Test (T4.2)', () => {
+    let kernel: SmlibKernel;
+
+    beforeAll(() => {
+        kernel = new SmlibKernel();
+        const initRes = kernel.lifecycle.init();
+        expect(initRes.ok).toBe(true);
+    });
+
     beforeEach(() => {
-        const points = [
-            new c3d.CartPoint3D(0, 0, 0),
-            new c3d.CartPoint3D(1, 0, 0),
-            new c3d.CartPoint3D(1, 1, 0),
-            new c3d.CartPoint3D(1, 1, 1),
-        ]
-        const names = new c3d.SNameMaker(c3d.CreatorType.ElementarySolid, c3d.ESides.SideNone, 0);
-        box = c3d.ActionSolid.ElementarySolid(points, c3d.ElementaryShellType.Block, names);
-        expect(box.GetUseCount()).toBe(1);
+        kernel.lifecycle.disposeAll();
     });
 
-    test("newly instantiated RefItems have a refcount of 1", () => {
-        const model = new c3d.Model();
-        expect(model.GetUseCount()).toBe(1);
+    afterEach(() => {
+        kernel.lifecycle.disposeAll();
     });
 
-    test("adding and removing from models makes use count decrement", () => {
-        const model = new c3d.Model();
-        expect(box.GetUseCount()).toBe(1);
-        const _ignore = model.AddItem(box);
-        expect(model.GetUseCount()).toBe(1);
-        expect(box.GetUseCount()).toBe(3);
-        model.DetachItem(box);
-        expect(box.GetUseCount()).toBe(2); // It's 2 because AddItem also returns a wrapped value. It will get gc'd so it should be ok.
-    });
+    test('1,000 rounds of create -> boolean -> fillet -> tessellate -> dispose return active handles to 0 with stable RSS', () => {
+        const TOTAL_ROUNDS = 1000;
+        const WARMUP_ROUNDS = 50;
 
-    test("faces ref counts are incremented", () => {
-        const faces = box.GetFaces();
-        const face = faces[0];
-        expect(face.GetUseCount()).toBe(2);
-        const sameFace = box.GetFace(0)!;
-        expect(face.GetUseCount()).toBe(3);
-        expect(sameFace.GetUseCount()).toBe(3);
-    });
+        const baselineStats = kernel.lifecycle.getHandleStats();
+        expect(baselineStats.ok).toBe(true);
+        if (baselineStats.ok) {
+            expect(baselineStats.value.activeBrepCount).toBe(0);
+            expect(baselineStats.value.activeCurveCount).toBe(0);
+            expect(baselineStats.value.activeSurfaceCount).toBe(0);
+        }
 
-    test("shell ref counts are incremented", () => {
-        const shell = box.GetShell()!;
-        expect(shell.GetUseCount()).toBe(2);
-    });
+        let warmupRssBytes = 0;
 
-    test("casting a surface", () => {
-        const faces = box.GetFaces();
-        const face = faces[0];
-        expect(face.GetUseCount()).toBe(2);
-        const surface = face.GetSurface().GetSurface();
-        expect(surface.GetUseCount()).toBe(7);
-        const cast = surface.Cast<c3d.Surface>(surface.IsA());
-        expect(surface.GetUseCount()).toBe(8);
-        expect(cast.GetUseCount()).toBe(8);
-    })
-})
+        for (let round = 1; round <= TOTAL_ROUNDS; round++) {
+            const boxRes = kernel.primitives.createBox({
+                center: [0, 0, 0],
+                size: [10, 10, 10],
+            });
+            expect(boxRes.ok).toBe(true);
+            if (!boxRes.ok) throw new Error(`Round ${round} createBox failed`);
+            const boxHandle = boxRes.value;
+
+            const cylRes = kernel.primitives.createCylinder({
+                origin: [0, 0, -6],
+                axis: [0, 0, 1],
+                radius: 2,
+                height: 12,
+            });
+            expect(cylRes.ok).toBe(true);
+            if (!cylRes.ok) throw new Error(`Round ${round} createCylinder failed`);
+            const cylHandle = cylRes.value;
+
+            const boolRes = kernel.solids.booleanSubtract({
+                target: boxHandle,
+                tools: [cylHandle],
+            });
+            expect(boolRes.ok).toBe(true);
+            if (!boolRes.ok) throw new Error(`Round ${round} booleanSubtract failed`);
+            const drilledHandle = boolRes.value.handle;
+
+            // Fillet edge 0 on the solid (box outer edge)
+            let finalHandle: RawHandle = drilledHandle;
+            let filletedHandle: RawHandle | null = null;
+            const filletRes = kernel.solids.filletEdges({
+                handle: drilledHandle,
+                edgeIds: [0],
+                radius: 0.25,
+            });
+            if (filletRes.ok) {
+                filletedHandle = filletRes.value.handle;
+                finalHandle = filletedHandle;
+            }
+
+            const meshRes = kernel.tessellation.tessellate(finalHandle, {
+                chordTolerance: 0.1,
+                angleToleranceDeg: 15,
+            });
+            expect(meshRes.ok).toBe(true);
+            if (meshRes.ok) {
+                expect(meshRes.value.faces.length).toBeGreaterThan(0);
+            }
+
+            // Explicit undo/dispose of all handles created in this round
+            if (filletedHandle !== null) {
+                expect(kernel.lifecycle.disposeHandle(filletedHandle).ok).toBe(true);
+            }
+            expect(kernel.lifecycle.disposeHandle(drilledHandle).ok).toBe(true);
+            expect(kernel.lifecycle.disposeHandle(cylHandle).ok).toBe(true);
+            expect(kernel.lifecycle.disposeHandle(boxHandle).ok).toBe(true);
+
+            if (round === WARMUP_ROUNDS) {
+                warmupRssBytes = process.memoryUsage().rss;
+            }
+
+            if (round % 250 === 0) {
+                const midStats = kernel.lifecycle.getHandleStats();
+                expect(midStats.ok).toBe(true);
+                if (midStats.ok) {
+                    expect(midStats.value.activeBrepCount).toBe(0);
+                    expect(midStats.value.activeCurveCount).toBe(0);
+                    expect(midStats.value.activeSurfaceCount).toBe(0);
+                }
+            }
+        }
+
+        const endRssBytes = process.memoryUsage().rss;
+        const rssGrowthMb = (endRssBytes - warmupRssBytes) / (1024 * 1024);
+
+        const finalStats = kernel.lifecycle.getHandleStats();
+        expect(finalStats.ok).toBe(true);
+        if (finalStats.ok) {
+            expect(finalStats.value.activeBrepCount).toBe(0);
+            expect(finalStats.value.activeCurveCount).toBe(0);
+            expect(finalStats.value.activeSurfaceCount).toBe(0);
+        }
+
+        // RSS growth after warmup should stay well within 150 MB across 950 rounds
+        expect(rssGrowthMb).toBeLessThan(150);
+    }, 120000);
+
+    test('HandleRef double-release is idempotent and disposeAll reclaims all active handles', () => {
+        const refs: HandleRef[] = [];
+        for (let i = 0; i < 20; i++) {
+            const res = kernel.primitives.createBox({
+                center: [i * 2, 0, 0],
+                size: [1, 1, 1],
+            });
+            expect(res.ok).toBe(true);
+            if (res.ok) {
+                refs.push(new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); }));
+            }
+        }
+
+        const beforeStats = kernel.lifecycle.getHandleStats();
+        expect(beforeStats.ok).toBe(true);
+        if (beforeStats.ok) {
+            expect(beforeStats.value.activeBrepCount).toBe(20);
+        }
+
+        // Release first 10 via HandleRef (including intentional double release)
+        for (let i = 0; i < 10; i++) {
+            refs[i].release();
+            refs[i].release();
+            expect(refs[i].isDisposed).toBe(true);
+        }
+
+        const midStats = kernel.lifecycle.getHandleStats();
+        expect(midStats.ok).toBe(true);
+        if (midStats.ok) {
+            expect(midStats.value.activeBrepCount).toBe(10);
+        }
+
+        // Reclaim remaining 10 via disposeAll
+        kernel.lifecycle.disposeAll();
+        const afterStats = kernel.lifecycle.getHandleStats();
+        expect(afterStats.ok).toBe(true);
+        if (afterStats.ok) {
+            expect(afterStats.value.activeBrepCount).toBe(0);
+        }
+    });
+});

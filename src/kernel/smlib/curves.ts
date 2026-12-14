@@ -13,9 +13,17 @@ import type {
     JoinCurvesParams,
     OffsetCurveParams,
     ProjectCurveOntoBrepParams,
+    BlendCurvesParams,
+    EditCurveControlPointsParams,
+    ExtractEdgeCurveParams,
+    FilletCurvesParams,
+    GetCurveControlPointsParams,
+    ProjectCurveToPlaneParams,
     SampleCurveParams,
+    SplitCurveParams,
+    TrimCurveParams,
 } from '../interfaces';
-import type { KernelResult, RawHandle, Vec3 } from '../types';
+import type { CurveControlPointsResult, FilletCurvesResult, KernelResult, RawHandle, Vec3 } from '../types';
 import type { SmlibNativeBinding } from './binding';
 
 export class SmlibCurves implements IKernelCurves {
@@ -82,5 +90,37 @@ export class SmlibCurves implements IKernelCurves {
         readonly tangent: Vec3;
     }> {
         return this.binding.evaluateCurve(params);
+    }
+
+    extractEdgeCurve(params: ExtractEdgeCurveParams): KernelResult<RawHandle> {
+        return this.binding.extractEdgeCurve(params);
+    }
+
+    trimCurve(params: TrimCurveParams): KernelResult<RawHandle> {
+        return this.binding.trimCurve(params);
+    }
+
+    splitCurve(params: SplitCurveParams): KernelResult<readonly [RawHandle, RawHandle]> {
+        return this.binding.splitCurve(params);
+    }
+
+    blendCurves(params: BlendCurvesParams): KernelResult<RawHandle> {
+        return this.binding.blendCurves(params);
+    }
+
+    filletCurves(params: FilletCurvesParams): KernelResult<FilletCurvesResult> {
+        return this.binding.filletCurves(params);
+    }
+
+    projectCurveToPlane(params: ProjectCurveToPlaneParams): KernelResult<RawHandle> {
+        return this.binding.projectCurveToPlane(params);
+    }
+
+    getCurveControlPoints(params: GetCurveControlPointsParams): KernelResult<CurveControlPointsResult> {
+        return this.binding.getCurveControlPoints(params);
+    }
+
+    editCurveControlPoints(params: EditCurveControlPointsParams): KernelResult<RawHandle> {
+        return this.binding.editCurveControlPoints(params);
     }
 }

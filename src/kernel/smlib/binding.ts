@@ -2,7 +2,11 @@ import path from 'path';
 import type {
     BoundingBox3,
     ClosestPointResult,
+    CurveCanonicalInfo,
+    CurveControlPointsResult,
+    CurveDerivativesResult,
     CurveIntersectionPoint,
+    FilletCurvesResult,
     HandleStats,
     KernelEdgeInfo,
     KernelFaceInfo,
@@ -35,7 +39,15 @@ import type {
     OffsetCurveParams,
     ProjectCurveOntoBrepParams,
     PointSolidClassification,
+    BlendCurvesParams,
+    EditCurveControlPointsParams,
+    ExtractEdgeCurveParams,
+    FilletCurvesParams,
+    GetCurveControlPointsParams,
+    ProjectCurveToPlaneParams,
     SampleCurveParams,
+    SplitCurveParams,
+    TrimCurveParams,
 } from '../interfaces';
 
 export interface SmlibNativeBinding {
@@ -101,6 +113,7 @@ export interface SmlibNativeBinding {
         readonly cutter?: RawHandle;
         readonly planeOrigin?: Vec3;
         readonly planeNormal?: Vec3;
+        readonly removeCutPortions?: boolean;
     }): KernelResult<SolidOperationOutput>;
     imprintBrep(params: {
         readonly target: RawHandle;
@@ -195,6 +208,36 @@ export interface SmlibNativeBinding {
     }): KernelResult<PointSolidClassification>;
     serializeToSmb(handle: RawHandle): KernelResult<Uint8Array>;
     deserializeFromSmb(data: Uint8Array): KernelResult<RawHandle>;
+    extractEdgeCurve(params: ExtractEdgeCurveParams): KernelResult<RawHandle>;
+    trimCurve(params: TrimCurveParams): KernelResult<RawHandle>;
+    splitCurve(params: SplitCurveParams): KernelResult<readonly [RawHandle, RawHandle]>;
+    blendCurves(params: BlendCurvesParams): KernelResult<RawHandle>;
+    filletCurves(params: FilletCurvesParams): KernelResult<FilletCurvesResult>;
+    projectCurveToPlane(params: ProjectCurveToPlaneParams): KernelResult<RawHandle>;
+    getCurveControlPoints(params: GetCurveControlPointsParams): KernelResult<CurveControlPointsResult>;
+    editCurveControlPoints(params: EditCurveControlPointsParams): KernelResult<RawHandle>;
+    extendShell(params: {
+        readonly handle: RawHandle;
+        readonly distance: number;
+        readonly continuity?: number;
+    }): KernelResult<SolidOperationOutput>;
+    draftFaces(params: {
+        readonly handle: RawHandle;
+        readonly faceIds: readonly number[];
+        readonly neutralOrigin: Vec3;
+        readonly pullDirection: Vec3;
+        readonly angleRad: number;
+    }): KernelResult<SolidOperationOutput>;
+    getCurveCanonicalInfo(params: {
+        readonly handle: RawHandle;
+        readonly edgeId?: number;
+    }): KernelResult<CurveCanonicalInfo>;
+    evaluateCurveDerivatives(params: {
+        readonly handle: RawHandle;
+        readonly edgeId?: number;
+        readonly t: number;
+        readonly normalized?: boolean;
+    }): KernelResult<CurveDerivativesResult>;
 }
 
 let cachedBinding: SmlibNativeBinding | null = null;

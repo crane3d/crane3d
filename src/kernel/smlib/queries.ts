@@ -2,6 +2,8 @@ import type { IKernelQueries, PointSolidClassification } from '../interfaces';
 import type {
     BoundingBox3,
     ClosestPointResult,
+    CurveCanonicalInfo,
+    CurveDerivativesResult,
     CurveIntersectionPoint,
     KernelEdgeInfo,
     KernelFaceInfo,
@@ -47,10 +49,6 @@ export class SmlibQueries implements IKernelQueries {
         return this.binding.closestPointOnFace(params);
     }
 
-    intersectAxes(originA: Vec3, directionA: Vec3, originB: Vec3, directionB: Vec3): KernelResult<CurveIntersectionPoint | null> {
-        return this.binding.intersectAxes(originA, directionA, originB, directionB);
-    }
-
     intersectCurves(params: {
         readonly curveA: RawHandle;
         readonly curveB: RawHandle;
@@ -72,5 +70,21 @@ export class SmlibQueries implements IKernelQueries {
         readonly point: Vec3;
     }): KernelResult<PointSolidClassification> {
         return this.binding.classifyPointInSolid(params);
+    }
+
+    getCurveCanonicalInfo(params: {
+        readonly handle: RawHandle;
+        readonly edgeId?: number;
+    }): KernelResult<CurveCanonicalInfo> {
+        return this.binding.getCurveCanonicalInfo(params);
+    }
+
+    evaluateCurveDerivatives(params: {
+        readonly handle: RawHandle;
+        readonly edgeId?: number;
+        readonly t: number;
+        readonly normalized?: boolean;
+    }): KernelResult<CurveDerivativesResult> {
+        return this.binding.evaluateCurveDerivatives(params);
     }
 }

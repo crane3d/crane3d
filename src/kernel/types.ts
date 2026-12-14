@@ -155,3 +155,47 @@ export interface HandleStats {
     readonly totalAllocated: number;
     readonly totalDisposed: number;
 }
+
+export interface CurveControlPointsResult {
+    readonly points: readonly Vec3[];
+    readonly weights: readonly number[];
+    readonly degree: number;
+    readonly isRational: boolean;
+    readonly isClosed: boolean;
+}
+
+export interface FilletCurvesResult {
+    readonly filletHandle: RawHandle;
+    readonly trimmedHandle1?: RawHandle;
+    readonly trimmedHandle2?: RawHandle;
+}
+
+export interface CurveCanonicalInfo {
+    readonly curveType: 'line' | 'circle' | 'arc' | 'ellipse' | 'nurbs' | 'other';
+    readonly isClosed: boolean;
+    readonly isPlanar: boolean;
+    readonly length: number;
+    readonly startPoint: Vec3;
+    readonly endPoint: Vec3;
+    readonly midpoint: Vec3;
+    readonly center?: Vec3;
+    readonly normal?: Vec3;
+    readonly xAxis?: Vec3;
+    readonly radius?: number;
+    readonly majorRadius?: number;
+    readonly minorRadius?: number;
+    readonly startAngleRad?: number;
+    readonly endAngleRad?: number;
+    readonly planeOrigin?: Vec3;
+    readonly planeNormal?: Vec3;
+}
+
+export interface CurveDerivativesResult {
+    readonly point: Vec3;
+    readonly firstDerivative: Vec3;
+    readonly secondDerivative: Vec3;
+    readonly tangent: Vec3;
+    readonly normal: Vec3;
+    readonly curvature: number;
+    readonly parameter: number;
+}

@@ -1,7 +1,11 @@
 import type {
     BoundingBox3,
     ClosestPointResult,
+    CurveCanonicalInfo,
+    CurveControlPointsResult,
+    CurveDerivativesResult,
     CurveIntersectionPoint,
+    FilletCurvesResult,
     HandleStats,
     KernelEdgeInfo,
     KernelFaceInfo,
@@ -152,6 +156,58 @@ export interface EvaluateCurveParams {
     readonly t: number;
 }
 
+
+export interface ExtractEdgeCurveParams {
+    readonly handle: RawHandle;
+    readonly edgeId: number;
+}
+
+export interface TrimCurveParams {
+    readonly handle: RawHandle;
+    readonly tStart: number;
+    readonly tEnd: number;
+    readonly normalized?: boolean;
+}
+
+export interface SplitCurveParams {
+    readonly handle: RawHandle;
+    readonly t: number;
+    readonly normalized?: boolean;
+}
+
+export interface BlendCurvesParams {
+    readonly p1: Vec3;
+    readonly t1: Vec3;
+    readonly p2: Vec3;
+    readonly t2: Vec3;
+    readonly tension1?: number;
+    readonly tension2?: number;
+}
+
+export interface FilletCurvesParams {
+    readonly curve1: RawHandle;
+    readonly curve2: RawHandle;
+    readonly radius: number;
+    readonly trim?: boolean;
+    readonly join?: boolean;
+}
+
+export interface ProjectCurveToPlaneParams {
+    readonly handle: RawHandle;
+    readonly planeOrigin: Vec3;
+    readonly planeNormal: Vec3;
+    readonly direction?: Vec3;
+}
+
+export interface GetCurveControlPointsParams {
+    readonly handle: RawHandle;
+}
+
+export interface EditCurveControlPointsParams {
+    readonly handle: RawHandle;
+    readonly points: readonly Vec3[];
+}
+
 export interface IKernelCurves {
     createLine(params: CreateLineParams): KernelResult<RawHandle>;
     createArc(params: CreateArcParams): KernelResult<RawHandle>;
@@ -174,6 +230,14 @@ export interface IKernelCurves {
         readonly point: Vec3;
         readonly tangent: Vec3;
     }>;
+    extractEdgeCurve(params: ExtractEdgeCurveParams): KernelResult<RawHandle>;
+    trimCurve(params: TrimCurveParams): KernelResult<RawHandle>;
+    splitCurve(params: SplitCurveParams): KernelResult<readonly [RawHandle, RawHandle]>;
+    blendCurves(params: BlendCurvesParams): KernelResult<RawHandle>;
+    filletCurves(params: FilletCurvesParams): KernelResult<FilletCurvesResult>;
+    projectCurveToPlane(params: ProjectCurveToPlaneParams): KernelResult<RawHandle>;
+    getCurveControlPoints(params: GetCurveControlPointsParams): KernelResult<CurveControlPointsResult>;
+    editCurveControlPoints(params: EditCurveControlPointsParams): KernelResult<RawHandle>;
 }
 
 export interface IKernelSolids {
@@ -197,11 +261,12 @@ export interface IKernelSolids {
     booleanUnion(params: { readonly target: RawHandle; readonly tools: readonly RawHandle[] }): KernelResult<SolidOperationOutput>;
     booleanSubtract(params: { readonly target: RawHandle; readonly tools: readonly RawHandle[] }): KernelResult<SolidOperationOutput>;
     booleanIntersect(params: { readonly target: RawHandle; readonly tools: readonly RawHandle[] }): KernelResult<SolidOperationOutput>;
-    cutBrep?(params: {
+    cutBrep(params: {
         readonly target: RawHandle;
         readonly cutter?: RawHandle;
         readonly planeOrigin?: Vec3;
         readonly planeNormal?: Vec3;
+        readonly removeCutPortions?: boolean;
     }): KernelResult<SolidOperationOutput>;
     imprintBrep?(params: {
         readonly target: RawHandle;
@@ -270,6 +335,18 @@ export interface IKernelSolids {
         readonly faceId: number;
         readonly distance: number;
     }): KernelResult<SolidOperationOutput>;
+    extendShell(params: {
+        readonly handle: RawHandle;
+        readonly distance: number;
+        readonly continuity?: number;
+    }): KernelResult<SolidOperationOutput>;
+    draftFaces(params: {
+        readonly handle: RawHandle;
+        readonly faceIds: readonly number[];
+        readonly neutralOrigin: Vec3;
+        readonly pullDirection: Vec3;
+        readonly angleRad: number;
+    }): KernelResult<SolidOperationOutput>;
 }
 
 export type PointSolidClassification = 'inside' | 'outside' | 'on_boundary';
@@ -303,6 +380,16 @@ export interface IKernelQueries {
         readonly handle: RawHandle;
         readonly point: Vec3;
     }): KernelResult<PointSolidClassification>;
+    getCurveCanonicalInfo(params: {
+        readonly handle: RawHandle;
+        readonly edgeId?: number;
+    }): KernelResult<CurveCanonicalInfo>;
+    evaluateCurveDerivatives(params: {
+        readonly handle: RawHandle;
+        readonly edgeId?: number;
+        readonly t: number;
+        readonly normalized?: boolean;
+    }): KernelResult<CurveDerivativesResult>;
 }
 
 export interface IKernelTessellation {

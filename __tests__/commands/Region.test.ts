@@ -29,7 +29,7 @@ beforeEach(() => {
 })
 
 describe('create regions', () => {
-    test('invokes the appropriate c3d commands', async () => {
+    test('invokes the appropriate kernel commands', async () => {
         makeCircle1.center = new THREE.Vector3();
         makeCircle1.radius = 1;
         const circle = await makeCircle1.commit() as visual.SpaceInstance<visual.Curve3D>;

@@ -27,7 +27,7 @@ describe(ThreePointRectangleFactory, () => {
     })
 
     describe('commit', () => {
-        test('invokes the appropriate c3d commands', async () => {
+        test('invokes the appropriate kernel commands', async () => {
             makeRectangle.p1 = new THREE.Vector3();
             makeRectangle.p2 = new THREE.Vector3(1, 0, 0);
             makeRectangle.p3 = new THREE.Vector3(1, 1, 0);
@@ -50,7 +50,7 @@ describe(CornerRectangleFactory, () => {
     })
 
     describe('commit', () => {
-        test('invokes the appropriate c3d commands', async () => {
+        test('invokes the appropriate kernel commands', async () => {
             makeRectangle.p1 = new THREE.Vector3(-1, -1, -1);
             makeRectangle.p2 = new THREE.Vector3(1, 1, 1);
             const item = await makeRectangle.commit() as visual.SpaceInstance<visual.Curve3D>;
@@ -72,7 +72,7 @@ describe(CenterRectangleFactory, () => {
     })
 
     describe('commit', () => {
-        test('invokes the appropriate c3d commands', async () => {
+        test('invokes the appropriate kernel commands', async () => {
             makeRectangle.p1 = new THREE.Vector3(0, 0, 0);
             makeRectangle.p2 = new THREE.Vector3(1, 1, 1);
             const item = await makeRectangle.commit() as visual.SpaceInstance<visual.Curve3D>;
@@ -231,7 +231,7 @@ describe(EditCornerRectangleFactory, () => {
         editRectangle = new EditCornerRectangleFactory(db, materials, signals);
     })
 
-    test('invokes the appropriate c3d commands', async () => {
+    test('invokes the appropriate kernel commands', async () => {
         editRectangle.rectangle = rectangle;
         editRectangle.width = 10;
         editRectangle.length = 20;
@@ -266,7 +266,7 @@ describe(EditCenterRectangleFactory, () => {
         editRectangle = new EditCenterRectangleFactory(db, materials, signals);
     })
 
-    test('invokes the appropriate c3d commands', async () => {
+    test('invokes the appropriate kernel commands', async () => {
         editRectangle.rectangle = rectangle;
         editRectangle.width = 10;
         editRectangle.length = 20;

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial';
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { CenterCircleFactory } from "../../src/commands/circle/CircleFactory";
 import { EditorSignals } from "../../src/editor/EditorSignals";
 import { Empties } from "../../src/editor/Empties";
@@ -65,7 +65,7 @@ describe(GeometryGroupUtils, () => {
 
 describe(CurveGroup, () => {
     let group: CurveGroup<CurveEdge>;
-    let edgebuffer1: c3d.EdgeBuffer, edgebuffer2: c3d.EdgeBuffer, edgebuffer3: c3d.EdgeBuffer;
+    let edgebuffer1: gk.EdgeBuffer, edgebuffer2: gk.EdgeBuffer, edgebuffer3: gk.EdgeBuffer;
 
     describe('slice', () => {
         beforeEach(() => {
@@ -141,7 +141,7 @@ describe(Curve3D, () => {
         const buffer = {
             position: new Float32Array([0, 0, 0, 1, 0, 0]),
             style: 0, simpleName: 0, model: undefined, i: 0
-        } as c3d.EdgeBuffer;
+        } as gk.EdgeBuffer;
         const builder = new CurveSegmentGroupBuilder();
         builder.add(buffer, 0, new LineMaterial(), new LineMaterial());
         const group = builder.build();
@@ -166,7 +166,7 @@ describe(mergeBufferAttributes, () => {
 
 describe(mergeBufferGeometries, () => {
     test('it works', () => {
-        const grids: c3d.MeshBuffer[] = [
+        const grids: gk.MeshBuffer[] = [
             { index: new Uint32Array([1, 2]), position: new Float32Array([1, 2, 3]), normal: new Float32Array([10, 11, 12]) } as any,
             { index: new Uint32Array([3, 4]), position: new Float32Array([4, 5, 6]), normal: new Float32Array([13, 14, 15]) },
         ]

@@ -15,7 +15,7 @@ import { SolidCopier } from '../../../src/editor/SolidCopier';
 import { LegacyDocumentVersionError, PlasticityDocument, PlasticityJSON } from '../../../src/editor/serialization/PlasticityDocument';
 import * as visual from '../../../src/visual_model/VisualModel';
 import { FakeMaterials } from '../../../__mocks__/FakeMaterials';
-import * as c3d from '../../../src/kernel/kernel';
+import * as gk from '../../../src/kernel/kernel';
 
 describe('Phase 2 MVP E2E modeling loop (T2.5)', () => {
     let db: GeometryDatabase;
@@ -67,7 +67,7 @@ describe('Phase 2 MVP E2E modeling loop (T2.5)', () => {
         const bool = new BooleanFactory(db, materials, signals);
         bool.target = boxView;
         bool.tools = [cylView];
-        bool.operationType = c3d.OperationType.Difference;
+        bool.operationType = gk.OperationType.Difference;
         const boolResult = await bool.commit() as visual.Solid[];
         const drilledView = Array.isArray(boolResult) ? boolResult[0] : boolResult;
         const drilledRef = db.lookupHandle(drilledView)!;
@@ -92,7 +92,7 @@ describe('Phase 2 MVP E2E modeling loop (T2.5)', () => {
         expect(clonedRes.ok).toBe(true);
         if (!clonedRes.ok) return;
         const pastedRef = new HandleRef(clonedRes.value, (h) => { kernel.lifecycle.disposeHandle(h); });
-        await db.addItem(pastedRef as unknown as c3d.Item);
+        await db.addItem(pastedRef as unknown as gk.Item);
         const afterPasteMemento = db.saveToMemento();
         expect(db.find(visual.Solid).length).toBe(2);
 

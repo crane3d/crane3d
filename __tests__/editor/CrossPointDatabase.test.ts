@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { CenterCircleFactory } from "../../src/commands/circle/CircleFactory";
 import CurveFactory from "../../src/commands/curve/CurveFactory";
 import { CrossPointDatabase } from "../../src/editor/curves/CrossPointDatabase";
@@ -45,13 +45,13 @@ beforeEach(() => {
 test("two intersecting circles, add & remove", async () => {
     makeCircle1.center = new THREE.Vector3(0, -0.1, 0);
     makeCircle1.radius = 1;
-    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
     crosses.add(0, circle1);
     expect(crosses.crosses.size).toBe(0)
 
     makeCircle2.center = new THREE.Vector3(0, 0.1, 0);
     makeCircle2.radius = 1;
-    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
 
     crosses.add(1, circle2);
     expect(crosses.crosses.size).toBe(2);
@@ -63,13 +63,13 @@ test("two intersecting circles, add & remove", async () => {
 test("two intersecting circles, add & remove in reverse order", async () => {
     makeCircle1.center = new THREE.Vector3(0, -0.1, 0);
     makeCircle1.radius = 1;
-    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
     crosses.add(0, circle1);
     expect(crosses.crosses.size).toBe(0)
 
     makeCircle2.center = new THREE.Vector3(0, 0.1, 0);
     makeCircle2.radius = 1;
-    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
 
     crosses.add(1, circle2);
     expect(crosses.crosses.size).toBe(2);
@@ -84,13 +84,13 @@ test("two intersecting circles, add & remove in reverse order", async () => {
 test("two intersecting circles, add & remove in reverse order but with heirarchical dbs", async () => {
     makeCircle1.center = new THREE.Vector3(0, -0.1, 0);
     makeCircle1.radius = 1;
-    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
     crosses.add(0, circle1);
     expect(crosses.crosses.size).toBe(0)
 
     makeCircle2.center = new THREE.Vector3(0, 0.1, 0);
     makeCircle2.radius = 1;
-    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
 
     const curves_wrapped = new CrossPointDatabase(crosses);
 
@@ -105,14 +105,14 @@ test("two intersecting circles, add & remove in reverse order but with heirarchi
 test('two non-intersecting circles', async () => {
     makeCircle1.center = new THREE.Vector3(0, 0, 0);
     makeCircle1.radius = 1;
-    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
 
     crosses.add(0, circle1);
     expect(crosses.crosses.size).toBe(0);
 
     makeCircle2.center = new THREE.Vector3(0, 5, 0);
     makeCircle2.radius = 1;
-    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
     expect(crosses.crosses.size).toBe(0);
 
     crosses.add(1, circle2);
@@ -125,7 +125,7 @@ test('two non-intersecting circles', async () => {
 test('three intersecting circles, added then deleted', async () => {
     makeCircle1.center = new THREE.Vector3(0, -1.1, 0);
     makeCircle1.radius = 1;
-    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
     expect(crosses.crosses.size).toBe(0);
 
     crosses.add(0, circle1);
@@ -133,7 +133,7 @@ test('three intersecting circles, added then deleted', async () => {
 
     makeCircle2.center = new THREE.Vector3(0, 0, 0);
     makeCircle2.radius = 1;
-    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
     expect(crosses.crosses.size).toBe(0);
 
     crosses.add(1, circle2);
@@ -141,7 +141,7 @@ test('three intersecting circles, added then deleted', async () => {
 
     makeCircle3.center = new THREE.Vector3(0, 1.1, 0);
     makeCircle3.radius = 1;
-    const circle3 = (await makeCircle3.calculate()).GetSpaceItem()!.Cast<c3d.Curve3D>(c3d.SpaceType.Curve3D);
+    const circle3 = (await makeCircle3.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
     expect(crosses.crosses.size).toBe(2);
 
     crosses.add(2, circle3);

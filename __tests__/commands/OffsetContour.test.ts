@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { ThreePointBoxFactory } from "../../src/commands/box/BoxFactory";
 import { CenterCircleFactory } from "../../src/commands/circle/CircleFactory";
 import CurveFactory from "../../src/commands/curve/CurveFactory";
@@ -116,7 +116,7 @@ describe(OffsetSpaceCurveFactory, () => {
 
         beforeEach(async () => {
             const makeLine = new CurveFactory(db, materials, signals);
-            makeLine.type = c3d.SpaceType.Polyline3D;
+            makeLine.type = gk.SpaceType.Polyline3D;
             makeLine.points.push(new THREE.Vector3());
             makeLine.points.push(new THREE.Vector3(1, 0, 0));
             makeLine.points.push(new THREE.Vector3(1, 1, 0));
@@ -174,7 +174,7 @@ describe(OffsetSpaceCurveFactory, () => {
         
         beforeEach(async () => {
             const makeLine = new CurveFactory(db, materials, signals);
-            makeLine.type = c3d.SpaceType.Polyline3D;
+            makeLine.type = gk.SpaceType.Polyline3D;
             makeLine.points.push(new THREE.Vector3());
             makeLine.points.push(new THREE.Vector3(1, 1, 0));
             line = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;

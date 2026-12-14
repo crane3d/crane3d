@@ -25,7 +25,7 @@ import { SolidCopier } from "../../src/editor/SolidCopier";
 import { inst2curve } from "../../src/util/Conversion";
 import * as visual from '../../src/visual_model/VisualModel';
 import { FakeMaterials } from "../../__mocks__/FakeMaterials";
-import c3d from '../build/Release/c3d.node';
+import * as gk from '../src/kernel/kernel';
 import '../matchers';
 
 const X = new THREE.Vector3(1, 0, 0);
@@ -298,7 +298,7 @@ describe('restrictToLine', () => {
 
 describe('addPickedPoint', () => {
     let circle1: visual.SpaceInstance<visual.Curve3D>;
-    let model1: c3d.Curve3D;
+    let model1: gk.Curve3D;
 
     beforeEach(async () => {
         const makeCircle = new CenterCircleFactory(db, materials, signals);
@@ -539,9 +539,9 @@ describe('activateSnapped', () => {
     });
 
     test("for endpoints on polycurves, activateSnapped adds axes as well as tangent/etc", async () => {
-        const inst = db.lookup(curve) as c3d.SpaceInstance;
+        const inst = db.lookup(curve) as gk.SpaceInstance;
         const item = inst.GetSpaceItem()!;
-        const model = item.Cast<c3d.Curve3D>(item.IsA());
+        const model = item.Cast<gk.Curve3D>(item.IsA());
         const curveSnap = new CurveSnap(curve, model);
         const snap = new CurveEndPointSnap(undefined, new THREE.Vector3(2, 2, 0), curveSnap, model.GetTMin());
 
@@ -552,9 +552,9 @@ describe('activateSnapped', () => {
     });
 
     test("activateSnapped respects undo", async () => {
-        const inst = db.lookup(curve) as c3d.SpaceInstance;
+        const inst = db.lookup(curve) as gk.SpaceInstance;
         const item = inst.GetSpaceItem()!;
-        const model = item.Cast<c3d.Curve3D>(item.IsA());
+        const model = item.Cast<gk.Curve3D>(item.IsA());
         const curveSnap = new CurveSnap(curve, model);
         const snap = new CurveEndPointSnap(undefined, new THREE.Vector3(2, 2, 0), curveSnap, model.GetTMin());
 
@@ -579,7 +579,7 @@ describe('activateSnapped', () => {
 
 describe('for curves', () => {
     let circle1: visual.SpaceInstance<visual.Curve3D>;
-    let model1: c3d.Curve3D;
+    let model1: gk.Curve3D;
 
     beforeEach(async () => {
         const makeCircle = new CenterCircleFactory(db, materials, signals);
@@ -591,7 +591,7 @@ describe('for curves', () => {
     });
 
     let circle2: visual.SpaceInstance<visual.Curve3D>;
-    let model2: c3d.Curve3D;
+    let model2: gk.Curve3D;
 
     beforeEach(async () => {
         const makeCircle = new CenterCircleFactory(db, materials, signals);
@@ -600,7 +600,7 @@ describe('for curves', () => {
         circle2 = await makeCircle.commit() as visual.SpaceInstance<visual.Curve3D>;
         const inst = db.lookup(circle2);
         const item = inst.GetSpaceItem()!;
-        model2 = item.Cast<c3d.Curve3D>(item.IsA());
+        model2 = item.Cast<gk.Curve3D>(item.IsA());
     });
 
     test("activateMutualSnaps adds tan/tan", () => {

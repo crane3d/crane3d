@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import * as THREE from 'three';
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { PointPickerModel } from '../../src/command/point-picker/PointPickerModel';
 import { ThreePointBoxFactory } from "../../src/commands/box/BoxFactory";
 import CurveFactory from '../../src/commands/curve/CurveFactory';
@@ -258,7 +258,7 @@ describe('Integration test', () => {
             describe('A curve', () => {
                 beforeEach(async () => {
                     const makeCurve = new CurveFactory(db, materials, signals);
-                    makeCurve.type = c3d.SpaceType.Polyline3D;
+                    makeCurve.type = gk.SpaceType.Polyline3D;
                     makeCurve.push(new THREE.Vector3());
                     makeCurve.push(new THREE.Vector3(1, 1, 0));
                     makeCurve.push(new THREE.Vector3(2, -1, 0));
@@ -345,7 +345,7 @@ describe(SnapManagerGeometryCache, () => {
     describe('A curve', () => {
         beforeEach(async () => {
             const makeCurve = new CurveFactory(db, materials, signals);
-            makeCurve.type = c3d.SpaceType.Polyline3D;
+            makeCurve.type = gk.SpaceType.Polyline3D;
             makeCurve.push(new THREE.Vector3());
             makeCurve.push(new THREE.Vector3(1, 1, 0));
             makeCurve.push(new THREE.Vector3(2, -1, 0));

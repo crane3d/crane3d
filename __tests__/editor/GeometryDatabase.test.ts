@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { EditorSignals } from '../../src/editor/EditorSignals';
 import { GeometryDatabase } from '../../src/editor/GeometryDatabase';
 import MaterialDatabase from '../../src/editor/MaterialDatabase';
@@ -13,7 +13,7 @@ import '../matchers';
 let db: GeometryDatabase;
 let materials: MaterialDatabase;
 let signals: EditorSignals;
-let box: c3d.Solid;
+let box: gk.Solid;
 
 const points = [
     new THREE.Vector3(0, 0, 0),
@@ -22,14 +22,14 @@ const points = [
     new THREE.Vector3(1, 1, 1),
 ]
 
-const names = new c3d.SNameMaker(c3d.CreatorType.ElementarySolid, c3d.ESides.SideNone, 0);
+const names = new gk.SNameMaker(gk.CreatorType.ElementarySolid, gk.ESides.SideNone, 0);
 
 beforeEach(() => {
     materials = new FakeMaterials();
     signals = new EditorSignals();
     db = new GeometryDatabase(new ParallelMeshCreator(), new SolidCopier(), materials, signals);
 
-    box = c3d.ActionSolid.ElementarySolid(points.map(p => point2point(p)), c3d.ElementaryShellType.Block, names);
+    box = gk.ActionSolid.ElementarySolid(points.map(p => point2point(p)), gk.ElementaryShellType.Block, names);
 })
 
 test("addItem & lookup & removeItem", async () => {
@@ -83,7 +83,7 @@ test("addItem & replaceItem", async () => {
         new THREE.Vector3(-1, -1, 0),
         new THREE.Vector3(-1, -1, -1),
     ]
-    const box2 = c3d.ActionSolid.ElementarySolid(points.map(p => point2point(p)), c3d.ElementaryShellType.Block, names);
+    const box2 = gk.ActionSolid.ElementarySolid(points.map(p => point2point(p)), gk.ElementaryShellType.Block, names);
     const view2 = await db.replaceItem(view1, box2);
     expect(view2.simpleName).not.toBe(view1.simpleName);
 
@@ -111,7 +111,7 @@ test('lookupName & lookupByName', async () => {
         new THREE.Vector3(-1, -1, 0),
         new THREE.Vector3(-1, -1, -1),
     ]
-    const box2 = c3d.ActionSolid.ElementarySolid(points.map(p => point2point(p)), c3d.ElementaryShellType.Block, names);
+    const box2 = gk.ActionSolid.ElementarySolid(points.map(p => point2point(p)), gk.ElementaryShellType.Block, names);
     const view2 = await db.replaceItem(view1, box2);
     expect(view2.simpleName).not.toBe(view1.simpleName);
 
@@ -189,7 +189,7 @@ test("lookupTopologyItemById", async () => {
     expect(db.lookupTopologyItem(faces[0])).toBeTruthy();
     const { model, views } = db.lookupTopologyItemById(faces[0].simpleName);
     expect(views.size).toBe(2);
-    expect(model).toBeInstanceOf(c3d.Face);
+    expect(model).toBeInstanceOf(gk.Face);
 
     db.removeItem(solid);
     expect(() => db.lookupTopologyItem(faces[0])).toThrow();
@@ -197,8 +197,8 @@ test("lookupTopologyItemById", async () => {
 });
 
 test("lookupControlPointById", async () => {
-    const curve = c3d.ActionCurve3D.SplineCurve(points.map(p => point2point(p)), false, c3d.SpaceType.Hermit3D);
-    const instance = await db.addItem(new c3d.SpaceInstance(curve)) as visual.SpaceInstance<visual.Curve3D>;
+    const curve = gk.ActionCurve3D.SplineCurve(points.map(p => point2point(p)), false, gk.SpaceType.Hermit3D);
+    const instance = await db.addItem(new gk.SpaceInstance(curve)) as visual.SpaceInstance<visual.Curve3D>;
     expect(db.items.length).toBe(1);
 
     const controlPoints: visual.ControlPointGroup[] = [];

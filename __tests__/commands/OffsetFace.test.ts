@@ -38,7 +38,7 @@ describe(OffsetFaceFactory, () => {
         offsetFace = new OffsetFaceFactory(db, materials, signals);
     })
 
-    test('invokes the appropriate c3d commands', async () => {
+    test('invokes the appropriate kernel commands', async () => {
         expect(db.temporaryObjects.children.length).toBe(0);
         expect(db.items.length).toBe(1);
         const face = solid.faces.get(0);

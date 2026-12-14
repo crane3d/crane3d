@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { CenterCircleFactory } from '../../src/commands/circle/CircleFactory';
 import ContourManager from '../../src/editor/curves/ContourManager';
 import { PlanarCurveDatabase } from '../../src/editor/curves/PlanarCurveDatabase';
@@ -23,7 +23,7 @@ let signals: EditorSignals;
 let contours: ContourManager;
 let curves: PlanarCurveDatabase;
 let regions: RegionManager;
-let box: c3d.Solid;
+let box: gk.Solid;
 let empties: Empties;
 
 const points = [
@@ -33,7 +33,7 @@ const points = [
     new THREE.Vector3(1, 1, 1),
 ]
 
-const names = new c3d.SNameMaker(c3d.CreatorType.ElementarySolid, c3d.ESides.SideNone, 0);
+const names = new gk.SNameMaker(gk.CreatorType.ElementarySolid, gk.ESides.SideNone, 0);
 
 beforeEach(() => {
     materials = new FakeMaterials();
@@ -44,7 +44,7 @@ beforeEach(() => {
     regions = new RegionManager(db, curves);
     contours = new ContourManager(db, curves, regions, signals);
     scene = new Scene(db, empties, materials, signals);
-    box = c3d.ActionSolid.ElementarySolid(points.map(p => point2point(p)), c3d.ElementaryShellType.Block, names);
+    box = gk.ActionSolid.ElementarySolid(points.map(p => point2point(p)), gk.ElementaryShellType.Block, names);
 })
 
 let objectHidden: jest.Mock<any>;

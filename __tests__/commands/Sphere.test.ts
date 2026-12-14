@@ -22,7 +22,7 @@ beforeEach(() => {
 })
 
 describe('commit', () => {
-    test('invokes the appropriate c3d commands', async () => {
+    test('invokes the appropriate kernel commands', async () => {
         makeSphere.center = new THREE.Vector3();
         makeSphere.radius = 1;
         const item = await makeSphere.commit() as visual.Solid;

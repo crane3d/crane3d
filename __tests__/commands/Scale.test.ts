@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import c3d from '../../build/Release/c3d.node';
+import * as gk from '../../src/kernel/kernel';
 import { CenterBoxFactory } from "../../src/commands/box/BoxFactory";
 import CurveFactory from "../../src/commands/curve/CurveFactory";
 import { ProjectCurveFactory, ProjectingBasicScaleFactory, ProjectingFreestyleScaleFactory } from "../../src/commands/translate/ProjectCurveFactory";
@@ -111,7 +111,7 @@ describe(ProjectCurveFactory, () => {
 
     beforeEach(async () => {
         const makeCurve = new CurveFactory(db, materials, signals);
-        makeCurve.type = c3d.SpaceType.Polyline3D;
+        makeCurve.type = gk.SpaceType.Polyline3D;
 
         makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
         makeCurve.points.push(new THREE.Vector3(1, 0, 1));
@@ -153,7 +153,7 @@ describe(ProjectingBasicScaleFactory, () => {
 
     beforeEach(async () => {
         const makeCurve = new CurveFactory(db, materials, signals);
-        makeCurve.type = c3d.SpaceType.Polyline3D;
+        makeCurve.type = gk.SpaceType.Polyline3D;
 
         makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
         makeCurve.points.push(new THREE.Vector3(1, 0, 1));
@@ -217,7 +217,7 @@ describe(ProjectingFreestyleScaleFactory, () => {
 
     beforeEach(async () => {
         const makeCurve = new CurveFactory(db, materials, signals);
-        makeCurve.type = c3d.SpaceType.Polyline3D;
+        makeCurve.type = gk.SpaceType.Polyline3D;
 
         makeCurve.points.push(new THREE.Vector3(-2, 2, 0));
         makeCurve.points.push(new THREE.Vector3(1, 0, 1));

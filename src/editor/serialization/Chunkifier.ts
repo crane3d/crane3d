@@ -41,28 +41,27 @@ export class Chunkifier {
         const magic = from.toString('utf-8', offset, 10); offset += 10;
         if (magic !== 'plasticity') throw new Error('invalid file header');
         const version = from.readUint32LE(offset); offset += 4;
-        if (version != 1) throw new Error('invalid version');
+        if (version !== 1 && version !== 2) throw new Error('invalid version');
         const length = from.readUint32LE(offset); offset += 4;
         if (from.length != length) throw new Error(`invalid buffer length: got ${from.length} but expected ${length}`);
         let json: PlasticityJSON;
         JSON: {
-            const length = from.readUint32LE(offset); offset += 4;
-            const magic = from.readUint32LE(offset); offset += 4;
-            if (magic !== 0x4e4f534a) throw new Error('invalid magic number');
-            const string = from.toString('utf-8', offset, offset + length); offset += length;
+            const chunkLen = from.readUint32LE(offset); offset += 4;
+            const chunkMagic = from.readUint32LE(offset); offset += 4;
+            if (chunkMagic !== 0x4e4f534a) throw new Error('invalid magic number');
+            const string = from.toString('utf-8', offset, offset + chunkLen); offset += chunkLen;
             json = JSON.parse(string) as PlasticityJSON;
         }
         let c3d: Buffer;
         c3d: {
-            const length = from.readUint32LE(offset); offset += 4;
-            const magic = from.readUint32LE(offset); offset += 4;
-            if (magic !== 0x004e4942) throw new Error('invalid magic number');
-            c3d = from.slice(offset, length); offset += length;
+            const chunkLen = from.readUint32LE(offset); offset += 4;
+            const chunkMagic = from.readUint32LE(offset); offset += 4;
+            if (chunkMagic !== 0x004e4942) throw new Error('invalid magic number');
+            c3d = Buffer.from(from.subarray(offset, offset + chunkLen)); offset += chunkLen;
         }
         return { json, c3d };
     }
 }
-
 
 export interface BufferJSON {
 

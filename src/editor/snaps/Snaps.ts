@@ -1,11 +1,13 @@
 import { freeze, X, Y, Z } from "../../util/Constants";
 import * as THREE from "three";
 import * as c3d from '../../kernel/kernel';
+import { getKernel } from '../../kernel';
+import { HandleRef } from '../../kernel/smlib/handle-ref';
 import { curve3d2curve2d, isSamePlacement, normalizePlacement, point2point, vec2vec } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 import { CrossPoint } from "../curves/CrossPointDatabase";
 import { AxisSnap, NormalAxisSnap, PointAxisSnap } from "./AxisSnap";
-import { PlaneSnap } from "./PlaneSnap";
+import { createKernelPlacement, PlaneSnap } from "./PlaneSnap";
 import { PointSnap } from "./PointSnap";
 import { ChoosableSnap, RaycastableSnap, OrRestriction, Restriction, Snap, SnapProjection } from "./Snap";
 
@@ -100,6 +102,13 @@ export class AxisCurveCrossPointSnap extends CurvePointSnap {
 export class CurveEndPointSnap extends CurvePointSnap {
     get tangentSnap(): PointAxisSnap {
         const { _t, curveSnap: { model } } = this;
+        if (model instanceof HandleRef) {
+            const evalRes = getKernel().curves.evaluateCurve({ handle: model.raw, t: _t });
+            const tangent = evalRes.ok
+                ? new THREE.Vector3(evalRes.value.tangent[0], evalRes.value.tangent[1], evalRes.value.tangent[2]).normalize()
+                : new THREE.Vector3(1, 0, 0);
+            return new PointAxisSnap("Tangent", tangent, this.position);
+        }
         const tangent = vec2vec(model.Tangent(_t), 1);
         return new PointAxisSnap("Tangent", tangent, this.position);
     }
@@ -139,17 +148,41 @@ export class FaceCenterPointSnap extends PointSnap {
 export class CurveEdgeSnap extends Snap {
     readonly name = "Edge";
 
-    constructor(readonly view: visual.CurveEdge, private readonly model: c3d.CurveEdge) {
+    constructor(readonly view: visual.CurveEdge, private readonly model: c3d.CurveEdge | HandleRef) {
         super();
     }
 
     override get helper() { return this.view.slice('line') }
 
     t(point: THREE.Vector3) {
+        if (this.model instanceof HandleRef) {
+            const res = getKernel().queries.closestPointOnCurve({
+                handle: this.model.raw,
+                edgeId: this.view.index,
+                point: [point.x, point.y, point.z],
+            });
+            return res.ok ? res.value.parameterU : 0;
+        }
         return this.model.PointProjection(point2point(point));
     }
 
     project(point: THREE.Vector3) {
+        if (this.model instanceof HandleRef) {
+            const res = getKernel().queries.closestPointOnCurve({
+                handle: this.model.raw,
+                edgeId: this.view.index,
+                point: [point.x, point.y, point.z],
+            });
+            if (res.ok) {
+                const position = new THREE.Vector3(res.value.point[0], res.value.point[1], res.value.point[2]);
+                const tan = res.value.tangent
+                    ? new THREE.Vector3(res.value.tangent[0], res.value.tangent[1], res.value.tangent[2]).normalize()
+                    : Z.clone();
+                const orientation = new THREE.Quaternion().setFromUnitVectors(Z, tan);
+                return { position, orientation };
+            }
+            return { position: point.clone(), orientation: new THREE.Quaternion() };
+        }
         const t = this.model.PointProjection(point2point(point));
         const on = this.model.Point(t);
         const curve = this.model.GetSpaceCurve()!;
@@ -161,6 +194,14 @@ export class CurveEdgeSnap extends Snap {
     }
 
     isValid(pt: THREE.Vector3): boolean {
+        if (this.model instanceof HandleRef) {
+            const res = getKernel().queries.closestPointOnCurve({
+                handle: this.model.raw,
+                edgeId: this.view.index,
+                point: [pt.x, pt.y, pt.z],
+            });
+            return res.ok && res.value.distance < 10e-4;
+        }
         const t = this.model.PointProjection(point2point(pt));
         const on = this.model.Point(t);
         const result = pt.manhattanDistanceTo(point2point(on)) < 10e-4;
@@ -175,6 +216,30 @@ export class CurveEdgeSnap extends Snap {
     }
 
     get planes() {
+        if (this.model instanceof HandleRef) {
+            const kernel = getKernel();
+            const edgeInfo = kernel.queries.getEdgeInfo(this.model.raw, this.view.index);
+            const planar: PlaneSnap[] = [];
+            if (edgeInfo.ok) {
+                for (const fid of edgeInfo.value.adjacentFaceIds) {
+                    const faceInfo = kernel.queries.getFaceInfo(this.model.raw, fid);
+                    if (faceInfo.ok && faceInfo.value.isPlanar && faceInfo.value.planeNormal && faceInfo.value.planeOrigin) {
+                        const n = new THREE.Vector3(
+                            faceInfo.value.planeNormal[0],
+                            faceInfo.value.planeNormal[1],
+                            faceInfo.value.planeNormal[2],
+                        ).normalize();
+                        const p = new THREE.Vector3(
+                            faceInfo.value.planeOrigin[0],
+                            faceInfo.value.planeOrigin[1],
+                            faceInfo.value.planeOrigin[2],
+                        );
+                        planar.push(new PlaneSnap(n, p));
+                    }
+                }
+            }
+            return planar;
+        }
         const facePlus = this.model.GetFacePlus();
         const faceMinus = this.model.GetFaceMinus();
         const planar = [];
@@ -195,15 +260,37 @@ const zero = new THREE.Vector3();
 export class CurveSnap extends Snap {
     readonly name = "Curve";
 
-    constructor(readonly view: visual.SpaceInstance<visual.Curve3D>, readonly model: c3d.Curve3D) {
+    constructor(readonly view: visual.SpaceInstance<visual.Curve3D>, readonly model: c3d.Curve3D | HandleRef) {
         super();
     }
 
     t(point: THREE.Vector3) {
+        if (this.model instanceof HandleRef) {
+            const res = getKernel().queries.closestPointOnCurve({
+                handle: this.model.raw,
+                point: [point.x, point.y, point.z],
+            });
+            return res.ok ? res.value.parameterU : 0;
+        }
         return this.model.NearPointProjection(point2point(point), false).t;
     }
 
     project(point: THREE.Vector3) {
+        if (this.model instanceof HandleRef) {
+            const res = getKernel().queries.closestPointOnCurve({
+                handle: this.model.raw,
+                point: [point.x, point.y, point.z],
+            });
+            if (res.ok) {
+                const position = new THREE.Vector3(res.value.point[0], res.value.point[1], res.value.point[2]);
+                const tan = res.value.tangent
+                    ? new THREE.Vector3(res.value.tangent[0], res.value.tangent[1], res.value.tangent[2]).normalize()
+                    : Z.clone();
+                const orientation = new THREE.Quaternion().setFromUnitVectors(Z, tan);
+                return { position, orientation };
+            }
+            return { position: point.clone(), orientation: new THREE.Quaternion() };
+        }
         const { t } = this.model.NearPointProjection(point2point(point), false);
         const on = this.model.PointOn(t);
         const tan = this.model.Tangent(t);
@@ -213,6 +300,13 @@ export class CurveSnap extends Snap {
     }
 
     isValid(pt: THREE.Vector3): boolean {
+        if (this.model instanceof HandleRef) {
+            const res = getKernel().queries.closestPointOnCurve({
+                handle: this.model.raw,
+                point: [pt.x, pt.y, pt.z],
+            });
+            return res.ok && res.value.distance < 10e-4;
+        }
         const { t } = this.model.NearPointProjection(point2point(pt), false);
         const on = this.model.PointOn(t);
         const result = pt.manhattanDistanceTo(point2point(on)) < 10e-4;
@@ -221,7 +315,55 @@ export class CurveSnap extends Snap {
 
     additionalSnapsFor(point: THREE.Vector3) {
         const { model } = this;
-        const { t } = this.model.NearPointProjection(point2point(point), false);
+        if (model instanceof HandleRef) {
+            const kernel = getKernel();
+            const res = kernel.queries.closestPointOnCurve({
+                handle: model.raw,
+                point: [point.x, point.y, point.z],
+            });
+            const tangent = res.ok && res.value.tangent
+                ? new THREE.Vector3(res.value.tangent[0], res.value.tangent[1], res.value.tangent[2]).normalize()
+                : new THREE.Vector3(1, 0, 0);
+
+            const normal = new THREE.Vector3();
+            const binormal = new THREE.Vector3();
+
+            // Estimate curvature normal via finite difference of tangent if curved
+            if (res.ok) {
+                const u = res.value.parameterU;
+                const eps = 1e-3;
+                const tPlus = kernel.curves.evaluateCurve({ handle: model.raw, t: Math.min(1, u + eps) });
+                const tMinus = kernel.curves.evaluateCurve({ handle: model.raw, t: Math.max(0, u - eps) });
+                if (tPlus.ok && tMinus.ok) {
+                    const tp = new THREE.Vector3(tPlus.value.tangent[0], tPlus.value.tangent[1], tPlus.value.tangent[2]).normalize();
+                    const tm = new THREE.Vector3(tMinus.value.tangent[0], tMinus.value.tangent[1], tMinus.value.tangent[2]).normalize();
+                    const dT = tp.sub(tm);
+                    dT.addScaledVector(tangent, -dT.dot(tangent));
+                    if (dT.length() > 1e-5) {
+                        normal.copy(dT).normalize();
+                        binormal.copy(tangent).cross(normal).normalize();
+                    }
+                }
+            }
+
+            if (normal.manhattanDistanceTo(zero) < 10e-6) {
+                normal.copy(tangent).cross(Z);
+                if (normal.manhattanDistanceTo(zero) < 10e-6)
+                    normal.copy(tangent).cross(Y);
+                normal.normalize();
+            }
+            if (binormal.manhattanDistanceTo(zero) < 10e-6) {
+                binormal.copy(normal).cross(tangent);
+                binormal.normalize();
+            }
+
+            const normalSnap = new PointAxisSnap("Normal", normal, point);
+            const binormalSnap = new PointAxisSnap("Binormal", binormal, point);
+            const tangentSnap = new PointAxisSnap("Tangent", tangent, point);
+            return [normalSnap, binormalSnap, tangentSnap];
+        }
+
+        const { t } = model.NearPointProjection(point2point(point), false);
         let normal = vec2vec(model.Normal(t), 1);
         let binormal = vec2vec(model.BNormal(t), 1);
         const tangent = vec2vec(model.Tangent(t), 1);
@@ -246,6 +388,9 @@ export class CurveSnap extends Snap {
 
     override additionalSnapsGivenPreviousSnap(last: THREE.Vector3, lastPickedSnap: Snap) {
         const { model } = this;
+        if (model instanceof HandleRef) {
+            return [];
+        }
         const planarized = curve3d2curve2d(model, new c3d.Placement3D());
         if (planarized === undefined) return [];
         const { curve, placement } = planarized;
@@ -274,7 +419,7 @@ export class CurveSnap extends Snap {
 
         if (lastPickedSnap instanceof CurvePointSnap) lastPickedSnap = lastPickedSnap.curveSnap;
 
-        if (lastPickedSnap instanceof CurveSnap) {
+        if (lastPickedSnap instanceof CurveSnap && !(lastPickedSnap.model instanceof HandleRef)) {
             const planarized = curve3d2curve2d(lastPickedSnap.model, placement);
             if (planarized === undefined) return result;
             const { curve: lastCurve, placement: lastPlacement } = planarized;
@@ -302,7 +447,17 @@ export class CurveSnap extends Snap {
 
     override restrictionFor(point: THREE.Vector3): Restriction | undefined {
         const { model } = this;
-        const { t } = this.model.NearPointProjection(point2point(point), false);
+        if (model instanceof HandleRef) {
+            const res = getKernel().queries.closestPointOnCurve({
+                handle: model.raw,
+                point: [point.x, point.y, point.z],
+            });
+            const tangent = res.ok && res.value.tangent
+                ? new THREE.Vector3(res.value.tangent[0], res.value.tangent[1], res.value.tangent[2]).normalize()
+                : Z.clone();
+            return new PlaneSnap(tangent, point);
+        }
+        const { t } = model.NearPointProjection(point2point(point), false);
         const tangent = vec2vec(model.Tangent(t), 1);
 
         return new PlaneSnap(tangent, point);
@@ -318,13 +473,46 @@ export class TanTanSnap extends PointSnap {
 export class FaceSnap extends Snap implements ChoosableSnap {
     readonly name = "Face";
 
-    constructor(readonly view: visual.Face, private readonly model: c3d.Face) {
+    constructor(readonly view: visual.Face, private readonly model: c3d.Face | HandleRef) {
         super();
+    }
+
+    private getFaceBoundingBox(): THREE.Box3 | null {
+        if ((this.view as any).boundingBox instanceof THREE.Box3) {
+            return (this.view as any).boundingBox;
+        }
+        const geom = (this.view as any).geometry;
+        if (!geom) return null;
+        if (!geom.boundingBox) {
+            geom.computeBoundingBox();
+        }
+        return geom.boundingBox;
     }
 
     private readonly mat = new THREE.Matrix4();
     project(point: THREE.Vector3) {
         const { model, mat } = this;
+        if (model instanceof HandleRef) {
+            const res = getKernel().queries.closestPointOnFace({
+                handle: model.raw,
+                faceId: this.view.index,
+                point: [point.x, point.y, point.z],
+            });
+            if (res.ok) {
+                const position = new THREE.Vector3(res.value.point[0], res.value.point[1], res.value.point[2]);
+                const bbox = this.getFaceBoundingBox();
+                if (bbox) {
+                    bbox.clampPoint(position, position);
+                }
+                const normal = res.value.normal
+                    ? new THREE.Vector3(res.value.normal[0], res.value.normal[1], res.value.normal[2]).normalize()
+                    : new THREE.Vector3(0, 0, 1);
+                mat.lookAt(new THREE.Vector3(), normal, new THREE.Vector3(0, 0, 1));
+                const orientation = new THREE.Quaternion().setFromRotationMatrix(mat);
+                return { position, orientation };
+            }
+            return { position: point.clone(), orientation: new THREE.Quaternion() };
+        }
         const { u, v, normal: normal_c3d } = model.NearPointProjection(point2point(point));
         const { faceU, faceV } = model.GetFaceParam(u, v);
         const projected = point2point(model.Point(faceU, faceV));
@@ -337,6 +525,20 @@ export class FaceSnap extends Snap implements ChoosableSnap {
 
     isValid(point: THREE.Vector3): boolean {
         const { model } = this;
+        if (model instanceof HandleRef) {
+            const res = getKernel().queries.closestPointOnFace({
+                handle: model.raw,
+                faceId: this.view.index,
+                point: [point.x, point.y, point.z],
+            });
+            if (!res.ok || res.value.distance >= 10e-4) return false;
+            const bbox = this.getFaceBoundingBox();
+            if (bbox) {
+                const projected = new THREE.Vector3(res.value.point[0], res.value.point[1], res.value.point[2]);
+                if (bbox.distanceToPoint(projected) >= 10e-4) return false;
+            }
+            return true;
+        }
         const { u, v } = model.NearPointProjection(point2point(point));
         const { faceU, faceV } = model.GetFaceParam(u, v);
         const projected = point2point(model.Point(faceU, faceV));
@@ -345,6 +547,17 @@ export class FaceSnap extends Snap implements ChoosableSnap {
     }
 
     restrictionFor(point: THREE.Vector3) {
+        if (this.model instanceof HandleRef) {
+            const res = getKernel().queries.closestPointOnFace({
+                handle: this.model.raw,
+                faceId: this.view.index,
+                point: [point.x, point.y, point.z],
+            });
+            const normal = res.ok && res.value.normal
+                ? new THREE.Vector3(res.value.normal[0], res.value.normal[1], res.value.normal[2]).normalize()
+                : Z.clone();
+            return new PlaneSnap(normal, point);
+        }
         const { normal } = this.model.NearPointProjection(point2point(point));
         const plane = new PlaneSnap(vec2vec(normal, 1), point);
         return plane;
@@ -352,6 +565,17 @@ export class FaceSnap extends Snap implements ChoosableSnap {
 
     additionalSnapsFor(point: THREE.Vector3) {
         const { model } = this;
+        if (model instanceof HandleRef) {
+            const res = getKernel().queries.closestPointOnFace({
+                handle: model.raw,
+                faceId: this.view.index,
+                point: [point.x, point.y, point.z],
+            });
+            const normal = res.ok && res.value.normal
+                ? new THREE.Vector3(res.value.normal[0], res.value.normal[1], res.value.normal[2]).normalize()
+                : Z.clone();
+            return [new NormalAxisSnap(normal, point)];
+        }
         const { normal } = model.NearPointProjection(point2point(point));
         const normalSnap = new NormalAxisSnap(vec2vec(normal, 1), point);
         return [normalSnap];
@@ -369,7 +593,17 @@ export class FaceSnap extends Snap implements ChoosableSnap {
         return { position, orientation };
     }
 
-    get placement() {
+    get placement(): any {
+        if (this.model instanceof HandleRef) {
+            const info = getKernel().queries.getFaceInfo(this.model.raw, this.view.index);
+            if (!info.ok || !info.value.isPlanar || !info.value.planeOrigin || !info.value.planeNormal) {
+                return undefined;
+            }
+            return createKernelPlacement(
+                new THREE.Vector3(info.value.planeOrigin[0], info.value.planeOrigin[1], info.value.planeOrigin[2]),
+                new THREE.Vector3(info.value.planeNormal[0], info.value.planeNormal[1], info.value.planeNormal[2]),
+            );
+        }
         if (!this.model.IsPlanar()) return undefined;
         const { point, normal } = this.model.GetAnyPointOn();
         return new c3d.Placement3D(point, normal, false);

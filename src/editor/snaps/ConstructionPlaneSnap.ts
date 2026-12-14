@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
 import { PointResult } from "../../command/point-picker/PointPicker";
 import { PlaneSnap } from "./PlaneSnap";
 import { GridLike, RaycastableSnap, Snap } from "./Snap";
@@ -10,7 +9,7 @@ export interface ConstructionPlane extends RaycastableSnap, GridLike {
     get p(): THREE.Vector3;
     get x(): THREE.Vector3 | undefined;
     get orientation(): THREE.Quaternion;
-    get placement(): c3d.Placement3D;
+    get placement(): any;
     move(vector: THREE.Vector3): ConstructionPlane;
     isCompatibleWithSnap(snap: Snap): boolean;
     get isTemp(): boolean;

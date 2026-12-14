@@ -1,9 +1,30 @@
 import { X, Y, Z, origin } from "../../util/Constants";
 import * as THREE from "three";
-import * as c3d from '../../kernel/kernel';
-import { point2point, vec2vec } from "../../util/Conversion";
 import { AxisSnap } from "./AxisSnap";
 import { GridLike, RaycastableSnap, Snap } from "./Snap";
+
+export interface KernelPlacement {
+    readonly origin: THREE.Vector3;
+    readonly normal: THREE.Vector3;
+    readonly xAxis: THREE.Vector3;
+    GetOrigin(): { x: number; y: number; z: number };
+    GetAxisZ(): { x: number; y: number; z: number };
+    GetAxisX(): { x: number; y: number; z: number };
+}
+
+export function createKernelPlacement(p: THREE.Vector3, n: THREE.Vector3, x?: THREE.Vector3): KernelPlacement {
+    const orig = p.clone();
+    const norm = n.clone().normalize();
+    const xDir = x ? x.clone().normalize() : new THREE.Vector3(1, 0, 0);
+    return {
+        origin: orig,
+        normal: norm,
+        xAxis: xDir,
+        GetOrigin: () => ({ x: orig.x, y: orig.y, z: orig.z }),
+        GetAxisZ: () => ({ x: norm.x, y: norm.y, z: norm.z }),
+        GetAxisX: () => ({ x: xDir.x, y: xDir.y, z: xDir.z }),
+    };
+}
 
 const material = new THREE.MeshBasicMaterial();
 material.side = THREE.DoubleSide;
@@ -124,11 +145,10 @@ export class PlaneSnap extends RaycastableSnap implements GridLike {
         return Math.abs(this.valid.copy(pt).sub(p).dot(n)) < 10e-4;
     }
 
-    get placement() {
-        return new c3d.Placement3D(point2point(this.p), vec2vec(this.n, 1), vec2vec(this.x, 1), false);
+    get placement(): any {
+        return createKernelPlacement(this.p, this.n, this.x);
     }
 
     get isTemp() { return true; }
     isCompatibleWithSnap(_: Snap) { return true; }
 }
-

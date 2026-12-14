@@ -106,17 +106,33 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         else (this.positiveCounter = Math.max(this.positiveCounter, name + 1));
 
         if (model instanceof HandleRef) {
-            const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'standard');
-            const view = build.SolidBuilder.fromKernelMesh(
-                meshData,
-                name,
-                {
-                    face: this.materials.mesh(),
-                    line: this.materials.line(),
-                    occludedLine: this.materials.lineDashed(),
-                },
-                this.topologyModel,
-            );
+            let view: visual.Item;
+            if (model.raw.kind === 'curve') {
+                const sampleRes = getKernel().curves.sampleCurve({ handle: model.raw, chordTolerance: 0.01 });
+                if (!sampleRes.ok) throw new Error(sampleRes.error.message);
+                view = build.SpaceInstanceBuilder.fromKernelCurve(
+                    sampleRes.value.positions,
+                    name,
+                    {
+                        line: this.materials.line(),
+                        occludedLine: this.materials.lineDashed(),
+                        controlPoint: this.materials.controlPoint(),
+                    },
+                    this.controlPointModel,
+                );
+            } else {
+                const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'standard');
+                view = build.SolidBuilder.fromKernelMesh(
+                    meshData,
+                    name,
+                    {
+                        face: this.materials.mesh(),
+                        line: this.materials.line(),
+                        occludedLine: this.materials.lineDashed(),
+                    },
+                    this.topologyModel,
+                );
+            }
             view.userData.simpleName = name;
             model.retain();
             this.handleModel.set(name, model);
@@ -173,16 +189,30 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
 
         if (model instanceof HandleRef) {
             retainedHandle = model.retain();
-            const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'preview');
-            view = build.SolidBuilder.fromKernelMesh(
-                meshData,
-                tempId,
-                {
-                    face: materials?.mesh ?? this.materials.mesh(),
-                    line: materials?.line ?? this.materials.line(),
-                    occludedLine: this.materials.lineDashed(),
-                },
-            );
+            if (model.raw.kind === 'curve') {
+                const sampleRes = getKernel().curves.sampleCurve({ handle: model.raw, chordTolerance: 0.05 });
+                if (!sampleRes.ok) throw new Error(sampleRes.error.message);
+                view = build.SpaceInstanceBuilder.fromKernelCurve(
+                    sampleRes.value.positions,
+                    tempId,
+                    {
+                        line: materials?.line ?? this.materials.line(),
+                        occludedLine: this.materials.lineDashed(),
+                        controlPoint: this.materials.controlPoint(),
+                    },
+                );
+            } else {
+                const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'preview');
+                view = build.SolidBuilder.fromKernelMesh(
+                    meshData,
+                    tempId,
+                    {
+                        face: materials?.mesh ?? this.materials.mesh(),
+                        line: materials?.line ?? this.materials.line(),
+                        occludedLine: this.materials.lineDashed(),
+                    },
+                );
+            }
         } else {
             const builder = await this.meshes(
                 model,
@@ -524,6 +554,26 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
     }
 
     async deserialize(data: Buffer): Promise<visual.Item[]> {
+        if (data.length >= 12 && data.toString('ascii', 0, 4) === 'CRDB') {
+            const version = data.readUInt32LE(4);
+            if (version !== 2) throw new Error(`Unsupported CRDB version: ${version}`);
+            const count = data.readUInt32LE(8);
+            let offset = 12;
+            const kernel = getKernel();
+            const items: visual.Item[] = [];
+            for (let i = 0; i < count; i++) {
+                const byteLen = data.readUInt32LE(offset);
+                offset += 4;
+                const slice = new Uint8Array(data.buffer, data.byteOffset + offset, byteLen);
+                offset += byteLen;
+                const res = kernel.io.deserializeFromSmb(slice);
+                if (!res.ok) throw new Error(`Failed to deserialize SMLib entity ${i}: ${res.error.message}`);
+                const ref = new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+                const view = await this.addItem(ref as unknown as c3d.Item, 'user');
+                items.push(view);
+            }
+            return items;
+        }
         const everything = await c3d.Writer.ReadItems_async(data);
         return this.load(everything);
     }

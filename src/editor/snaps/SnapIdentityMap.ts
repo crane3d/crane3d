@@ -1,4 +1,5 @@
 import * as c3d from '../../kernel/kernel';
+import { HandleRef } from '../../kernel/smlib/handle-ref';
 import { inst2curve } from "../../util/Conversion";
 import * as intersectable from "../../visual_model/Intersectable";
 import * as visual from '../../visual_model/VisualModel';
@@ -11,7 +12,7 @@ export class SnapIdentityMap {
 
     constructor(private readonly db: DatabaseLike) { }
 
-    readonly FaceSnap = (view: visual.Face, model: c3d.Face) => {
+    readonly FaceSnap = (view: visual.Face, model: c3d.Face | HandleRef) => {
         const { identityMap } = this;
         if (identityMap.has(view)) return identityMap.get(view)! as snaps.FaceSnap;
         const result = new snaps.FaceSnap(view, model);
@@ -19,7 +20,7 @@ export class SnapIdentityMap {
         return result;
     }
 
-    readonly CurveEdgeSnap = (view: visual.CurveEdge, model: c3d.CurveEdge) => {
+    readonly CurveEdgeSnap = (view: visual.CurveEdge, model: c3d.CurveEdge | HandleRef) => {
         const { identityMap } = this;
         if (identityMap.has(view)) return identityMap.get(view)! as snaps.CurveEdgeSnap;
         const result = new snaps.CurveEdgeSnap(view, model);
@@ -27,7 +28,7 @@ export class SnapIdentityMap {
         return result;
     }
 
-    readonly CurveSnap = (view: visual.SpaceInstance<visual.Curve3D>, model: c3d.Curve3D) => {
+    readonly CurveSnap = (view: visual.SpaceInstance<visual.Curve3D>, model: c3d.Curve3D | HandleRef) => {
         const { identityMap } = this;
         const underlying = view.underlying;
         if (identityMap.has(underlying)) return identityMap.get(underlying)! as snaps.CurveSnap;
@@ -40,12 +41,18 @@ export class SnapIdentityMap {
         const { db } = this;
 
         if (intersectable instanceof visual.Face) {
+            const handleRef = db.lookupHandle?.(intersectable.parentItem);
+            if (handleRef) return this.FaceSnap(intersectable, handleRef);
             const model = db.lookupTopologyItem(intersectable);
             return this.FaceSnap(intersectable, model);
         } else if (intersectable instanceof visual.CurveEdge) {
+            const handleRef = db.lookupHandle?.(intersectable.parentItem);
+            if (handleRef) return this.CurveEdgeSnap(intersectable, handleRef);
             const model = db.lookupTopologyItem(intersectable);
             return this.CurveEdgeSnap(intersectable, model);
         } else if (intersectable instanceof visual.Curve3D) {
+            const handleRef = db.lookupHandle?.(intersectable.parentItem);
+            if (handleRef) return this.CurveSnap(intersectable.parentItem, handleRef);
             const model = db.lookup(intersectable.parentItem);
             return this.CurveSnap(intersectable.parentItem, inst2curve(model)!);
         } else {

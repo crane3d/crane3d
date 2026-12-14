@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { ProxyCamera } from '../components/viewport/ProxyCamera';
 import * as c3d from '../kernel/kernel';
+import { getKernel } from '../kernel';
+import { HandleRef } from '../kernel/smlib/handle-ref';
 import { HandleRef } from '../kernel/index';
 import { RefCounter } from '../util/Util';
 import * as visual from "../visual_model/VisualModel";
@@ -55,7 +57,42 @@ export class GeometryMemento {
         }
     }
 
+    private serializeKernelHandles(refs: HandleRef[]): Buffer {
+        const kernel = getKernel();
+        const payloads: Buffer[] = [];
+        for (const ref of refs) {
+            const res = kernel.io.serializeToSmb(ref.raw);
+            if (res.ok) {
+                payloads.push(Buffer.from(res.value.buffer, res.value.byteOffset, res.value.byteLength));
+            }
+        }
+        const header = Buffer.alloc(12);
+        header.write('CRDB', 0, 'ascii');
+        header.writeUInt32LE(2, 4);
+        header.writeUInt32LE(payloads.length, 8);
+        const chunks: Buffer[] = [header];
+        for (const payload of payloads) {
+            const lenBuf = Buffer.alloc(4);
+            lenBuf.writeUInt32LE(payload.byteLength, 0);
+            chunks.push(lenBuf, payload);
+        }
+        return Buffer.concat(chunks);
+    }
+
     async serialize(): Promise<Buffer> {
+        const handleRefs: HandleRef[] = [];
+        for (const [id, { model }] of this.geometryModel) {
+            if (this.automatics.has(id)) continue;
+            if ((model as unknown) instanceof HandleRef) {
+                const ref = model as unknown as HandleRef;
+                if (ref.raw.kind !== 'curve' && !ref.isDisposed) {
+                    handleRefs.push(ref);
+                }
+            }
+        }
+        if (handleRefs.length > 0 || this.geometryModel.size === 0) {
+            return this.serializeKernelHandles(handleRefs);
+        }
         const { memory } = await c3d.Writer.WriteItems_async(this.model);
         return memory;
     }

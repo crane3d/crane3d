@@ -8,20 +8,40 @@ import { GroupId } from '../Groups';
 import { CameraMemento, ConstructionPlaneMemento, EditorOriginator, GroupMemento, MaterialMemento, NodeMemento, SceneMemento, ViewportMemento } from "../History";
 import { NodeKey, Nodes, NodeTransform } from '../Nodes';
 
+export class LegacyDocumentVersionError extends Error {
+    constructor(version: number | string | undefined) {
+        super(
+            `Legacy Plasticity v1 (C3D, version=${version ?? 'unknown'}) document format is not supported by the SMLib kernel. ` +
+            `Please open a v2 (SMLib) document or convert the legacy file first.`
+        );
+        this.name = 'LegacyDocumentVersionError';
+    }
+}
+
 export class PlasticityDocument {
+    static readonly CURRENT_SCHEMA_VERSION = 2;
+    static readonly CURRENT_KERNEL = 'smlib';
+
     constructor(private readonly originator: EditorOriginator) { }
 
     static async open(filename: string, into: EditorOriginator) {
         const data = await fs.promises.readFile(filename);
         const json = JSON.parse(data.toString()) as PlasticityJSON;
-        const c3d = await fs.promises.readFile(json.db.uri);
-        return this.load(json, c3d, into);
+        if (json.asset?.schemaVersion !== PlasticityDocument.CURRENT_SCHEMA_VERSION || json.asset?.kernel !== PlasticityDocument.CURRENT_KERNEL) {
+            throw new LegacyDocumentVersionError(json.asset?.version ?? json.asset?.schemaVersion);
+        }
+        const geomBin = await fs.promises.readFile(json.db.uri);
+        return this.load(json, geomBin, into);
     }
 
-    static async load(json: PlasticityJSON, c3d: Buffer, into: EditorOriginator): Promise<PlasticityDocument> {
+    static async load(json: PlasticityJSON, geometryBuffer: Buffer, into: EditorOriginator): Promise<PlasticityDocument> {
+        if (json.asset?.schemaVersion !== PlasticityDocument.CURRENT_SCHEMA_VERSION || json.asset?.kernel !== PlasticityDocument.CURRENT_KERNEL) {
+            throw new LegacyDocumentVersionError(json.asset?.version ?? json.asset?.schemaVersion);
+        }
+
         const viewports = [...into.viewports];
         for (const [i, viewport] of json.viewports.entries()) {
-            if (i > viewports.length) break;
+            if (i >= viewports.length) break;
             viewports[i].restoreFromMemento(new ViewportMemento(
                 new CameraMemento(
                     viewport.camera.type,
@@ -35,7 +55,7 @@ export class PlasticityDocument {
                     new THREE.Vector3().fromArray(viewport.constructionPlane.translation),
                 )
             ));
-        };
+        }
         const materials = new Map<number, { name: string, material: THREE.Material & { color: THREE.Color } }>();
         for (const [i, mat] of json.materials.entries()) {
             const name = mat.name;
@@ -69,7 +89,7 @@ export class PlasticityDocument {
         into.materials.restoreFromMemento(new MaterialMemento(json.materials.length, materials));
 
         console.time("load backup");
-        const items = await into.db.deserialize(c3d);
+        const items = await into.db.deserialize(geometryBuffer);
         console.timeEnd("load backup");
 
         const node2material = new Map<NodeKey, number>();
@@ -78,7 +98,8 @@ export class PlasticityDocument {
         const hidden = new Set<NodeKey>();
         const invisible = new Set<NodeKey>();
         const unselectable = new Set<NodeKey>();
-        for (const [i, node] of json.nodes.entries()) {
+        for (const node of json.nodes) {
+            if (node.item !== undefined && node.item >= items.length) continue;
             const key = keyForNode(node, items);
             if (node.material !== undefined) {
                 node2material.set(key, node.material);
@@ -108,7 +129,9 @@ export class PlasticityDocument {
         const group2children: Map<GroupId, Set<NodeKey>> = new Map();
         const member2parent: Map<NodeKey, GroupId> = new Map();
         for (const [i, group] of json.groups.entries()) {
-            const children = group.children.map(i => keyForNode(json.nodes[i], items));
+            const children = group.children
+                .filter(idx => json.nodes[idx] !== undefined)
+                .map(idx => keyForNode(json.nodes[idx], items));
             group2children.set(i, new Set(children));
             for (const child of children) {
                 member2parent.set(child, i);
@@ -128,8 +151,8 @@ export class PlasticityDocument {
         const memento = this.originator.saveToMemento();
         const { db, empties, scene: { nodes, groups } } = memento;
         const { images } = this.originator;
-        const c3d = await db.serialize();
-        const c3dFilename = `${filename}.c3d`
+        const smbBundle = await db.serialize();
+        const smbFilename = `${filename}.smb`;
 
         const viewports = [...this.originator.viewports].map(v => v.saveToMemento());
 
@@ -164,16 +187,17 @@ export class PlasticityDocument {
 
         const json = {
             asset: {
-                version: 1.2,
+                version: 2.0,
+                schemaVersion: PlasticityDocument.CURRENT_SCHEMA_VERSION,
+                kernel: PlasticityDocument.CURRENT_KERNEL,
             },
             db: {
-                uri: c3dFilename,
+                uri: smbFilename,
             },
             viewports: [...viewports].map(viewport => (
                 {
                     camera: {
                         type: viewport.camera.mode,
-                        // fov: viewport.camera.fov,
                         translation: viewport.camera.position.toArray(),
                         rotation: viewport.camera.quaternion.toArray(),
                         zoom: viewport.camera.zoom,
@@ -261,10 +285,10 @@ export class PlasticityDocument {
         } as PlasticityJSON;
         const string = JSON.stringify(json);
         const write = async () => {
-            await fs.promises.writeFile(c3dFilename, c3d);
+            await fs.promises.writeFile(smbFilename, smbBundle);
             return fs.promises.writeFile(filename, string);
         }
-        return { json, c3d, write };
+        return { json, c3d: smbBundle, write };
     }
 
     async save(filename: string) {
@@ -350,7 +374,14 @@ interface MaterialJSON {
     depthFunc?: THREE.DepthModes;
 }
 
+export interface AssetJSON {
+    version: number;
+    schemaVersion?: number;
+    kernel?: string;
+}
+
 export interface PlasticityJSON {
+    asset?: AssetJSON;
     db: GeometryDatabaseJSON;
     viewports: ViewportJSON[];
     materials: MaterialJSON[];

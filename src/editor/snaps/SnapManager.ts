@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import * as c3d from '../../kernel/kernel';
+import { getKernel } from '../../kernel';
+import { HandleRef } from '../../kernel/smlib/handle-ref';
 import { cornerInfo, inst2curve, point2point, vec2vec } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 import { CrossPointDatabase } from "../curves/CrossPointDatabase";
@@ -139,21 +141,101 @@ export class SnapManager implements MementoOriginator<SnapMemento> {
         const id2snaps = this.snapMapFor(item);
         const snapsForItem = new Set<PointSnap>();
         id2snaps.set(item.simpleName, snapsForItem);
+        const handleRef = this.db.lookupHandle?.(item);
         if (item instanceof visual.Solid) {
-            const model = this.db.lookup(item);
-            const edges = model.GetEdges();
-            const faces = model.GetFaces();
-            for (const edge of item.edges) {
-                this.addEdge(edge, edges[edge.index], snapsForItem);
-            }
-            for (const [i, face] of [...item.faces].entries()) {
-                this.addFace(face, faces[i], snapsForItem);
+            if (handleRef) {
+                this.addKernelSolid(item, handleRef, snapsForItem);
+            } else {
+                const model = this.db.lookup(item);
+                const edges = model.GetEdges();
+                const faces = model.GetFaces();
+                for (const edge of item.edges) {
+                    this.addEdge(edge, edges[edge.index], snapsForItem);
+                }
+                for (const [i, face] of [...item.faces].entries()) {
+                    this.addFace(face, faces[i], snapsForItem);
+                }
             }
         } else if (item instanceof visual.SpaceInstance) {
-            this.addInstance(item, snapsForItem);
+            if (handleRef) {
+                this.addKernelCurve(item, handleRef, snapsForItem);
+            } else {
+                this.addInstance(item, snapsForItem);
+            }
         }
 
         performance.measure('snap-add', 'begin-snap-add');
+    }
+
+    private addKernelSolid(item: visual.Solid, handleRef: HandleRef, into: Set<PointSnap>) {
+        const kernel = getKernel();
+        for (const edge of item.edges) {
+            const edgeSnap = this.identityMap.CurveEdgeSnap(edge, handleRef);
+            const infoRes = kernel.queries.getEdgeInfo(handleRef.raw, edge.index);
+            if (!infoRes.ok) continue;
+            const info = infoRes.value;
+            const begPt = new THREE.Vector3(info.startPoint[0], info.startPoint[1], info.startPoint[2]);
+            const endPt = new THREE.Vector3(info.endPoint[0], info.endPoint[1], info.endPoint[2]);
+            const midPt = new THREE.Vector3(info.midpoint[0], info.midpoint[1], info.midpoint[2]);
+            const dir = endPt.clone().sub(begPt);
+            const fallbackTan = dir.lengthSq() > 1e-12 ? dir.normalize() : new THREE.Vector3(1, 0, 0);
+
+            const begClosest = kernel.queries.closestPointOnCurve({ handle: handleRef.raw, edgeId: edge.index, point: info.startPoint });
+            const midClosest = kernel.queries.closestPointOnCurve({ handle: handleRef.raw, edgeId: edge.index, point: info.midpoint });
+            const endClosest = kernel.queries.closestPointOnCurve({ handle: handleRef.raw, edgeId: edge.index, point: info.endPoint });
+
+            const begTau = begClosest.ok && begClosest.value.tangent
+                ? new THREE.Vector3(...begClosest.value.tangent).normalize()
+                : fallbackTan.clone();
+            const midTau = midClosest.ok && midClosest.value.tangent
+                ? new THREE.Vector3(...midClosest.value.tangent).normalize()
+                : fallbackTan.clone();
+            const endTau = endClosest.ok && endClosest.value.tangent
+                ? new THREE.Vector3(...endClosest.value.tangent).normalize()
+                : fallbackTan.clone();
+
+            into.add(new EdgePointSnap("Beginning", begPt, begTau, edgeSnap));
+            into.add(new EdgePointSnap("Middle", midPt, midTau, edgeSnap));
+            into.add(new EdgePointSnap("End", endPt, endTau, edgeSnap));
+        }
+
+        for (const face of item.faces) {
+            const faceSnap = this.identityMap.FaceSnap(face, handleRef);
+            const infoRes = kernel.queries.getFaceInfo(handleRef.raw, face.index);
+            if (!infoRes.ok) continue;
+            const info = infoRes.value;
+            const centroid = new THREE.Vector3(info.centroid[0], info.centroid[1], info.centroid[2]);
+            const normal = new THREE.Vector3(info.normalAtCentroid[0], info.normalAtCentroid[1], info.normalAtCentroid[2]).normalize();
+            into.add(new FaceCenterPointSnap(centroid, normal, faceSnap));
+        }
+    }
+
+    private addKernelCurve(view: visual.SpaceInstance<visual.Curve3D>, handleRef: HandleRef, into: Set<PointSnap>) {
+        const kernel = getKernel();
+        const curveSnap = this.identityMap.CurveSnap(view, handleRef);
+        const sampleRes = kernel.curves.sampleCurve({ handle: handleRef.raw, chordTolerance: 0.01 });
+        if (!sampleRes.ok) return;
+
+        if (sampleRes.value.isClosed) {
+            for (const [label, t] of [["Start", 0], ["1/4", 0.25], ["1/2", 0.5], ["3/4", 0.75]] as const) {
+                const ev = kernel.curves.evaluateCurve({ handle: handleRef.raw, t });
+                if (ev.ok) {
+                    const pt = new THREE.Vector3(ev.value.point[0], ev.value.point[1], ev.value.point[2]);
+                    into.add(new CurvePointSnap(label, pt, curveSnap, t));
+                }
+            }
+        } else {
+            const evStart = kernel.curves.evaluateCurve({ handle: handleRef.raw, t: 0 });
+            const evEnd = kernel.curves.evaluateCurve({ handle: handleRef.raw, t: 1 });
+            if (evStart.ok) {
+                const pt = new THREE.Vector3(evStart.value.point[0], evStart.value.point[1], evStart.value.point[2]);
+                into.add(new CurveEndPointSnap("Beginning", pt, curveSnap, 0));
+            }
+            if (evEnd.ok) {
+                const pt = new THREE.Vector3(evEnd.value.point[0], evEnd.value.point[1], evEnd.value.point[2]);
+                into.add(new CurveEndPointSnap("End", pt, curveSnap, 1));
+            }
+        }
     }
 
     private snapMapFor(item: visual.Item): SnapMap {

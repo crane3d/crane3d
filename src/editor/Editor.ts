@@ -133,14 +133,32 @@ export class Editor {
         this._activeViewport = v;
     }
 
+    private static readonly CURRENT_FILE_STORAGE_KEY = 'crane3d:currentFilePath';
+
     setCurrentDocument(filePath: string | undefined, isDirty = false) {
         this._currentFilePath = filePath;
         this._isDirty = isDirty;
+        try {
+            if (typeof window !== 'undefined' && window.localStorage) {
+                if (filePath) window.localStorage.setItem(Editor.CURRENT_FILE_STORAGE_KEY, filePath);
+                else window.localStorage.removeItem(Editor.CURRENT_FILE_STORAGE_KEY);
+            }
+        } catch { /* ignore storage errors in restricted environments */ }
         if (typeof document !== 'undefined') {
             const name = filePath ? filePath.split(/[\\/]/).pop() ?? filePath : 'Untitled';
             document.title = `${isDirty ? '● ' : ''}${name} — Crane3D`;
         }
         this.signals.documentChanged.dispatch({ filePath: this._currentFilePath, isDirty: this._isDirty });
+    }
+
+    restoreDocumentPathFromBackup() {
+        if (this._currentFilePath) return;
+        try {
+            const saved = typeof window !== 'undefined' ? window.localStorage?.getItem(Editor.CURRENT_FILE_STORAGE_KEY) : null;
+            if (saved) {
+                this.setCurrentDocument(saved, false);
+            }
+        } catch { /* ignore */ }
     }
 
     private markDirty = () => {
@@ -155,6 +173,14 @@ export class Editor {
         ipcRenderer.invoke('reload');
     }
 
+    async openFile(filePath: string) {
+        if (!filePath) return;
+        this.executor.cancelActiveCommand();
+        await this.importer.open(filePath);
+        this.setCurrentDocument(filePath, false);
+        this.backup.save().catch(err => console.warn('Failed to save backup after open:', err));
+    }
+
     async open() {
         const { filePaths } = await ipcRenderer.invoke('show-open-dialog', {
             properties: ['openFile'],
@@ -164,9 +190,7 @@ export class Editor {
         });
         const filePath = filePaths?.[0];
         if (!filePath) return;
-        this.executor.cancelActiveCommand();
-        await this.importer.open(filePath);
-        this.setCurrentDocument(filePath, false);
+        await this.openFile(filePath);
     }
 
     async import(files?: string[]) {
@@ -185,9 +209,18 @@ export class Editor {
             });
             files = filePaths;
         }
+        if (!files || files.length === 0) return;
+        const craneFile = files.find(f => /\.crane$/i.test(f));
+        if (craneFile) {
+            await this.openFile(craneFile);
+            return;
+        }
         const command = new ImportCommand(this);
-        command.filePaths = files!;
+        command.filePaths = files;
         this.enqueue(command);
+        if (!this._currentFilePath && files.length === 1) {
+            this.setCurrentDocument(files[0], true);
+        }
     }
 
     async export() {

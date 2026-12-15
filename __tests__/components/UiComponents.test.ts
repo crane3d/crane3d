@@ -211,6 +211,18 @@ describe('All Crane3D HUD UI Components (Mount, Events & Exception Safety)', () 
         expect(el.querySelector('.gui-titlebar-doc')!.textContent).toBe('bracket.crane');
         expect(el.querySelector('.gui-titlebar-dirty')).not.toBeNull();
 
+        // Re-mounting TitleBar after editor.currentFilePath is already populated syncs immediately
+        el.remove();
+        editor.currentFilePath = 'D:\\models\\flying-red-crowned-crane.crane';
+        editor.isDirty = false;
+        const el2 = document.createElement('crane3d-titlebar');
+        document.body.appendChild(el2);
+        expect(el2.querySelector('.gui-titlebar-doc')!.textContent).toBe('flying-red-crowned-crane.crane');
+        expect(el2.querySelector('.gui-titlebar-dirty')).toBeNull();
+        editor.currentFilePath = undefined;
+        el2.remove();
+        document.body.appendChild(el);
+
         editor.signals.documentChanged.dispatch({ filePath: undefined, isDirty: false });
         expect(el.querySelector('.gui-titlebar-doc')!.textContent).toBe('Untitled');
 

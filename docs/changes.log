@@ -2,7 +2,7 @@
 
 > Reference Plan: `docs/plans/smlib.md`
 > Repository: `crane3d/plasticity` (`master`)
-> Last Updated: 2026-12-14
+> Last Updated: 2026-12-15
 
 ---
 
@@ -19,6 +19,12 @@
 ---
 
 ## Detailed Development Log
+
+### 2026-12-15 — Restore the right sidebar and snap icons
+
+- Removed the 20 px cap applied by Tailwind 3.4 to `max-w-5`. Restored the original 0.5 flex grow factor and used `min-w-min` so Snaps, Planes and Stats determine the minimum width.
+- Mapped the five snap row icon names to existing SVGs.
+- Verified with `yarn exec tsc --noEmit` and Electron. The live 1728 × 1032 window showed all five snap icons and a 170 px sidebar. Isolated layout checks at widths of 1024, 1280, 1728 and 2560 px found no horizontal overflow in the sidebar rows.
 
 ### 2026-12-14 — Full Legacy Compat Proxy Elimination (P0–P4: Zero Proxy Calls, Zero TS Errors, CI 61/61 & Electron 35 Verified)
 

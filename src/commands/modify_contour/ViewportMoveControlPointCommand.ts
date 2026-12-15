@@ -1,12 +1,12 @@
-import * as THREE from "three";
 import { GizmoLike } from "../../command/AbstractGizmo";
 import * as cmd from "../../command/Command";
+import type { Vec3Like } from "../../kernel/types";
 import * as visual from "../../visual_model/VisualModel";
 import { MoveContourPointFactory } from "./ModifyContourPointFactory";
 
 export class MoveControlPointCommand extends cmd.CommandLike {
     controlPoint!: visual.ControlPoint;
-    gizmo!: GizmoLike<THREE.Vector3, void>;
+    gizmo!: GizmoLike<Vec3Like, void>;
 
     constructor(editor: cmd.EditorLike) { super(editor) }
 

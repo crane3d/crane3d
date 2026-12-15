@@ -55,14 +55,13 @@ export class ScaleGizmo extends CompositeGizmo<ScaleParams> {
         const { x, y, z, xy, yz, xz, xyz, params, _scale } = this;
 
         const set = () => {
-            const scale = params.scale;
-            scale.set(
+            _scale.set(
                 xy.value * xz.value * x.value,
                 xy.value * yz.value * y.value,
                 xz.value * yz.value * z.value).multiplyScalar(xyz.value);
-            scale.applyQuaternion(this.quaternion);
+            _scale.applyQuaternion(this.quaternion);
             // FIXME: find a better solution than this
-            scale.set(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
+            params.scale = new THREE.Vector3(Math.abs(_scale.x), Math.abs(_scale.y), Math.abs(_scale.z));
         }
 
         this.addGizmo(x, set);

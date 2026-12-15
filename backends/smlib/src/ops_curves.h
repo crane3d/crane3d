@@ -244,4 +244,117 @@ bool EditCurveControlPointsOp(
     MappedError& outError
 );
 
+
+struct ContourCornerInfoData {
+    Vec3 origin = {0.0, 0.0, 0.0};
+    Vec3 bisector = {1.0, 0.0, 0.0};
+    Vec3 axis = {0.0, 0.0, 1.0};
+    double angleRad = 0.0;
+    double maxRadius = 0.0;
+};
+
+struct ContourVertexRadius {
+    uint32_t vertexIndex = 0;
+    double radius = 0.0;
+};
+
+bool CreateCircle3PtCurve(
+    const Vec3& p1,
+    const Vec3& p2,
+    const Vec3& p3,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool CreateCircle2PtCurve(
+    const Vec3& p1,
+    const Vec3& p2,
+    const Vec3& normal,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool CreateArcCenterStartEndCurve(
+    const Vec3& center,
+    const Vec3& start,
+    const Vec3& end,
+    const Vec3* normalHint,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool CreateEllipseFromPointsCurve(
+    const Vec3& center,
+    const Vec3& majorPoint,
+    const Vec3& minorPoint,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool CreateRectangle3PtCurve(
+    const Vec3& p1,
+    const Vec3& p2,
+    const Vec3& p3,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool CreateRectangleFromCornersCurve(
+    const Vec3& corner1,
+    const Vec3& corner2,
+    const Vec3& planeNormal,
+    const Vec3* upHint,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool CreatePolygonFromCenterPointCurve(
+    const Vec3& center,
+    const Vec3& vertexPoint,
+    const Vec3& normal,
+    uint32_t sides,
+    bool inscribed,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool CreateSpiralFromPointsCurve(
+    const Vec3& axisStart,
+    const Vec3& axisEnd,
+    const Vec3& startPoint,
+    double turns,
+    double taperAngleRad,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool GetContourCornerInfoOp(
+    const SmCurve* curve,
+    std::vector<ContourCornerInfoData>& outCorners,
+    MappedError& outError
+);
+
+bool FilletContourVerticesOp(
+    const SmCurve* curve,
+    const std::vector<ContourVertexRadius>& vertexRadii,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool OffsetContourSegmentOp(
+    const SmCurve* curve,
+    uint32_t segmentIndex,
+    double distance,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
+bool TransformCurveControlPointsOp(
+    const SmCurve* curve,
+    const std::vector<uint32_t>& indices,
+    const std::array<double, 16>& mat4,
+    SmCurve*& outCurve,
+    MappedError& outError
+);
+
 }  // namespace crane::smlib

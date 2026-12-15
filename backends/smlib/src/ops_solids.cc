@@ -3,6 +3,7 @@
 #include "ops_curves.h"
 #include "ownership_guard.h"
 #include "ops_queries.h"
+#include "ops_primitives.h"
 
 #include <SmApiFillets.h>
 #include <SmApiHeal.h>
@@ -1671,6 +1672,456 @@ bool DraftFacesOp(
 
     FinalizeTopologyTracking(std::move(session), guard.get(), outResult.changes);
     outResult.brep = guard.release();
+    return true;
+}
+
+
+namespace {
+
+double SolLen(const Vec3& v) { return std::sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]); }
+Vec3 SolSub(const Vec3& a, const Vec3& b) { return {a[0]-b[0], a[1]-b[1], a[2]-b[2]}; }
+Vec3 SolAdd(const Vec3& a, const Vec3& b) { return {a[0]+b[0], a[1]+b[1], a[2]+b[2]}; }
+Vec3 SolScale(const Vec3& v, double s) { return {v[0]*s, v[1]*s, v[2]*s}; }
+double SolDot(const Vec3& a, const Vec3& b) { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]; }
+Vec3 SolCross(const Vec3& a, const Vec3& b) {
+    return {a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]};
+}
+Vec3 SolNorm(const Vec3& v, const Vec3& fb = {0.0, 0.0, 1.0}) {
+    const double l = SolLen(v);
+    return l < 1.0e-12 ? fb : Vec3{v[0]/l, v[1]/l, v[2]/l};
+}
+
+}  // namespace
+
+bool CutBrepByCurveOp(
+    const SmBrep* target,
+    const SmCurve* curve,
+    const Vec3* extrudeDirHint,
+    bool keepBoth,
+    std::vector<SolidOpResult>& outResults,
+    MappedError& outError
+) {
+    outResults.clear();
+    if (target == nullptr || curve == nullptr) {
+        outError = {"INVALID_HANDLE", "cutBrepByCurve: invalid handle", 0};
+        return false;
+    }
+    CurveCanonicalInfoData info;
+    if (!GetCurveCanonicalInfoOp(curve, false, 0.0, 1.0, info, outError)) {
+        return false;
+    }
+    const Vec3 p0 = info.startPoint;
+    const Vec3 pLast = info.endPoint;
+    const Vec3 chord = SolSub(pLast, p0);
+    const double chordLen = SolLen(chord);
+    if (chordLen < 1.0e-7 && !info.isClosed) {
+        SmBrep* copy = nullptr;
+        if (!CloneBrep(target, copy, outError)) return false;
+        outResults.push_back({copy, {}});
+        return true;
+    }
+
+    // Fast path for straight line: cut by plane spanned by line & extrudeDirHint
+    if (info.curveType == "line") {
+        Vec3 extDir = extrudeDirHint != nullptr ? SolNorm(*extrudeDirHint) : Vec3{0.0, 0.0, 1.0};
+        Vec3 normal = SolCross(chord, extDir);
+        if (SolLen(normal) < 1.0e-10) {
+            extDir = std::abs(chord[2]) < 0.9 * chordLen ? Vec3{0.0, 0.0, 1.0} : Vec3{1.0, 0.0, 0.0};
+            normal = SolCross(chord, extDir);
+        }
+        normal = SolNorm(normal);
+        std::string cls;
+        if (ClassifyBrepAgainstPlaneOp(target, p0, normal, 1.0e-4, cls, outError) && cls != "spanning") {
+            SmBrep* copy = nullptr;
+            if (!CloneBrep(target, copy, outError)) return false;
+            outResults.push_back({copy, {}});
+            return true;
+        }
+        for (double sign : (keepBoth ? std::vector<double>{1.0, -1.0} : std::vector<double>{1.0})) {
+            SolidOpResult r;
+            MappedError cerr;
+            if (CutBrepByPlaneOp(target, p0, SolScale(normal, sign), r, cerr, true) && r.brep != nullptr) {
+                MassPropertiesData mp;
+                MappedError mperr;
+                if (ComputeMassProperties(r.brep, mp, mperr) && mp.volume > 1.0e-9 && mp.faceCount > 0) {
+                    outResults.push_back(std::move(r));
+                } else {
+                    delete r.brep;
+                }
+            }
+        }
+        if (outResults.empty()) {
+            SmBrep* copy = nullptr;
+            if (!CloneBrep(target, copy, outError)) return false;
+            outResults.push_back({copy, {}});
+        }
+        return true;
+    }
+
+    // Curved cut: build half-space extrusion around curve
+    BoundingBox3 box;
+    if (!GetBoundingBox(target, box, outError)) return false;
+    const Vec3 chordDir = chordLen > 1.0e-7 ? SolScale(chord, 1.0 / chordLen) : Vec3{1.0, 0.0, 0.0};
+    Vec3 extDir = info.hasPlane ? SolNorm(info.planeNormal) : Vec3{0.0, 0.0, 1.0};
+    if (!info.hasPlane) {
+        const Vec3 midDiff = SolSub(info.midpoint, p0);
+        const Vec3 c = SolCross(midDiff, chordDir);
+        if (SolLen(c) > 1.0e-6) extDir = SolNorm(c);
+        else if (extrudeDirHint != nullptr) extDir = SolNorm(*extrudeDirHint);
+    }
+    const Vec3 perpDir = SolNorm(SolCross(extDir, chordDir), {0.0, 1.0, 0.0});
+    const double dx = box[3] - box[0], dy = box[4] - box[1], dz = box[5] - box[2];
+    const double diag = std::max({std::sqrt(dx*dx + dy*dy + dz*dz), chordLen, 1.0});
+    const double pad = diag * 2.5;
+
+    std::vector<SmCurve*> ownedCurves;
+    auto cleanupCurves = [&]() { for (SmCurve* c : ownedCurves) delete c; };
+    SmCurve* closedLoop = nullptr;
+    if (!info.isClosed) {
+        const Vec3 extStart = SolSub(p0, SolScale(chordDir, pad));
+        const Vec3 extEnd = SolAdd(pLast, SolScale(chordDir, pad));
+        const Vec3 farStart = SolAdd(extStart, SolScale(perpDir, pad));
+        const Vec3 farEnd = SolAdd(extEnd, SolScale(perpDir, pad));
+        std::vector<std::pair<Vec3, Vec3>> segPairs = {
+            {extStart, p0}, {pLast, extEnd}, {extEnd, farEnd}, {farEnd, farStart}, {farStart, extStart}
+        };
+        std::vector<const SmCurve*> parts;
+        parts.push_back(curve);
+        for (const auto& sp : segPairs) {
+            SmCurve* seg = nullptr;
+            if (!CreateLineCurve(sp.first, sp.second, seg, outError)) {
+                cleanupCurves();
+                return false;
+            }
+            ownedCurves.push_back(seg);
+            parts.push_back(seg);
+        }
+        if (!JoinCurvesOp(parts, 1.0e-3, closedLoop, outError)) {
+            cleanupCurves();
+            return false;
+        }
+        ownedCurves.push_back(closedLoop);
+    }
+
+    const SmCurve* loopToUse = closedLoop != nullptr ? closedLoop : curve;
+    double minProj = 1.0e300, maxProj = -1.0e300;
+    const double xs[2] = {box[0], box[3]}, ys[2] = {box[1], box[4]}, zs[2] = {box[2], box[5]};
+    for (int ix = 0; ix < 2; ++ix)
+      for (int iy = 0; iy < 2; ++iy)
+        for (int iz = 0; iz < 2; ++iz) {
+            const double p = SolDot(SolSub({xs[ix], ys[iy], zs[iz]}, p0), extDir);
+            if (p < minProj) minProj = p;
+            if (p > maxProj) maxProj = p;
+        }
+    const double margin = std::max(diag * 0.5, 1.0);
+    const double shift = minProj - margin;
+    const double extHeight = (maxProj - minProj) + 2.0 * margin;
+
+    SmCurve* shiftedCurve = nullptr;
+    if (!TransformCurve(loopToUse, MakeTranslationMat4(SolScale(extDir, shift)), shiftedCurve, outError)) {
+        cleanupCurves();
+        return false;
+    }
+    ownedCurves.push_back(shiftedCurve);
+
+    SolidOpResult extRes;
+    if (!ExtrudeOp(shiftedCurve, nullptr, extDir, extHeight, 0.0, 0.0, true, extRes, outError, 0) || extRes.brep == nullptr) {
+        cleanupCurves();
+        return false;
+    }
+    ScopedBrep halfGuard(extRes.brep);
+    cleanupCurves();
+
+    SolidOpResult interRes;
+    MappedError berr;
+    if (BooleanOp(BooleanOpKind::Intersect, target, {extRes.brep}, interRes, berr) && interRes.brep != nullptr) {
+        MassPropertiesData mp;
+        MappedError mperr;
+        if (ComputeMassProperties(interRes.brep, mp, mperr) && mp.volume > 1.0e-9 && mp.faceCount > 0) {
+            outResults.push_back(std::move(interRes));
+        } else {
+            delete interRes.brep;
+        }
+    }
+    if (keepBoth) {
+        SolidOpResult subRes;
+        if (BooleanOp(BooleanOpKind::Subtract, target, {extRes.brep}, subRes, berr) && subRes.brep != nullptr) {
+            MassPropertiesData mp;
+            MappedError mperr;
+            if (ComputeMassProperties(subRes.brep, mp, mperr) && mp.volume > 1.0e-9 && mp.faceCount > 0) {
+                outResults.push_back(std::move(subRes));
+            } else {
+                delete subRes.brep;
+            }
+        }
+    }
+    if (outResults.empty()) {
+        SmBrep* copy = nullptr;
+        if (!CloneBrep(target, copy, outError)) return false;
+        outResults.push_back({copy, {}});
+    }
+    return true;
+}
+
+bool ImprintBrepByPlaneOp(
+    const SmBrep* target,
+    const std::vector<uint32_t>& faceIds,
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    if (target == nullptr) {
+        outError = {"INVALID_HANDLE", "imprintBrepByPlane: invalid target", 0};
+        return false;
+    }
+    SmBrep* current = nullptr;
+    if (!CloneBrep(target, current, outError)) return false;
+    const Vec3 cutN = SolNorm(planeNormal);
+
+    for (uint32_t fid : faceIds) {
+        FaceInfoData finfo;
+        MappedError ferr;
+        if (!GetFaceInfo(current, fid, finfo, ferr) || !finfo.hasPlane) continue;
+        bool hasHit = false;
+        PlaneIntersectionData line;
+        if (!IntersectPlanesOp(finfo.planeOrigin, finfo.planeNormal, planeOrigin, cutN, 1.0e-8, hasHit, line, ferr) || !hasHit) {
+            continue;
+        }
+        BoundingBox3 box;
+        double halfLen = 10.0;
+        if (GetBoundingBox(current, box, ferr)) {
+            const double dx = box[3]-box[0], dy = box[4]-box[1], dz = box[5]-box[2];
+            halfLen = std::max(std::sqrt(dx*dx + dy*dy + dz*dz) * 2.0, 10.0);
+        }
+        const Vec3 fN = SolNorm(finfo.planeNormal);
+        const double tProj = SolDot(SolSub(finfo.planeOrigin, line.origin), line.direction);
+        const Vec3 mid = SolAdd(line.origin, SolScale(line.direction, tProj));
+        const Vec3 segStart = SolSub(mid, SolScale(line.direction, halfLen));
+        const Vec3 segEnd = SolAdd(mid, SolScale(line.direction, halfLen));
+
+        SmCurve* lineCurve = nullptr;
+        if (!CreateLineCurve(SolSub(segStart, SolScale(fN, 0.5)), SolSub(segEnd, SolScale(fN, 0.5)), lineCurve, ferr)) {
+            continue;
+        }
+        ScopedCurve cg(lineCurve);
+        SolidOpResult sheetRes;
+        if (!ExtrudeOp(lineCurve, nullptr, fN, 1.0, 0.0, 0.0, false, sheetRes, ferr, 0) || sheetRes.brep == nullptr) {
+            continue;
+        }
+        ScopedBrep sg(sheetRes.brep);
+        SolidOpResult impRes;
+        if (ImprintBrepOp(current, sheetRes.brep, impRes, ferr) && impRes.brep != nullptr) {
+            delete current;
+            current = impRes.brep;
+        }
+    }
+    outResult = {current, {}};
+    return true;
+}
+
+bool ImprintBrepByCurveOp(
+    const SmBrep* target,
+    const std::vector<uint32_t>& faceIds,
+    const SmCurve* curve,
+    const Vec3* direction,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    if (target == nullptr || curve == nullptr) {
+        outError = {"INVALID_HANDLE", "imprintBrepByCurve: invalid handle", 0};
+        return false;
+    }
+    SmBrep* current = nullptr;
+    if (!CloneBrep(target, current, outError)) return false;
+
+    for (uint32_t fid : faceIds) {
+        FaceInfoData finfo;
+        MappedError ferr;
+        Vec3 extN = direction != nullptr ? SolNorm(*direction) : Vec3{0.0, 0.0, 1.0};
+        Vec3 fOrigin = {0.0, 0.0, 0.0};
+        if (GetFaceInfo(current, fid, finfo, ferr) && finfo.hasPlane) {
+            if (direction == nullptr) extN = SolNorm(finfo.planeNormal);
+            fOrigin = finfo.planeOrigin;
+        }
+        EvaluatedCurvePoint ev;
+        double dCurve = 0.0;
+        if (EvaluateCurveOp(curve, 0.0, ev, ferr)) {
+            dCurve = SolDot(SolSub(ev.point, fOrigin), extN);
+        }
+        const double halfDepth = std::max(std::abs(dCurve) + 1.0, 1.0);
+        SmCurve* shifted = nullptr;
+        if (!TransformCurve(curve, MakeTranslationMat4(SolScale(extN, -dCurve - halfDepth)), shifted, ferr)) {
+            continue;
+        }
+        ScopedCurve cg(shifted);
+        SolidOpResult sheetRes;
+        if (!ExtrudeOp(shifted, nullptr, extN, halfDepth * 2.0, 0.0, 0.0, false, sheetRes, ferr, 0) || sheetRes.brep == nullptr) {
+            continue;
+        }
+        ScopedBrep sg(sheetRes.brep);
+        SolidOpResult impRes;
+        if (ImprintBrepOp(current, sheetRes.brep, impRes, ferr) && impRes.brep != nullptr) {
+            delete current;
+            current = impRes.brep;
+        }
+    }
+    outResult = {current, {}};
+    return true;
+}
+
+bool CreateSlotOnFaceOp(
+    const SmBrep* target,
+    uint32_t faceId,
+    const Vec3& p1,
+    const Vec3& p2,
+    double width,
+    double depth,
+    double floorRadius,
+    double /*tailAngleRad*/,
+    SolidOpResult& outResult,
+    MappedError& outError
+) {
+    if (target == nullptr) {
+        outError = {"INVALID_HANDLE", "createSlotOnFace: invalid target", 0};
+        return false;
+    }
+    FaceInfoData finfo;
+    MappedError ferr;
+    Vec3 normal = {0.0, 0.0, 1.0};
+    if (GetFaceInfo(const_cast<SmBrep*>(target), faceId, finfo, ferr)) {
+        normal = finfo.hasPlane ? SolNorm(finfo.planeNormal) : SolNorm(finfo.normalAtCentroid);
+    }
+    const Vec3 center = p1;
+    const Vec3 yDir = SolSub(p2, p1);
+    const double halfLen = SolLen(yDir);
+    const double slotLen = std::max(1.0e-4, halfLen * 2.0);
+    const double slotWidth = std::max(1.0e-4, width);
+    const double slotDepth = std::max(1.0e-4, depth);
+    const Vec3 yAxis = halfLen > 1.0e-9 ? SolNorm(yDir) : Vec3{0.0, 1.0, 0.0};
+    const Vec3 xAxis = SolNorm(SolCross(yAxis, normal), {1.0, 0.0, 0.0});
+
+    const double overlap = 1.0e-3;
+    const Vec3 rectCenter = SolAdd(center, SolScale(normal, overlap));
+    SmCurve* rectCurve = nullptr;
+    if (!CreateRectangleCurve(rectCenter, normal, xAxis, slotWidth, slotLen, rectCurve, outError)) {
+        return false;
+    }
+    ScopedCurve rectGuard(rectCurve);
+
+    SolidOpResult extRes;
+    if (!ExtrudeOp(rectCurve, nullptr, SolScale(normal, -1.0), slotDepth + overlap, 0.0, 0.0, true, extRes, outError, 0) || extRes.brep == nullptr) {
+        return false;
+    }
+    ScopedBrep extGuard(extRes.brep);
+
+    SolidOpResult subRes;
+    if (!BooleanOp(BooleanOpKind::Subtract, target, {extRes.brep}, subRes, outError) || subRes.brep == nullptr) {
+        return false;
+    }
+    SmBrep* current = subRes.brep;
+
+    if (floorRadius > 1.0e-6) {
+        const double effRadius = std::min({floorRadius, slotWidth * 0.45, slotDepth * 0.45});
+        if (effRadius > 1.0e-6) {
+            std::vector<uint32_t> floorEdgeIds;
+            SmTArray<SmEdge*> edges;
+            current->GetEdges(edges);
+            for (ULONG ei = 0; ei < edges.GetSize(); ++ei) {
+                SmEdge* edge = edges[ei];
+                if (edge == nullptr) continue;
+                const uint32_t eid = GetTopologyId(edge);
+                if (eid == 0) continue;
+                EdgeInfoData einfo;
+                if (!GetEdgeInfo(current, eid, einfo, ferr)) continue;
+                const double ds = -SolDot(SolSub(einfo.startPoint, center), normal);
+                const double de = -SolDot(SolSub(einfo.endPoint, center), normal);
+                if (std::abs(ds - slotDepth) < 1.0e-3 && std::abs(de - slotDepth) < 1.0e-3) {
+                    const double xs = SolDot(SolSub(einfo.startPoint, center), xAxis);
+                    const Vec3 dir = SolSub(einfo.endPoint, einfo.startPoint);
+                    if (std::abs(std::abs(xs) - slotWidth * 0.5) < 1.0e-3 &&
+                        SolLen(dir) > 1.0e-4 &&
+                        std::abs(SolDot(SolNorm(dir), yAxis)) > 0.99) {
+                        floorEdgeIds.push_back(eid);
+                    }
+                }
+            }
+            if (!floorEdgeIds.empty()) {
+                SolidOpResult filRes;
+                if (FilletEdgesOp(current, floorEdgeIds, effRadius, 0, 0, 0.5, filRes, ferr) && filRes.brep != nullptr) {
+                    delete current;
+                    current = filRes.brep;
+                }
+            }
+        }
+    }
+    outResult = {current, subRes.changes};
+    return true;
+}
+
+bool SymmetryMirrorSolidOp(
+    const SmBrep* source,
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    double offset,
+    bool clipHalfSpace,
+    bool unionResult,
+    std::vector<SolidOpResult>& outResults,
+    MappedError& outError
+) {
+    outResults.clear();
+    if (source == nullptr) {
+        outError = {"INVALID_HANDLE", "symmetryMirrorSolid: invalid source", 0};
+        return false;
+    }
+    const Vec3 n = SolNorm(planeNormal);
+    const Vec3 effOrigin = SolAdd(planeOrigin, SolScale(n, offset));
+
+    SmBrep* baseSolid = nullptr;
+    if (clipHalfSpace) {
+        std::string cls;
+        MappedError cerr;
+        if (ClassifyBrepAgainstPlaneOp(source, effOrigin, n, 1.0e-4, cls, cerr) && cls == "spanning") {
+            SolidOpResult cutRes;
+            // SmPlaneCutter removes the +normal side and retains the -normal side,
+            // so pass -n to retain the +n (keepNormal) half-space.
+            if (CutBrepByPlaneOp(source, effOrigin, SolScale(n, -1.0), cutRes, cerr, true) && cutRes.brep != nullptr) {
+                baseSolid = cutRes.brep;
+            }
+        }
+    }
+    if (baseSolid == nullptr) {
+        if (!CloneBrep(source, baseSolid, outError)) return false;
+    }
+
+    SolidOpResult mirRes;
+    if (!MirrorBrepOp(baseSolid, effOrigin, n, mirRes, outError) || mirRes.brep == nullptr) {
+        delete baseSolid;
+        return false;
+    }
+
+    if (!clipHalfSpace && !unionResult) {
+        delete baseSolid;
+        outResults.push_back(std::move(mirRes));
+        return true;
+    }
+    if (!unionResult) {
+        outResults.push_back({baseSolid, {}});
+        outResults.push_back(std::move(mirRes));
+        return true;
+    }
+
+    SolidOpResult unionRes;
+    MappedError uerr;
+    if (BooleanOp(BooleanOpKind::Union, baseSolid, {mirRes.brep}, unionRes, uerr) && unionRes.brep != nullptr) {
+        delete baseSolid;
+        delete mirRes.brep;
+        outResults.push_back(std::move(unionRes));
+        return true;
+    }
+    // Fallback to returning both halves if union fails
+    outResults.push_back({baseSolid, {}});
+    outResults.push_back(std::move(mirRes));
     return true;
 }
 

@@ -17,6 +17,9 @@ import { GizmoMaterialDatabase } from "./GizmoMaterials";
 import { Scene } from "../editor/Scene";
 import { ImporterExporter } from "../editor/ImporterExporter";
 import { Outliner } from "../components/outliner/Outliner";
+import { getKernel, HandleRef, type RawHandle, type Vec3Like } from "../kernel/index";
+import * as visual from "../visual_model/VisualModel";
+import { Empty } from "../editor/Empties";
 
 /**
  * Commands have two responsibilities. They are usually a step-by-step interactive workflow for geometrical
@@ -82,6 +85,69 @@ export default abstract class Command extends CancellableRegistor {
 
     shouldAddToHistory(selectionChanged: boolean) {
         return true;
+    }
+
+    protected computeCentroid(items: Iterable<visual.Item | visual.Face | visual.CurveEdge | visual.ControlPoint | Empty>): Vec3Like {
+        const rawHandles: RawHandle[] = [];
+        let sx = 0, sy = 0, sz = 0, ptCount = 0;
+        const kernel = getKernel();
+        for (const item of items) {
+            if (item instanceof visual.Face) {
+                const parentRef = this.editor.db.lookupHandle?.(item.parentItem) ?? (this.editor.db.lookup(item.parentItem) as unknown);
+                if (parentRef instanceof HandleRef) {
+                    const info = kernel.queries.getFaceInfo(parentRef.raw, item.faceId ?? item.index);
+                    if (info.ok) {
+                        sx += info.value.centroid[0];
+                        sy += info.value.centroid[1];
+                        sz += info.value.centroid[2];
+                        ptCount++;
+                        continue;
+                    }
+                }
+            } else if (item instanceof visual.CurveEdge) {
+                const parentRef = this.editor.db.lookupHandle?.(item.parentItem) ?? (this.editor.db.lookup(item.parentItem) as unknown);
+                if (parentRef instanceof HandleRef) {
+                    const info = kernel.queries.getEdgeInfo(parentRef.raw, item.edgeId ?? item.index);
+                    if (info.ok) {
+                        sx += info.value.midpoint[0];
+                        sy += info.value.midpoint[1];
+                        sz += info.value.midpoint[2];
+                        ptCount++;
+                        continue;
+                    }
+                }
+            } else if (item instanceof visual.ControlPoint) {
+                sx += item.position.x;
+                sy += item.position.y;
+                sz += item.position.z;
+                ptCount++;
+                continue;
+            } else if (item instanceof visual.Item) {
+                const ref = this.editor.db.lookupHandle?.(item) ?? (this.editor.db.lookup(item) as unknown);
+                if (ref instanceof HandleRef) {
+                    rawHandles.push(ref.raw);
+                    continue;
+                }
+            } else if (item instanceof Empty) {
+                sx += item.position.x;
+                sy += item.position.y;
+                sz += item.position.z;
+                ptCount++;
+                continue;
+            }
+        }
+        if (rawHandles.length > 0) {
+            const bboxRes = kernel.queries.getCombinedBoundingBox(rawHandles);
+            if (bboxRes.ok) {
+                const [cx, cy, cz] = bboxRes.value.center;
+                if (ptCount === 0) return { x: cx, y: cy, z: cz };
+                sx += cx; sy += cy; sz += cz; ptCount++;
+            }
+        }
+        if (ptCount > 0) {
+            return { x: sx / ptCount, y: sy / ptCount, z: sz / ptCount };
+        }
+        return { x: 0, y: 0, z: 0 };
     }
 }
 

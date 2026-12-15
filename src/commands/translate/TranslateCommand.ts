@@ -1,5 +1,5 @@
-import * as THREE from "three";
-import { getKernel, HandleRef } from '../../kernel/index';
+import { getKernel, HandleRef, type Vec3Like } from '../../kernel/index';
+import { V3_Z, V3_ZERO, v3, v3Norm } from '../../kernel/math';
 import Command from "../../command/Command";
 import { PointPicker } from "../../command/point-picker/PointPicker";
 import { GConstructor } from "../../util/Util";
@@ -51,10 +51,7 @@ abstract class AbstractMoveCommand extends Command implements PivotCommand {
     async execute(): Promise<void> {
         const { editor } = this;
         const objects = [...editor.selection.selected.solids, ...editor.selection.selected.curves, ...editor.selection.selected.empties];
-
-        const bbox = new THREE.Box3();
-        for (const object of objects) bbox.expandByObject(object);
-        const centroid = bbox.getCenter(new THREE.Vector3());
+        const centroid = this.computeCentroid(objects);
 
         const move = this.makeFactory();
 
@@ -128,11 +125,7 @@ abstract class AbstractScaleCommand extends Command implements PivotCommand {
     async execute(): Promise<void> {
         const { editor } = this;
         const objects = [...editor.selection.selected.solids, ...editor.selection.selected.curves, ...editor.selection.selected.empties];
-
-        const bbox = new THREE.Box3();
-        for (const object of objects) bbox.expandByObject(object);
-        const centroid = new THREE.Vector3();
-        bbox.getCenter(centroid);
+        const centroid = this.computeCentroid(objects);
 
         const scale = this.makeFactory();
 
@@ -206,12 +199,8 @@ abstract class AbstractRotateCommand extends Command implements PivotCommand {
 
     async execute(): Promise<void> {
         const { editor } = this;
-        const objects = [...editor.selection.selected.solids, ...editor.selection.selected.curves];
-
-        const bbox = new THREE.Box3();
-        for (const object of objects) bbox.expandByObject(object);
-        const centroid = new THREE.Vector3();
-        bbox.getCenter(centroid);
+        const objects = [...editor.selection.selected.solids, ...editor.selection.selected.curves, ...editor.selection.selected.empties];
+        const centroid = this.computeCentroid(objects);
 
         const rotate = this.makeFactory();
 
@@ -267,14 +256,14 @@ export class DraftSolidCommand extends Command implements PivotCommand {
         const parent = faces[0].parentItem as visual.Solid;
 
         const face = faces[0];
-        let midpoint = new THREE.Vector3();
-        let normal = new THREE.Vector3(0, 0, 1);
+        let midpoint: Vec3Like = V3_ZERO;
+        let normal: Vec3Like = V3_Z;
         const solidRef = this.editor.db.lookupHandle?.(parent) ?? (this.editor.db.lookup(parent) as unknown);
         if (solidRef instanceof HandleRef) {
             const info = getKernel().queries.getFaceInfo(solidRef.raw, face.faceId ?? face.index);
             if (info.ok) {
-                midpoint = new THREE.Vector3(...info.value.centroid);
-                normal = new THREE.Vector3(...info.value.normalAtCentroid).normalize();
+                midpoint = v3(...info.value.centroid);
+                normal = v3Norm(v3(...info.value.normalAtCentroid));
             }
         }
 
@@ -318,21 +307,21 @@ export function onKeyPress(Pivot: GConstructor<PivotCommand>, gizmo: RotateGizmo
     }
 }
 
-export async function choosePivot(this: Command, choosePivot: boolean, fallback: THREE.Vector3, factory: { pivot: THREE.Vector3 }, gizmo: RotateGizmo | MoveGizmo | ScaleGizmo) {
+export async function choosePivot(this: Command, choosePivot: boolean, fallback: Vec3Like, factory: { pivot: Vec3Like }, gizmo: RotateGizmo | MoveGizmo | ScaleGizmo) {
     if (choosePivot) {
         gizmo.disable();
         const pointPicker = new PointPicker(this.editor);
         const { point: pivot } = await pointPicker.execute(({ point: pivot, info: { snap } }) => {
             const { orientation } = snap.project(pivot);
-            gizmo.position.copy(pivot);
-            gizmo.quaternion.copy(orientation);
+            gizmo.setPosition(pivot);
+            gizmo.setOrientation(orientation);
         }).resource(this);
-        gizmo.pivot.copy(pivot);
+        gizmo.pivot.set(pivot.x, pivot.y, pivot.z);
         factory.pivot = pivot;
         gizmo.enable();
     } else {
         factory.pivot = fallback;
-        gizmo.position.copy(fallback);
-        gizmo.pivot.copy(fallback);
+        gizmo.setPosition(fallback);
+        gizmo.pivot.set(fallback.x, fallback.y, fallback.z);
     }
 }

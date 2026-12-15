@@ -80,7 +80,7 @@ export class MoveGizmo extends CompositeGizmo<MoveParams> {
         this.x.value = params.move.x;
         this.y.value = params.move.y;
         this.z.value = params.move.z;
-        this.position.copy(this.pivot).add(params.move);
+        this.position.set(this.pivot.x + params.move.x, this.pivot.y + params.move.y, this.pivot.z + params.move.z);
     }
 }
 

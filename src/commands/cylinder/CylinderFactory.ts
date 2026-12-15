@@ -1,5 +1,6 @@
-import * as THREE from "three";
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { toVec3, type Vec3Like } from '../../kernel/types';
+import { v3, v3AddScaled, v3Clone, v3Dist, v3Norm, v3Sub } from '../../kernel/math';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import { MultiBooleanFactory } from "../boolean/BooleanFactory";
 import { PossiblyBooleanFactory } from "../boolean/PossiblyBooleanFactory";
@@ -10,40 +11,25 @@ export interface EditCylinderParams {
 }
 
 interface CylinderFactoryLike extends GeometryFactory {
-    p0: THREE.Vector3;
-    p1: THREE.Vector3;
-    p2: THREE.Vector3;
+    p0: Vec3Like;
+    p1: Vec3Like;
+    p2: Vec3Like;
 }
 
 export default class CylinderFactory extends GeometryFactory implements CylinderFactoryLike {
-    p0!: THREE.Vector3;
-    p1!: THREE.Vector3;
-    p2!: THREE.Vector3;
-
-    private readonly Z = new THREE.Vector3();
-    private readonly _radius = new THREE.Vector3();
+    p0!: Vec3Like;
+    p1!: Vec3Like;
+    p2!: Vec3Like;
 
     async calculate(): Promise<HandleRef> {
-        const { p0: base, Z, _radius } = this;
-
-        Z.copy(this.p2).sub(this.p0);
-        const height = Z.length();
-        const radius = _radius.copy(this.p1).sub(this.p0).length();
-
-        if (height < 1e-6 || radius < 1e-6) {
-            throw new ValidationError("invalid cylinder dimensions");
-        }
-
-        const axis = Z.clone().divideScalar(height);
         const kernel = getKernel();
         const queue = getKernelQueue();
 
         return queue.enqueue(() => {
-            const res = kernel.primitives.createCylinder({
-                origin: [base.x, base.y, base.z],
-                axis: [axis.x, axis.y, axis.z],
-                radius,
-                height,
+            const res = kernel.primitives.createCylinderFromPoints({
+                baseCenter: toVec3(this.p0),
+                radiusPoint: toVec3(this.p1),
+                heightPoint: toVec3(this.p2),
             });
             if (!res.ok) throw new ValidationError(res.error.message);
             return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
@@ -55,46 +41,42 @@ export class EditableCylinderFactory extends GeometryFactory implements Cylinder
     private readonly cylinder = new CylinderFactory(this.db, this.materials, this.signals);
 
     get height() {
-        const { p0, _height } = this;
-        return _height.distanceTo(p0);
+        return v3Dist(this._height, this.p0);
     }
-    private readonly _height = new THREE.Vector3();
+    private _height: Vec3Like = v3();
     set height(h: number) {
-        const { _height, axis, p0 } = this;
-        _height.copy(axis).multiplyScalar(h).add(p0);
+        this._height = v3AddScaled(this.p0, this.axis, h);
     }
 
     get radius() {
-        const { p0, _radius } = this;
-        return _radius.distanceTo(p0);
+        return v3Dist(this._radius, this.p0);
     }
-    private readonly _radius = new THREE.Vector3();
+    private _radius: Vec3Like = v3();
     set radius(r: number) {
-        const { _radius, radialAxis, p0 } = this;
-        _radius.copy(radialAxis).multiplyScalar(r).add(p0);
+        this._radius = v3AddScaled(this.p0, this.radialAxis, r);
     }
 
-    readonly axis = new THREE.Vector3();
-    private radialAxis = new THREE.Vector3();
+    axis: Vec3Like = v3(0, 0, 1);
+    private radialAxis: Vec3Like = v3(1, 0, 0);
 
-    private _p0!: THREE.Vector3;
+    private _p0!: Vec3Like;
     get p0() { return this._p0 }
-    set p0(p0: THREE.Vector3) { this._p0 = p0 }
+    set p0(p0: Vec3Like) { this._p0 = p0 }
 
-    private _p1!: THREE.Vector3;
+    private _p1!: Vec3Like;
     get p1() { return this._p1 }
-    set p1(p1: THREE.Vector3) {
+    set p1(p1: Vec3Like) {
         this._p1 = p1;
-        this._radius.copy(p1);
-        this.radialAxis.copy(p1).sub(this.p0).normalize();
+        this._radius = v3Clone(p1);
+        this.radialAxis = v3Norm(v3Sub(p1, this.p0));
     }
 
-    private _p2!: THREE.Vector3;
+    private _p2!: Vec3Like;
     get p2() { return this._p2 }
-    set p2(p2: THREE.Vector3) {
+    set p2(p2: Vec3Like) {
         this._p2 = p2;
-        this._height.copy(p2);
-        this.axis.copy(p2).sub(this.p0).normalize();
+        this._height = v3Clone(p2);
+        this.axis = v3Norm(v3Sub(p2, this.p0));
     }
 
     async calculate() {
@@ -114,9 +96,9 @@ export class PossiblyBooleanCylinderFactory extends PossiblyBooleanFactory<Cylin
     get p1() { return this.fantom.p1 }
     get p2() { return this.fantom.p2 }
 
-    set p0(base: THREE.Vector3) { this.fantom.p0 = base }
-    set p1(radius: THREE.Vector3) { this.fantom.p1 = radius }
-    set p2(height: THREE.Vector3) { this.fantom.p2 = height }
+    set p0(base: Vec3Like) { this.fantom.p0 = base }
+    set p1(radius: Vec3Like) { this.fantom.p1 = radius }
+    set p2(height: Vec3Like) { this.fantom.p2 = height }
 
     get axis() { return this.fantom.axis }
 

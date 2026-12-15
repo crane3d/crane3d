@@ -1,4 +1,5 @@
 import * as gk from '../../kernel/kernel';
+import { type Vec3Like } from '../../kernel/index';
 import { GeometryFactory } from "../../command/GeometryFactory";
 import { CornerAngle, inst2curve } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
@@ -13,7 +14,7 @@ export interface ModifyContourParams extends ModifyContourSegmentParams, ModifyC
     segmentAngles: SegmentAngle[];
     cornerAngles: CornerAngle[];
     radiuses: number[];
-    move: THREE.Vector3;
+    move: Vec3Like;
 }
 
 export class ModifyContourFactory extends GeometryFactory implements ModifyContourParams {
@@ -33,7 +34,7 @@ export class ModifyContourFactory extends GeometryFactory implements ModifyConto
     set segment(segment: number) { this.segments.segment = segment }
     get controlPointInfo() { return this.points.controlPointInfo }
     set controlPoints(controlPoints: visual.ControlPoint[]) { this.points.controlPoints = controlPoints }
-    set move(move: THREE.Vector3) { this.points.move = move }
+    set move(move: Vec3Like) { this.points.move = move }
     get move() { return this.points.move }
 
     async prepare(view: visual.SpaceInstance<visual.Curve3D>) {

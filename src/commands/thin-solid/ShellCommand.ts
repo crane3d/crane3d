@@ -1,5 +1,5 @@
-import * as THREE from "three";
 import Command from "../../command/Command";
+import { V3_Y } from "../../kernel/math";
 import { MultilineCommand } from "../curve/MultilineCommand";
 import { FilletMagnitudeGizmo } from '../fillet/FilletGizmo';
 import { OffsetFaceGizmo } from "../modifyface/OffsetFaceGizmo";
@@ -46,8 +46,8 @@ export class ThinSolidCommand extends Command {
         }).resource(this).then(() => this.finish(), () => this.cancel());
 
         const { point, normal } = OffsetFaceGizmo.placement(this.editor.db.lookupTopologyItem(face));
-        gizmo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
-        gizmo.position.copy(point);
+        gizmo.alignToAxis(normal, V3_Y);
+        gizmo.setPosition(point);
 
         gizmo.execute(thickness => {
             thin.thickness1 = thickness;

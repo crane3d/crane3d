@@ -1,13 +1,13 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, Vec3 } from '../../kernel/index';
+import type { Vec3Like } from '../../kernel/types';
+import { v3, v3Clone, v3Manhattan } from '../../kernel/math';
 import { GeometryFactory, NoOpError, ValidationError } from '../../command/GeometryFactory';
 import { DatabaseLike } from "../../editor/DatabaseLike";
 import { EditorSignals } from "../../editor/EditorSignals";
 import MaterialDatabase from "../../editor/MaterialDatabase";
 import { ConstructionPlane } from "../../editor/snaps/ConstructionPlaneSnap";
-import { CurveEdgeSnap, EdgePointSnap, FaceCenterPointSnap, FaceSnap, TanTanSnap } from "../../editor/snaps/Snaps";
-import { PlaneSnap } from "../../editor/snaps/PlaneSnap";
+import { TanTanSnap } from "../../editor/snaps/Snaps";
 import { Snap } from "../../editor/snaps/Snap";
 
 const curveMinimumPoints = new Map<gk.SpaceType, number>();
@@ -24,7 +24,7 @@ export default class CurveFactory extends GeometryFactory {
 
     constructionPlane?: ConstructionPlane;
 
-    readonly points = new Array<THREE.Vector3>();
+    readonly points = new Array<Vec3Like>();
     type = gk.SpaceType.Hermit3D;
     closed = false;
     style = 0;
@@ -36,7 +36,7 @@ export default class CurveFactory extends GeometryFactory {
         const { points, type } = this;
 
         if (!this.hasEnoughPoints) throw new ValidationError(`${points.length} points is too few points for ${gk.SpaceType[type]}`);
-        if (points.length === 2 && this.points[1].manhattanDistanceTo(this.startPoint) < 10e-6) throw new NoOpError();
+        if (points.length === 2 && v3Manhattan(this.points[1], this.startPoint) < 10e-6) throw new NoOpError();
 
         const kernel = getKernel();
         return getKernelQueue().enqueue(() => {
@@ -90,11 +90,11 @@ export default class CurveFactory extends GeometryFactory {
         return true;
     }
 
-    wouldBeClosed(p: THREE.Vector3) {
-        return this.points.length >= 2 && p.manhattanDistanceTo(this.startPoint) < 10e-6;
+    wouldBeClosed(p: Vec3Like) {
+        return this.points.length >= 2 && v3Manhattan(p, this.startPoint) < 10e-6;
     }
 
-    set last(point: THREE.Vector3) {
+    set last(point: Vec3Like) {
         this.points[this.points.length - 1] = point;
         if (this.wouldBeClosed(point)) this.closed = closed;
     }
@@ -103,11 +103,11 @@ export default class CurveFactory extends GeometryFactory {
         return this.points[this.points.length - 1];
     }
 
-    push(point: THREE.Vector3) {
+    push(point: Vec3Like) {
         this.points.push(point);
     }
 
-    temp?: THREE.Vector3;
+    temp?: Vec3Like;
     private _snap!: Snap;
     get snap() { return this._snap }
     set snap(snap: Snap) {
@@ -138,7 +138,7 @@ export class CurveWithPreviewFactory extends GeometryFactory {
     ) {
         super(db, materials, signals);
         this.preview.style = 1;
-        this.preview.push(new THREE.Vector3());
+        this.preview.push(v3());
     }
 
     set constructionPlane(constructionPlane: ConstructionPlane | undefined) {
@@ -168,7 +168,7 @@ export class CurveWithPreviewFactory extends GeometryFactory {
     get startPoint() { return this.underlying.startPoint }
     get otherPoints() { return this.underlying.otherPoints }
 
-    wouldBeClosed(p: THREE.Vector3) {
+    wouldBeClosed(p: Vec3Like) {
         return this.underlying.wouldBeClosed(p);
     }
 
@@ -176,10 +176,10 @@ export class CurveWithPreviewFactory extends GeometryFactory {
         this.underlying.closed = c;
     }
 
-    push(p: THREE.Vector3) {
+    push(p: Vec3Like) {
         this.underlying.points.push(p);
         this.preview.last = p;
-        this.preview.push(p.clone());
+        this.preview.push(v3Clone(p));
         this.preview.temp = undefined;
     }
 

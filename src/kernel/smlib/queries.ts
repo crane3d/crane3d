@@ -1,6 +1,11 @@
 import type { IKernelQueries, PointSolidClassification } from '../interfaces';
 import type {
     BoundingBox3,
+    BrepPlaneClassification,
+    CombinedBoundingBoxResult,
+    LineCurveIntersectionResult,
+    LineIntersectionResult,
+    PlaneIntersectionResult,
     ClosestPointResult,
     CurveCanonicalInfo,
     CurveDerivativesResult,
@@ -86,5 +91,25 @@ export class SmlibQueries implements IKernelQueries {
         readonly normalized?: boolean;
     }): KernelResult<CurveDerivativesResult> {
         return this.binding.evaluateCurveDerivatives(params);
+    }
+
+    intersectLines(params: { readonly originA: Vec3; readonly dirA: Vec3; readonly originB: Vec3; readonly dirB: Vec3; readonly tolerance?: number }): KernelResult<LineIntersectionResult | null> {
+        return this.binding.intersectLines(params);
+    }
+
+    intersectLineCurve(params: { readonly origin: Vec3; readonly direction: Vec3; readonly curveHandle: RawHandle; readonly tolerance?: number }): KernelResult<LineCurveIntersectionResult[]> {
+        return this.binding.intersectLineCurve(params);
+    }
+
+    intersectPlanes(params: { readonly originA: Vec3; readonly normalA: Vec3; readonly originB: Vec3; readonly normalB: Vec3; readonly tolerance?: number }): KernelResult<PlaneIntersectionResult | null> {
+        return this.binding.intersectPlanes(params);
+    }
+
+    classifyBrepAgainstPlane(params: { readonly handle: RawHandle; readonly planeOrigin: Vec3; readonly planeNormal: Vec3; readonly tolerance?: number }): KernelResult<BrepPlaneClassification> {
+        return this.binding.classifyBrepAgainstPlane(params);
+    }
+
+    getCombinedBoundingBox(handles: readonly RawHandle[]): KernelResult<CombinedBoundingBoxResult> {
+        return this.binding.getCombinedBoundingBox(handles);
     }
 }

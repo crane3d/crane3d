@@ -1,6 +1,6 @@
-import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, type RawHandle } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type RawHandle, type Vec3Like } from '../../kernel/index';
+import { v3, v3Add, v3Clone, v3Cross, v3Dist, v3Dot, v3LenSq, v3Norm, v3AngleBetween, v3Sub } from '../../kernel/math';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import { CornerAngle } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
@@ -11,36 +11,36 @@ export interface FilletCurveParams {
 }
 
 export interface SegmentAngle {
-    origin: THREE.Vector3;
-    normal: THREE.Vector3;
+    origin: Vec3Like;
+    normal: Vec3Like;
 }
 
-export function extractContourVertices(handle: HandleRef): { vertices: THREE.Vector3[]; isClosed: boolean } {
+export function extractContourVertices(handle: HandleRef): { vertices: Vec3Like[]; isClosed: boolean } {
     const cpRes = getKernel().curves.getCurveControlPoints({ handle: handle.raw });
     if (!cpRes.ok) return { vertices: [], isClosed: false };
 
-    const raw: THREE.Vector3[] = [];
+    const raw: Vec3Like[] = [];
     for (const pt of cpRes.value.points) {
-        const v = new THREE.Vector3(pt[0], pt[1], pt[2]);
-        if (raw.length === 0 || v.distanceTo(raw[raw.length - 1]) > 1e-5) {
+        const v = v3(pt[0], pt[1], pt[2]);
+        if (raw.length === 0 || v3Dist(v, raw[raw.length - 1]) > 1e-5) {
             raw.push(v);
         }
     }
     const isClosed = cpRes.value.isClosed;
-    if (isClosed && raw.length > 1 && raw[0].distanceTo(raw[raw.length - 1]) < 1e-4) {
+    if (isClosed && raw.length > 1 && v3Dist(raw[0], raw[raw.length - 1]) < 1e-4) {
         raw.pop();
     }
     return { vertices: raw, isClosed };
 }
 
-export function buildCurveFromVertices(vertices: THREE.Vector3[], isClosed: boolean): HandleRef {
+export function buildCurveFromVertices(vertices: Vec3Like[], isClosed: boolean): HandleRef {
     const kernel = getKernel();
     const segHandles: RawHandle[] = [];
     const segCount = isClosed ? vertices.length : vertices.length - 1;
     for (let i = 0; i < segCount; i++) {
         const a = vertices[i];
         const b = vertices[(i + 1) % vertices.length];
-        if (a.distanceTo(b) < 1e-6) continue;
+        if (v3Dist(a, b) < 1e-6) continue;
         const res = kernel.curves.createLine({
             start: [a.x, a.y, a.z],
             end: [b.x, b.y, b.z],
@@ -65,15 +65,25 @@ export class ContourFilletFactory extends GeometryFactory {
     radiuses: number[] = [];
 
     private _handle?: HandleRef;
-    private _vertices: THREE.Vector3[] = [];
+    private _vertices: Vec3Like[] = [];
     private _isClosed = false;
 
     async calculate() {
-        const { _vertices: verts, _isClosed: isClosed, radiuses } = this;
+        const { _vertices: verts, _isClosed: isClosed, radiuses, _handle } = this;
         if (verts.length < 3) throw new ValidationError('Not enough vertices to fillet contour');
 
         const kernel = getKernel();
         return getKernelQueue().enqueue(() => {
+            if (_handle) {
+                const res = kernel.curves.filletContourVertices({
+                    handle: _handle.raw,
+                    vertexRadii: radiuses.map((radius, vertexIndex) => ({ vertexIndex, radius })),
+                });
+                if (res.ok) {
+                    return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.SpaceInstance;
+                }
+            }
+
             const n = verts.length;
             const segCount = isClosed ? n : n - 1;
             const segHandles: RawHandle[] = [];
@@ -87,7 +97,7 @@ export class ContourFilletFactory extends GeometryFactory {
                 for (let i = 0; i < segCount; i++) {
                     const a = verts[i];
                     const b = verts[(i + 1) % n];
-                    if (a.distanceTo(b) < 1e-6) {
+                    if (v3Dist(a, b) < 1e-6) {
                         throw new ValidationError('Degenerate zero-length contour segment');
                     }
                     const lineRes = kernel.curves.createLine({
@@ -99,9 +109,6 @@ export class ContourFilletFactory extends GeometryFactory {
                     ownedHandles.push(lineRes.value);
                 }
 
-                // Corner ci corresponds to vertex idx:
-                // - open contour: idx = 1 .. n - 2, between segment (idx - 1) and segment idx
-                // - closed contour: idx = 0 .. n - 1, between segment (idx - 1 + n) % n and segment idx
                 const cornerCount = isClosed ? n : n - 2;
                 const filletArcs: (RawHandle | undefined)[] = new Array(cornerCount).fill(undefined);
 
@@ -189,27 +196,44 @@ export class ContourFilletFactory extends GeometryFactory {
     }
 
     get cornerAngles(): CornerAngle[] {
-        const { _vertices: verts, _isClosed: isClosed, _controlPoints: controlPoints } = this;
+        const { _vertices: verts, _isClosed: isClosed, _controlPoints: controlPoints, _handle } = this;
         const allCorners = new Map<number, CornerAngle>();
-        const n = verts.length;
-        const startIdx = isClosed ? 0 : 1;
-        const endIdx = isClosed ? n : n - 1;
-        let cornerIndex = 0;
 
-        for (let i = startIdx; i < endIdx; i++) {
-            const prev = verts[(i - 1 + n) % n];
-            const curr = verts[i];
-            const next = verts[(i + 1) % n];
-            const v1 = prev.clone().sub(curr).normalize();
-            const v2 = next.clone().sub(curr).normalize();
-            const tau = v1.clone().add(v2);
-            if (tau.lengthSq() > 1e-8) tau.normalize();
-            else tau.set(0, 1, 0);
-            const axis = new THREE.Vector3().crossVectors(v1, v2);
-            if (axis.lengthSq() > 1e-8) axis.normalize();
-            else axis.set(0, 0, 1);
-            const angle = Math.acos(Math.max(-1, Math.min(1, v1.dot(v2))));
-            allCorners.set(i, { index: cornerIndex++, origin: curr.clone(), tau, axis, angle });
+        if (_handle) {
+            const res = getKernel().curves.getContourCornerInfo(_handle.raw);
+            if (res.ok) {
+                for (let idx = 0; idx < res.value.length; idx++) {
+                    const c = res.value[idx];
+                    allCorners.set(idx, {
+                        index: idx,
+                        origin: v3(...c.origin),
+                        tau: v3(...c.bisector),
+                        axis: v3(...c.axis),
+                        angle: c.angleRad,
+                    });
+                }
+            }
+        }
+
+        if (allCorners.size === 0) {
+            const n = verts.length;
+            const startIdx = isClosed ? 0 : 1;
+            const endIdx = isClosed ? n : n - 1;
+            let cornerIndex = 0;
+
+            for (let i = startIdx; i < endIdx; i++) {
+                const prev = verts[(i - 1 + n) % n];
+                const curr = verts[i];
+                const next = verts[(i + 1) % n];
+                const v1 = v3Norm(v3Sub(prev, curr));
+                const v2 = v3Norm(v3Sub(next, curr));
+                const tauRaw = v3Add(v1, v2);
+                const tau = v3LenSq(tauRaw) > 1e-8 ? v3Norm(tauRaw) : v3(0, 1, 0);
+                const axisRaw = v3Cross(v1, v2);
+                const axis = v3LenSq(axisRaw) > 1e-8 ? v3Norm(axisRaw) : v3(0, 0, 1);
+                const angle = v3AngleBetween(v1, v2);
+                allCorners.set(i, { index: cornerIndex++, origin: v3Clone(curr), tau, axis, angle });
+            }
         }
 
         if (controlPoints.length > 0) {

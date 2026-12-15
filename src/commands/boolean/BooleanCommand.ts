@@ -1,5 +1,5 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
+import { v3 } from '../../kernel/math';
 import Command from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
 import { SelectionMode } from "../../selection/SelectionModeSet";
@@ -63,15 +63,13 @@ export class BooleanCommand extends Command {
         GetToolBodies: {
             let g: CancellablePromise<void> | undefined = undefined;
             const setToolsAndGizmo = async (tools: visual.Solid[]) => {
-                const bbox = new THREE.Box3();
-                for (const object of tools) bbox.expandByObject(object);
-                bbox.getCenter(centroid);
+                const centroid = this.computeCentroid(tools);
 
                 ReplaceGizmo: {
                     if (g === undefined) {
                         if (tools.length > 0) {
                             const gizmo = new MoveGizmo(boolean, editor);
-                            gizmo.position.copy(centroid);
+                            gizmo.setPosition(centroid);
                             g = gizmo.execute(s => {
                                 boolean.update();
                             }).resource(this);
@@ -79,7 +77,7 @@ export class BooleanCommand extends Command {
                     } else if (tools.length === 0) {
                         g.finish();
                         g = undefined;
-                        boolean.move = new THREE.Vector3();
+                        boolean.move = v3();
                     }
                 }
 
@@ -107,5 +105,3 @@ export class BooleanCommand extends Command {
         editor.selection.selected.add(results);
     }
 }
-
-const centroid = new THREE.Vector3();

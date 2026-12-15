@@ -1,9 +1,8 @@
-import { Z } from "../../util/Constants";
-import * as THREE from "three";
 import Command from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
 import { PointPicker } from "../../command/point-picker/PointPicker";
 import { AxisSnap } from "../../editor/snaps/AxisSnap";
+import { V3_Z } from "../../kernel/math";
 import { SelectionMode } from "../../selection/SelectionModeSet";
 import * as visual from "../../visual_model/VisualModel";
 import { PossiblyBooleanKeyboardGizmo } from "../boolean/BooleanKeyboardGizmo";
@@ -71,8 +70,8 @@ export class CylinderCommand extends Command {
             keyboard.toggle(cylinder.isOverlapping);
         });
 
-        gizmo.quaternion.setFromUnitVectors(Z, cylinder.axis);
-        gizmo.position.copy(cylinder.p0);
+        gizmo.alignToAxis(cylinder.axis, V3_Z);
+        gizmo.setPosition(cylinder.p0);
         gizmo.execute(async (params) => {
             dialog.render();
             await cylinder.update();

@@ -1,8 +1,8 @@
-import * as THREE from "three";
 import Command, { EditorLike } from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
 import { PointPicker } from "../../command/point-picker/PointPicker";
 import { AxisSnap } from "../../editor/snaps/AxisSnap";
+import { v3, v3Cross, v3Norm, v3Sub } from "../../kernel/math";
 import { ModifiesSelection } from "../../selection/SelectionDatabase";
 import { SelectionMode } from "../../selection/SelectionModeSet";
 import { PhantomLineFactory } from '../line/LineFactory';
@@ -55,7 +55,7 @@ export class MirrorCommand extends Command {
 export class FreestyleMirrorCommand extends Command {
     async execute(): Promise<void> {
         const mirror = MakeMirrorFactory(this.editor, this.editor.selection.selected).resource(this);
-        mirror.origin = new THREE.Vector3();
+        mirror.origin = v3();
 
         const dialog = new MirrorDialog(mirror, this.editor.signals);
         dialog.execute(async (params) => {
@@ -76,7 +76,7 @@ export class FreestyleMirrorCommand extends Command {
             line.p2 = p2;
             line.update();
 
-            mirror.normal = p2.clone().sub(p1).cross(constructionPlane.n).normalize();
+            mirror.normal = v3Norm(v3Cross(v3Sub(p2, p1), constructionPlane.n));
             mirror.update();
         }).resource(this);
 

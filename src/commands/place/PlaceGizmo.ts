@@ -58,6 +58,6 @@ export class PlaceGizmo extends CompositeGizmo<PlaceParams> {
     }
 
     render(params: PlaceParams) {
-        this.position.copy(params.destination);
+        this.position.set(params.destination.x, params.destination.y, params.destination.z);
     }
 }

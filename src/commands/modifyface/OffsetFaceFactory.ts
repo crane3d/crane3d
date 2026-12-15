@@ -1,6 +1,6 @@
-import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
 import { HandleRef } from '../../kernel/index';
+import { degToRad, radToDeg, v3, v3Manhattan } from '../../kernel/math';
 import { delegate } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
 import { groupBy, MultiGeometryFactory } from '../../command/MultiFactory';
@@ -18,18 +18,18 @@ export interface OffsetFaceParams {
 export class OffsetFaceFactory extends ModifyFaceFactory implements OffsetFaceParams {
     operationType = gk.ModifyingType.Offset;
     get distance() { return this.direction.x }
-    set distance(d: number) { this.direction = new THREE.Vector3(d, 0, 0) }
-    
+    set distance(d: number) { this.direction = v3(d, 0, 0) }
+
     angle = 0;
-    get degrees() { return THREE.MathUtils.radToDeg(this.angle) }
+    get degrees() { return radToDeg(this.angle) }
     set degrees(degrees: number) {
-        this.angle = THREE.MathUtils.degToRad(degrees);
+        this.angle = degToRad(degrees);
     }
 
     async calculate() {
         const { solidModel, direction } = this;
         if ((solidModel as unknown) instanceof HandleRef) {
-            if (direction.manhattanLength() < 1e-6) throw new NoOpError();
+            if (v3Manhattan(direction) < 1e-6) throw new NoOpError();
             return super.calculate();
         }
         throw new Error("SMLib solid handle required for OffsetFaceFactory");

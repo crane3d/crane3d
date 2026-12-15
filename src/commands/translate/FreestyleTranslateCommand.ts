@@ -1,12 +1,11 @@
-import * as THREE from "three";
-import { getKernel, HandleRef } from '../../kernel/index';
+import { getKernel, HandleRef, type Vec3Like } from '../../kernel/index';
+import { atan2Rad, quatFromUnitVectors, quatIdentity, V3_Y, V3_Z, V3_ZERO, v3, v3ApplyQuat, v3Cross, v3Norm, v3Sub } from '../../kernel/math';
 import Command from "../../command/Command";
 import { AxisHelper } from "../../command/MiniGizmos";
 import { PointPicker } from "../../command/point-picker/PointPicker";
 import { AxisSnap } from "../../editor/snaps/AxisSnap";
 import { PlaneSnap } from "../../editor/snaps/PlaneSnap";
 import { PointSnap } from "../../editor/snaps/PointSnap";
-import { Y, Z } from "../../util/Constants";
 import * as visual from "../../visual_model/VisualModel";
 import { PhantomLineFactory } from '../line/LineFactory';
 import { DraftSolidFactory } from "../modifyface/DraftSolidFactory";
@@ -31,9 +30,8 @@ export abstract class AbstractFreestyleMoveCommand extends Command {
             await move.update();
         }).resource(this).then(() => this.finish(), () => this.cancel());
 
-        bbox.makeEmpty();
-        for (const item of move.items) bbox.expandByObject(item);
-        bbox.getCenter(defaultPosition);
+        const defaultPosition = this.computeCentroid(move.items);
+        const defaultOrientation = quatIdentity();
 
         const line = new PhantomLineFactory(editor.db, editor.materials, editor.signals).resource(this);
         const pointPicker = new PointPicker(editor);
@@ -41,12 +39,12 @@ export abstract class AbstractFreestyleMoveCommand extends Command {
         line.p1 = p1;
         const { point: p2 } = await pointPicker.execute(({ point: p2 }) => {
             line.p2 = p2;
-            move.move = p2.clone().sub(p1);
+            move.move = v3Sub(p2, p1);
             move.update();
             line.update();
             dialog.render();
-        }, { default: { position: origin, orientation: defaultOrientation } }).resource(this);
-        move.move = p2.clone().sub(p1);
+        }, { default: { position: V3_ZERO, orientation: defaultOrientation } }).resource(this);
+        move.move = v3Sub(p2, p1);
         line.cancel();
         dialog.finish();
 
@@ -128,11 +126,12 @@ export abstract class AbstractFreestyleRotateCommand extends Command {
             axisLine.p2 = p2;
             axisLine.update();
         }).resource(this);
-        rotate.axis = p2.clone().sub(p1).normalize();
+        rotate.axis = v3Norm(v3Sub(p2, p1));
 
         const axisHelper = new AxisHelper(this.editor.gizmos.default.line, true).resource(this);
-        axisHelper.position.copy(p1);
-        axisHelper.quaternion.setFromUnitVectors(Y, rotate.axis);
+        axisHelper.position.set(p1.x, p1.y, p1.z);
+        const axisQ = quatFromUnitVectors(V3_Y, rotate.axis);
+        axisHelper.quaternion.set(axisQ.x, axisQ.y, axisQ.z, axisQ.w);
         this.editor.helpers.add(axisHelper);
 
         const referenceLine = new PhantomLineFactory(editor.db, editor.materials, editor.signals).resource(this);
@@ -142,7 +141,7 @@ export abstract class AbstractFreestyleRotateCommand extends Command {
             referenceLine.update();
         }).resource(this);
         referenceLine.cancel();
-        const reference = p3.clone().sub(p1).normalize();
+        const reference = v3Norm(v3Sub(p3, p1));
 
         const angleLine = new PhantomLineFactory(editor.db, editor.materials, editor.signals).resource(this);
         angleLine.p1 = p1;
@@ -150,17 +149,16 @@ export abstract class AbstractFreestyleRotateCommand extends Command {
         pointPicker = new PointPicker(this.editor);
         pointPicker.restrictToPlane(new PlaneSnap(rotate.axis, p1));
         pointPicker.addSnap(new AxisSnap("180", reference, p1));
-        pointPicker.addSnap(new AxisSnap("90", reference.clone().cross(rotate.axis).normalize(), p1));
+        pointPicker.addSnap(new AxisSnap("90", v3Norm(v3Cross(reference, rotate.axis)), p1));
 
-        const transformation = new THREE.Vector3();
-        const quat = new THREE.Quaternion().setFromUnitVectors(rotate.axis, Z);
-        const referenceOnZ = reference.applyQuaternion(quat).normalize();
+        const quat = quatFromUnitVectors(rotate.axis, V3_Z);
+        const referenceOnZ = v3Norm(v3ApplyQuat(reference, quat));
         await pointPicker.execute(({ point: p3 }) => {
             angleLine.p2 = p3;
             angleLine.update();
-            transformation.copy(p3).sub(p1).applyQuaternion(quat);
+            const transformation = v3ApplyQuat(v3Sub(p3, p1), quat);
 
-            const angle = Math.atan2(transformation.y, transformation.x) - Math.atan2(referenceOnZ.y, referenceOnZ.x);
+            const angle = atan2Rad(transformation.y, transformation.x) - atan2Rad(referenceOnZ.y, referenceOnZ.x);
             rotate.angle = angle;
             rotate.update();
             dialog.render();
@@ -184,12 +182,7 @@ export class FreestyleMoveItemCommand extends AbstractFreestyleMoveCommand {
     protected async makeFactory(): Promise<MoveItemFactory> {
         const { editor } = this;
         const objects = [...editor.selection.selected.solids, ...editor.selection.selected.curves];
-
-        const bbox = new THREE.Box3();
-        for (const object of objects)
-            bbox.expandByObject(object);
-        const centroid = new THREE.Vector3();
-        bbox.getCenter(centroid);
+        const centroid = this.computeCentroid(objects);
 
         const move = new MoveItemFactory(editor.db, editor.materials, editor.signals).resource(this);
         move.pivot = centroid;
@@ -202,12 +195,6 @@ export class FreestyleItemScaleCommand extends AbstractFreestyleScaleCommand {
     protected async makeFactory() {
         const { editor } = this;
         const objects = [...editor.selection.selected.solids, ...editor.selection.selected.curves];
-
-        const bbox = new THREE.Box3();
-        for (const object of objects)
-            bbox.expandByObject(object);
-        const centroid = new THREE.Vector3();
-        bbox.getCenter(centroid);
 
         const scale = new ProjectingFreestyleScaleFactory(editor.db, editor.materials, editor.signals).resource(this);
         scale.items = objects;
@@ -233,12 +220,12 @@ export class FreestyleDraftSolidCommand extends AbstractFreestyleRotateCommand {
         const parent = faces[0].parentItem as visual.Solid;
 
         const face = faces[0];
-        let normal = new THREE.Vector3(0, 0, 1);
+        let normal: Vec3Like = V3_Z;
         const solidRef = this.editor.db.lookupHandle?.(parent) ?? (this.editor.db.lookup(parent) as unknown);
         if (solidRef instanceof HandleRef) {
             const info = getKernel().queries.getFaceInfo(solidRef.raw, face.faceId ?? face.index);
             if (info.ok) {
-                normal = new THREE.Vector3(...info.value.normalAtCentroid).normalize();
+                normal = v3Norm(v3(...info.value.normalAtCentroid));
             }
         }
 
@@ -249,8 +236,3 @@ export class FreestyleDraftSolidCommand extends AbstractFreestyleRotateCommand {
         return draftSolid;
     }
 }
-
-const defaultPosition = new THREE.Vector3();
-const origin = new THREE.Vector3();
-const bbox = new THREE.Box3();
-const defaultOrientation = new THREE.Quaternion();

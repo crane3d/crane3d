@@ -1,6 +1,6 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3, type Vec3Like } from '../../kernel/index';
+import { degToRad, radToDeg, v3, v3Add, v3ApplyAxisAngle, v3ApplyMat4, v3Clone, v3Manhattan, v3Sub } from '../../kernel/math';
 import * as visual from '../../visual_model/VisualModel';
 import { ControlPointInfo } from '../../util/Conversion';
 import { GeometryFactory, NoOpError, ValidationError } from '../../command/GeometryFactory';
@@ -31,7 +31,7 @@ abstract class ContourPointFactory extends GeometryFactory {
     }
 
     protected _handle?: HandleRef;
-    protected _vertices: THREE.Vector3[] = [];
+    protected _vertices: Vec3Like[] = [];
     protected _isClosed = false;
     protected _rawControlPointCount = 0;
 
@@ -55,7 +55,7 @@ abstract class ContourPointFactory extends GeometryFactory {
             this._isClosed = isClosed;
             this._controlPointInfo = vertices.map((v, idx) => ({
                 index: idx,
-                origin: v.clone(),
+                origin: v3Clone(v),
                 segmentIndex: Math.min(idx, Math.max(0, vertices.length - 1)),
                 limit: idx === 0 ? 'first' : (!isClosed && idx === vertices.length - 1 ? 'last' : 'other'),
             }));
@@ -79,11 +79,11 @@ abstract class ModifyContourPointFactory extends ContourPointFactory implements 
         this.validate();
         if (_vertices.length < 2) throw new ValidationError("Contour has fewer than 2 vertices");
 
-        const updated = _vertices.map(v => v.clone());
+        const updated = _vertices.map(v => v3Clone(v));
         for (const cpIdx of controlPoints) {
             const info = controlPointInfo[cpIdx];
             if (!info || cpIdx < 0 || cpIdx >= updated.length) continue;
-            updated[cpIdx] = this.computeDestination(info).clone();
+            updated[cpIdx] = v3Clone(this.computeDestination(info));
         }
 
         const kernel = getKernel();
@@ -105,27 +105,25 @@ abstract class ModifyContourPointFactory extends ContourPointFactory implements 
         });
     }
 
-    protected abstract computeDestination(info: ControlPointInfo): THREE.Vector3;
+    protected abstract computeDestination(info: ControlPointInfo): Vec3Like;
     protected abstract validate(): void;
 }
 
 export interface MoveContourPointParams extends ModifyContourPointParams, MoveParams {
-    pivot: THREE.Vector3;
-    move: THREE.Vector3;
+    pivot: Vec3Like;
+    move: Vec3Like;
 }
 
 export class MoveContourPointFactory extends ModifyContourPointFactory implements ModifyContourPointParams, MoveFactoryLike {
-    pivot = new THREE.Vector3();
-    move = new THREE.Vector3();
+    pivot: Vec3Like = v3();
+    move: Vec3Like = v3();
 
-    private readonly to = new THREE.Vector3();
-
-    protected computeDestination(info: ControlPointInfo) {
-        return this.to.copy(info.origin).add(this.move);
+    protected computeDestination(info: ControlPointInfo): Vec3Like {
+        return v3Add(info.origin, this.move);
     }
 
     validate() {
-        if (this.move.manhattanLength() < 10e-5) throw new NoOpError();
+        if (v3Manhattan(this.move) < 10e-5) throw new NoOpError();
     }
 
     async showPhantoms() { }
@@ -133,57 +131,58 @@ export class MoveContourPointFactory extends ModifyContourPointFactory implement
     get items() { return []; }
 }
 
-const identity = new THREE.Vector3(1, 1, 1);
+const identityScale: Vec3Like = v3(1, 1, 1);
 
 export class ScaleContourPointFactory extends ModifyContourPointFactory implements ScaleParams {
-    pivot = new THREE.Vector3();
-    scale = new THREE.Vector3(1, 1, 1);
+    pivot: Vec3Like = v3();
+    scale: Vec3Like = v3(1, 1, 1);
 
-    private readonly to = new THREE.Vector3();
-
-    protected computeDestination(info: ControlPointInfo) {
-        return this.to.copy(info.origin).sub(this.pivot).multiply(this.scale).add(this.pivot);
+    protected computeDestination(info: ControlPointInfo): Vec3Like {
+        const d = v3Sub(info.origin, this.pivot);
+        return v3(
+            d.x * this.scale.x + this.pivot.x,
+            d.y * this.scale.y + this.pivot.y,
+            d.z * this.scale.z + this.pivot.z
+        );
     }
 
     validate() {
-        if (this.scale.manhattanDistanceTo(identity) < 10e-5) throw new NoOpError();
+        if (v3Manhattan(this.scale, identityScale) < 10e-5) throw new NoOpError();
     }
 }
 
 export class FreestyleScaleContourPointFactory extends ModifyContourPointFactory implements FreestyleScaleFactoryLike {
     private readonly freestyle = new FreestyleScaleFactory(this.db, this.materials, this.signals);
 
-    scale = new THREE.Vector3(1, 1, 1);
+    scale: Vec3Like = v3(1, 1, 1);
 
-    private readonly dest = new THREE.Vector3();
-    protected computeDestination(info: ControlPointInfo) {
-        return this.dest.copy(info.origin).applyMatrix4(this.freestyle.deunitMatrix);
+    protected computeDestination(info: ControlPointInfo): Vec3Like {
+        return v3ApplyMat4(info.origin, this.freestyle.deunitMatrix);
     }
 
     validate() { }
 
-    set pivot(pivot: THREE.Vector3) { this.freestyle.pivot = pivot; }
-    from(p1: THREE.Vector3, p2: THREE.Vector3) { this.freestyle.from(p1, p2); }
-    to(p1: THREE.Vector3, p2: THREE.Vector3) { this.freestyle.to(p1, p2); }
-    get ref() { return this.freestyle.ref; }
+    get pivot(): Vec3Like { return this.freestyle.pivot; }
+    set pivot(pivot: Vec3Like) { this.freestyle.pivot = pivot; }
+    from(p1: Vec3Like, p2: Vec3Like) { this.freestyle.from(p1, p2); }
+    to(p1: Vec3Like, p2: Vec3Like) { this.freestyle.to(p1, p2); }
+    get ref(): Vec3Like { return this.freestyle.ref; }
     async showPhantoms() { }
 }
 
 export class RotateContourPointFactory extends ModifyContourPointFactory implements RotateFactoryLike {
-    pivot = new THREE.Vector3();
-    axis = new THREE.Vector3(1, 0, 0);
+    pivot: Vec3Like = v3();
+    axis: Vec3Like = v3(1, 0, 0);
     angle = 0;
 
-    get degrees() { return THREE.MathUtils.radToDeg(this.angle); }
+    get degrees() { return radToDeg(this.angle); }
     set degrees(degrees: number) {
-        this.angle = THREE.MathUtils.degToRad(degrees);
+        this.angle = degToRad(degrees);
     }
 
-    private readonly to = new THREE.Vector3();
-
-    protected computeDestination(info: ControlPointInfo) {
-        const { to, pivot, axis, angle } = this;
-        return to.copy(info.origin).sub(pivot).applyAxisAngle(axis, angle).add(pivot);
+    protected computeDestination(info: ControlPointInfo): Vec3Like {
+        const rel = v3Sub(info.origin, this.pivot);
+        return v3Add(v3ApplyAxisAngle(rel, this.axis, this.angle), this.pivot);
     }
 
     validate() {

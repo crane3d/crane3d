@@ -93,7 +93,7 @@ export class RotateGizmo extends CompositeGizmo<RotateParams> {
     }
 
     render(params: RotateParams) {
-        this.position.copy(params.pivot);
+        this.position.set(params.pivot.x, params.pivot.y, params.pivot.z);
         this.z.value = params.angle;
     }
 }

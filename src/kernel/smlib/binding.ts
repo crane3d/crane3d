@@ -1,6 +1,13 @@
 import path from 'path';
 import type {
     BoundingBox3,
+    BrepPlaneClassification,
+    CombinedBoundingBoxResult,
+    ContourCornerInfo,
+    ContourVertexRadiusParam,
+    LineCurveIntersectionResult,
+    LineIntersectionResult,
+    PlaneIntersectionResult,
     ClosestPointResult,
     CurveCanonicalInfo,
     CurveControlPointsResult,
@@ -238,6 +245,71 @@ export interface SmlibNativeBinding {
         readonly t: number;
         readonly normalized?: boolean;
     }): KernelResult<CurveDerivativesResult>;
+    intersectLines(params: { readonly originA: Vec3; readonly dirA: Vec3; readonly originB: Vec3; readonly dirB: Vec3; readonly tolerance?: number }): KernelResult<LineIntersectionResult | null>;
+    intersectLineCurve(params: { readonly origin: Vec3; readonly direction: Vec3; readonly curveHandle: RawHandle; readonly tolerance?: number }): KernelResult<LineCurveIntersectionResult[]>;
+    intersectPlanes(params: { readonly originA: Vec3; readonly normalA: Vec3; readonly originB: Vec3; readonly normalB: Vec3; readonly tolerance?: number }): KernelResult<PlaneIntersectionResult | null>;
+    classifyBrepAgainstPlane(params: { readonly handle: RawHandle; readonly planeOrigin: Vec3; readonly planeNormal: Vec3; readonly tolerance?: number }): KernelResult<BrepPlaneClassification>;
+    getCombinedBoundingBox(handles: readonly RawHandle[]): KernelResult<CombinedBoundingBoxResult>;
+    createCircle3Pt(params: { readonly p1: Vec3; readonly p2: Vec3; readonly p3: Vec3 }): KernelResult<RawHandle>;
+    createCircle2Pt(params: { readonly p1: Vec3; readonly p2: Vec3; readonly normal: Vec3 }): KernelResult<RawHandle>;
+    createArcCenterStartEnd(params: { readonly center: Vec3; readonly start: Vec3; readonly end: Vec3; readonly normalHint?: Vec3 }): KernelResult<RawHandle>;
+    createEllipseFromPoints(params: { readonly center: Vec3; readonly majorPoint: Vec3; readonly minorPoint: Vec3 }): KernelResult<RawHandle>;
+    createRectangle3Pt(params: { readonly p1: Vec3; readonly p2: Vec3; readonly p3: Vec3 }): KernelResult<RawHandle>;
+    createRectangleFromCorners(params: { readonly corner1: Vec3; readonly corner2: Vec3; readonly planeNormal: Vec3; readonly upHint?: Vec3 }): KernelResult<RawHandle>;
+    createPolygonFromCenterPoint(params: { readonly center: Vec3; readonly vertexPoint: Vec3; readonly normal: Vec3; readonly sides: number; readonly inscribed?: boolean }): KernelResult<RawHandle>;
+    createSpiralFromPoints(params: { readonly axisStart: Vec3; readonly axisEnd: Vec3; readonly startPoint: Vec3; readonly turns: number; readonly taperAngleRad?: number }): KernelResult<RawHandle>;
+    getContourCornerInfo(handle: RawHandle): KernelResult<ContourCornerInfo[]>;
+    filletContourVertices(params: { readonly handle: RawHandle; readonly vertexRadii: readonly ContourVertexRadiusParam[] }): KernelResult<RawHandle>;
+    offsetContourSegment(params: { readonly handle: RawHandle; readonly segmentIndex: number; readonly distance: number }): KernelResult<RawHandle>;
+    transformCurveControlPoints(params: {
+        readonly handle: RawHandle;
+        readonly indices: readonly number[];
+        readonly mat4?: Mat4;
+        readonly delta?: Vec3;
+        readonly pivot?: Vec3;
+        readonly axis?: Vec3;
+        readonly angleRad?: number;
+        readonly scale?: Vec3;
+    }): KernelResult<RawHandle>;
+    createBoxFromCorners(params: { readonly p1: Vec3; readonly p2: Vec3; readonly p3: Vec3; readonly p4: Vec3 }): KernelResult<RawHandle>;
+    createCylinderFromPoints(params: { readonly baseCenter: Vec3; readonly radiusPoint: Vec3; readonly heightPoint: Vec3 }): KernelResult<RawHandle>;
+    cutBrepByCurve(params: { readonly targetHandle: RawHandle; readonly curveHandle: RawHandle; readonly extrudeDirHint?: Vec3; readonly keepBoth?: boolean }): KernelResult<SolidOperationOutput[]>;
+    imprintBrepByPlane(params: { readonly targetHandle: RawHandle; readonly faceIds?: readonly number[]; readonly planeOrigin: Vec3; readonly planeNormal: Vec3 }): KernelResult<SolidOperationOutput>;
+    imprintBrepByCurve(params: { readonly targetHandle: RawHandle; readonly faceIds?: readonly number[]; readonly curveHandle: RawHandle; readonly direction?: Vec3 }): KernelResult<SolidOperationOutput>;
+    createSlotOnFace(params: { readonly targetHandle: RawHandle; readonly faceId: number; readonly p1: Vec3; readonly p2: Vec3; readonly width: number; readonly depth: number; readonly floorRadius?: number; readonly tailAngleRad?: number }): KernelResult<SolidOperationOutput>;
+    symmetryMirrorSolid(params: { readonly handle: RawHandle; readonly planeOrigin: Vec3; readonly planeNormal: Vec3; readonly offset?: number; readonly clipHalfSpace?: boolean; readonly unionResult?: boolean }): KernelResult<SolidOperationOutput[]>;
+    translateHandle(params: { readonly handle: RawHandle; readonly delta: Vec3 }): KernelResult<RawHandle>;
+    rotateHandle(params: { readonly handle: RawHandle; readonly pivot: Vec3; readonly axis: Vec3; readonly angleRad: number }): KernelResult<RawHandle>;
+    scaleHandle(params: { readonly handle: RawHandle; readonly pivot: Vec3; readonly scale: Vec3 }): KernelResult<RawHandle>;
+    placeHandle(params: {
+        readonly handle: RawHandle;
+        readonly fromOrigin: Vec3;
+        readonly fromX: Vec3;
+        readonly fromZ: Vec3;
+        readonly toOrigin: Vec3;
+        readonly toX: Vec3;
+        readonly toZ: Vec3;
+        readonly scale?: number;
+        readonly flip?: boolean;
+        readonly offset?: number;
+        readonly angleRad?: number;
+    }): KernelResult<RawHandle>;
+    arrayLinear(params: {
+        readonly handle: RawHandle;
+        readonly step1: Vec3;
+        readonly count1: number;
+        readonly step2?: Vec3;
+        readonly count2?: number;
+        readonly includeSource?: boolean;
+    }): KernelResult<RawHandle[]>;
+    arrayRadial(params: {
+        readonly handle: RawHandle;
+        readonly center: Vec3;
+        readonly axis: Vec3;
+        readonly stepAngleRad: number;
+        readonly count: number;
+        readonly includeSource?: boolean;
+    }): KernelResult<RawHandle[]>;
 }
 
 let cachedBinding: SmlibNativeBinding | null = null;

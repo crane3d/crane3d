@@ -1,21 +1,21 @@
-import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
-import type { RawHandle } from '../../kernel/types';
+import { getKernel, getKernelQueue, HandleRef, type RawHandle, type Vec3Like } from '../../kernel/index';
+import { degToRad, radToDeg, v3, v3AddScaled, v3ApplyAxisAngle, v3Cross, v3Dot, v3LenSq, v3Norm, v3Sub } from '../../kernel/math';
 import * as visual from '../../visual_model/VisualModel';
+import { translate_phantom_mesh } from '../../visual_model/PreviewMaterials';
 import { GeometryFactory } from '../../command/GeometryFactory';
 import { RotateFactoryLike } from '../translate/TranslateItemFactory';
 import { TemporaryObject } from '../../editor/DatabaseLike';
 
 export class DraftSolidFactory extends GeometryFactory implements RotateFactoryLike {
     angle!: number;
-    pivot!: THREE.Vector3;
-    axis = new THREE.Vector3(1, 0, 0);
-    normal!: THREE.Vector3;
+    pivot!: Vec3Like;
+    axis: Vec3Like = v3(1, 0, 0);
+    normal!: Vec3Like;
 
-    get degrees() { return THREE.MathUtils.radToDeg(this.angle) }
+    get degrees() { return radToDeg(this.angle) }
     set degrees(degrees: number) {
-        this.angle = THREE.MathUtils.degToRad(degrees);
+        this.angle = degToRad(degrees);
     }
 
     private _solid!: visual.Solid;
@@ -45,10 +45,8 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
         this.facesModel = facesModel;
     }
 
-    private readonly z = new THREE.Vector3();
-    private readonly x = new THREE.Vector3();
     async calculate() {
-        const { solidModel: solid, pivot, axis, angle, normal, x, z } = this;
+        const { solidModel: solid, pivot, axis, angle, normal } = this;
         if ((solid as unknown) instanceof HandleRef) {
             const solidRef = solid as unknown as HandleRef;
             const kernel = getKernel();
@@ -61,16 +59,16 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
                     return new HandleRef(current, (h) => { kernel.lifecycle.disposeHandle(h); });
                 }
 
-                const axisUnit = axis.clone().normalize();
-                if (axisUnit.lengthSq() < 1e-12) {
+                const axisUnit = v3Norm(axis);
+                if (v3LenSq(axisUnit) < 1e-12) {
                     return new HandleRef(current, (h) => { kernel.lifecycle.disposeHandle(h); });
                 }
 
-                const neutralNormal = new THREE.Vector3().crossVectors(axisUnit, normal);
-                if (neutralNormal.lengthSq() < 1e-12) {
+                const neutralRaw = v3Cross(axisUnit, normal);
+                if (v3LenSq(neutralRaw) < 1e-12) {
                     return new HandleRef(current, (h) => { kernel.lifecycle.disposeHandle(h); });
                 }
-                neutralNormal.normalize();
+                const neutralNormal = v3Norm(neutralRaw);
 
                 try {
                     for (const faceId of this.faceTopologyIds) {
@@ -78,22 +76,18 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
                         if (!infoRes.ok || !infoRes.value.isPlanar || !infoRes.value.planeNormal || !infoRes.value.planeOrigin) {
                             continue;
                         }
-                        const faceNormal = new THREE.Vector3(...infoRes.value.planeNormal).normalize();
-                        const faceOrigin = new THREE.Vector3(...infoRes.value.planeOrigin);
+                        const faceNormal = v3Norm(v3(...infoRes.value.planeNormal));
+                        const faceOrigin = v3(...infoRes.value.planeOrigin);
 
-                        // Skip faces parallel to the rotation axis or neutral plane
-                        if (Math.abs(faceNormal.dot(axisUnit)) > 1 - 1e-4) continue;
-                        const c = faceNormal.dot(neutralNormal);
+                        if (Math.abs(v3Dot(faceNormal, axisUnit)) > 1 - 1e-4) continue;
+                        const c = v3Dot(faceNormal, neutralNormal);
                         const denom = 1 - c * c;
                         if (denom < 1e-6) continue;
 
-                        // Point on intersection line of face plane and neutral plane through pivot
-                        const dF = faceOrigin.clone().sub(pivot).dot(faceNormal);
+                        const dF = v3Dot(v3Sub(faceOrigin, pivot), faceNormal);
                         const a = dF / denom;
                         const b = (-c * dF) / denom;
-                        const hingePt = pivot.clone()
-                            .addScaledVector(faceNormal, a)
-                            .addScaledVector(neutralNormal, b);
+                        const hingePt = v3AddScaled(v3AddScaled(pivot, faceNormal, a), neutralNormal, b);
 
                         const bboxRes = kernel.queries.getBoundingBox(current);
                         if (!bboxRes.ok) throw new Error(bboxRes.error.message);
@@ -103,16 +97,14 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
                             1.0
                         );
 
-                        const clampedAbsAngle = Math.min(Math.abs(angle), THREE.MathUtils.degToRad(85));
+                        const clampedAbsAngle = Math.min(Math.abs(angle), degToRad(85));
                         const extendDist = Math.min(diag * Math.tan(clampedAbsAngle) + diag * 0.5, diag * 20);
 
-                        // Extend the planar face outward so drafting both adds and removes material cleanly,
-                        // then trim natively with SMLib SmPlaneCutter via cutBrep.
                         const extRes = kernel.solids.pushPullPlanarFace({ handle: current, faceId, distance: extendDist });
                         if (!extRes.ok) throw new Error(extRes.error.message);
                         const extended = extRes.value.handle;
 
-                        const tiltedNormal = faceNormal.clone().applyAxisAngle(axisUnit, angle).normalize();
+                        const tiltedNormal = v3Norm(v3ApplyAxisAngle(faceNormal, axisUnit, angle));
                         try {
                             const cutRes = kernel.solids.cutBrep({
                                 target: extended,
@@ -138,8 +130,6 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
             return resRef as unknown as gk.Solid;
         }
 
-        z.crossVectors(axis, normal);
-        x.crossVectors(z, axis);
         throw new Error('DraftSolidFactory: solid missing SMLib HandleRef');
     }
 
@@ -147,7 +137,7 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
 
     private _phantom?: TemporaryObject;
     async showPhantoms() {
-        const phantom = await this.db.addPhantom(this.solidModel, { mesh: mesh_blue, line: this.materials.lineDashed() });
+        const phantom = await this.db.addPhantom(this.solidModel, { mesh: translate_phantom_mesh, line: this.materials.lineDashed() });
         phantom.show();
         this._phantom = phantom;
     }
@@ -157,12 +147,3 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
         this._phantom?.cancel();
     }
 }
-
-const mesh_blue = new THREE.MeshBasicMaterial();
-mesh_blue.color.setHex(0xff00ff);
-mesh_blue.opacity = 0.01;
-mesh_blue.transparent = true;
-mesh_blue.fog = false;
-mesh_blue.polygonOffset = true;
-mesh_blue.polygonOffsetFactor = 0.1;
-mesh_blue.polygonOffsetUnits = 1;

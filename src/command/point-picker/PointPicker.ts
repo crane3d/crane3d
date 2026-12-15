@@ -1,5 +1,6 @@
 import { CompositeDisposable, Disposable } from 'event-kit';
 import * as THREE from "three";
+import { QuatLike, Vec3Like } from "../../kernel/types";
 import CommandRegistry from '../../components/atom/CommandRegistry';
 import { OrbitControls } from '../../components/viewport/OrbitControls';
 import { Viewport } from '../../components/viewport/Viewport';
@@ -127,7 +128,7 @@ class PointPickerKeyboardManager {
 export interface PointPickerOptions {
     rejectOnFinish?: boolean;
     result?: PointResult;
-    default?: { position: THREE.Vector3, orientation: THREE.Quaternion };
+    default?: { position: Vec3Like, orientation: QuatLike };
 }
 const defaultOptions: PointPickerOptions = { rejectOnFinish: false }
 
@@ -271,7 +272,8 @@ export class PointPicker implements Executable<PointResult, PointResult> {
 
             const useDefault = (info?: SnapInfo) => {
                 if (_options.default === undefined) return info;
-                const { position, orientation } = _options.default;
+                const position = new THREE.Vector3(_options.default.position.x, _options.default.position.y, _options.default.position.z);
+                const orientation = new THREE.Quaternion(_options.default.orientation.x, _options.default.orientation.y, _options.default.orientation.z, _options.default.orientation.w);
                 const snap = new PointSnap(undefined, position);
                 if (info !== undefined) {
                     const { constructionPlane, isOrthoMode, viewport, viewport: { camera } } = info;
@@ -323,10 +325,13 @@ export class PointPicker implements Executable<PointResult, PointResult> {
     }
 
     get straightSnaps() { return this.model.straightSnaps }
-    restrictToPlaneThroughPoint(pt: THREE.Vector3, snap?: Snap) { this.model.restrictToPlaneThroughPoint(pt, snap) }
+    restrictToPlaneThroughPoint(pt: Vec3Like, snap?: Snap) { this.model.restrictToPlaneThroughPoint(new THREE.Vector3(pt.x, pt.y, pt.z), snap) }
     restrictToPlane(plane: PlaneSnap) { return this.model.restrictToPlane(plane) }
-    restrictToLine(origin: THREE.Vector3, direction: THREE.Vector3) { this.model.restrictToLine(origin, direction) }
-    addAxesAt(pt: THREE.Vector3, orientation = new THREE.Quaternion()) { this.model.addAxesAt(pt, orientation) }
+    restrictToLine(origin: Vec3Like, direction: Vec3Like) { this.model.restrictToLine(new THREE.Vector3(origin.x, origin.y, origin.z), new THREE.Vector3(direction.x, direction.y, direction.z)) }
+    addAxesAt(pt: Vec3Like, orientation?: QuatLike) {
+        const q = orientation ? new THREE.Quaternion(orientation.x, orientation.y, orientation.z, orientation.w) : new THREE.Quaternion();
+        this.model.addAxesAt(new THREE.Vector3(pt.x, pt.y, pt.z), q);
+    }
     addSnap(...snaps: (PointSnap | RaycastableSnap)[]) { this.model.addSnap(...snaps) }
     clearAddedSnaps() { this.model.clearAddedSnaps() }
     restrictToEdges(edges: visual.CurveEdge[]) { return this.model.restrictToEdges(edges) }

@@ -1,7 +1,7 @@
-import * as THREE from "three";
 import { Mode } from "../../command/AbstractGizmo";
 import Command from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
+import { V3_Z } from "../../kernel/math";
 import { SelectionMode } from "../../selection/SelectionModeSet";
 import { MagnitudeGizmo } from "../extrude/ExtrudeGizmo";
 import { LoftDialog } from "./LoftDialog";
@@ -35,8 +35,8 @@ export class LoftCommand extends Command {
 
         const spine = loft.info;
         const { point, Z } = spine[0];
-        gizmo.position.copy(point);
-        gizmo.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), Z);
+        gizmo.setPosition(point);
+        gizmo.alignToAxis(Z, V3_Z);
         await gizmo.execute(async thickness => {
             loft.thickness = thickness;
             dialog.render();

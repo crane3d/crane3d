@@ -1,6 +1,8 @@
 #include "ops_queries.h"
 
 #include "topology_id.h"
+#include "ops_curves.h"
+#include "ownership_guard.h"
 
 #include <SmApiCurves.h>
 #include <SmApiIntersectors.h>
@@ -911,6 +913,267 @@ bool EvaluateEdgeDerivativesOp(
     double tMin = 0.0, tMax = 1.0;
     bool hasRange = (SmApiEdgeParameterRange(edge, tMin, tMax) == SM_SUCCESS);
     return EvaluateCurveDerivativesOp(curve, t, normalized, hasRange, tMin, tMax, outData, outError);
+}
+
+
+bool GetCurveBoundingBox(
+    const SmCurve* curve,
+    BoundingBox3& outBox,
+    MappedError& outError
+) {
+    if (curve == nullptr) {
+        outError = {"INVALID_HANDLE", "getCurveBoundingBox: invalid curve handle", 0};
+        return false;
+    }
+    SampledCurveData sampled;
+    if (!SampleCurveOp(curve, 0.02, sampled, outError) || sampled.positions.size() < 3) {
+        outError = {"INTERNAL_ERROR", "getCurveBoundingBox: failed to sample curve", 0};
+        return false;
+    }
+    double minX = sampled.positions[0], maxX = sampled.positions[0];
+    double minY = sampled.positions[1], maxY = sampled.positions[1];
+    double minZ = sampled.positions[2], maxZ = sampled.positions[2];
+    for (size_t i = 3; i + 2 < sampled.positions.size(); i += 3) {
+        double x = sampled.positions[i];
+        double y = sampled.positions[i + 1];
+        double z = sampled.positions[i + 2];
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+        if (z < minZ) minZ = z;
+        if (z > maxZ) maxZ = z;
+    }
+    outBox = {minX, minY, minZ, maxX, maxY, maxZ};
+    return true;
+}
+
+bool IntersectLinesOp(
+    const Vec3& originA,
+    const Vec3& dirA,
+    const Vec3& originB,
+    const Vec3& dirB,
+    double tolerance,
+    bool& outHasHit,
+    LineIntersectionData& outHit,
+    MappedError& outError
+) {
+    outHasHit = false;
+    const double lenA = std::sqrt(dirA[0]*dirA[0] + dirA[1]*dirA[1] + dirA[2]*dirA[2]);
+    const double lenB = std::sqrt(dirB[0]*dirB[0] + dirB[1]*dirB[1] + dirB[2]*dirB[2]);
+    if (lenA < 1.0e-12 || lenB < 1.0e-12) {
+        outError = {"INVALID_INPUT", "intersectLines: direction vector must be non-zero", 0};
+        return false;
+    }
+    const Vec3 d1 = {dirA[0]/lenA, dirA[1]/lenA, dirA[2]/lenA};
+    const Vec3 d2 = {dirB[0]/lenB, dirB[1]/lenB, dirB[2]/lenB};
+    const Vec3 w = {originA[0] - originB[0], originA[1] - originB[1], originA[2] - originB[2]};
+    const double b = d1[0]*d2[0] + d1[1]*d2[1] + d1[2]*d2[2];
+    const double denom = 1.0 - b * b;
+    if (denom < 1.0e-10) {
+        return true; // parallel or collinear
+    }
+    const double d = d1[0]*w[0] + d1[1]*w[1] + d1[2]*w[2];
+    const double e = d2[0]*w[0] + d2[1]*w[1] + d2[2]*w[2];
+    const double tA = (b * e - d) / denom;
+    const double tB = (e - b * d) / denom;
+    const Vec3 pA = {originA[0] + d1[0]*tA, originA[1] + d1[1]*tA, originA[2] + d1[2]*tA};
+    const Vec3 pB = {originB[0] + d2[0]*tB, originB[1] + d2[1]*tB, originB[2] + d2[2]*tB};
+    const double tol = tolerance > 0.0 ? tolerance : 1.0e-3;
+    if (Dist3(pA, pB) > tol) {
+        return true; // skew lines
+    }
+    outHasHit = true;
+    outHit.point = {0.5 * (pA[0] + pB[0]), 0.5 * (pA[1] + pB[1]), 0.5 * (pA[2] + pB[2])};
+    outHit.tA = tA;
+    outHit.tB = tB;
+    return true;
+}
+
+bool IntersectLineCurveOp(
+    const Vec3& origin,
+    const Vec3& direction,
+    SmCurve* curve,
+    double tolerance,
+    std::vector<LineCurveIntersectionData>& outHits,
+    MappedError& outError
+) {
+    outHits.clear();
+    if (curve == nullptr) {
+        outError = {"INVALID_HANDLE", "intersectLineCurve: invalid curve handle", 0};
+        return false;
+    }
+    const double len = std::sqrt(direction[0]*direction[0] + direction[1]*direction[1] + direction[2]*direction[2]);
+    if (len < 1.0e-12) {
+        outError = {"INVALID_INPUT", "intersectLineCurve: direction must be non-zero", 0};
+        return false;
+    }
+    const Vec3 dir = {direction[0]/len, direction[1]/len, direction[2]/len};
+    BoundingBox3 box;
+    double extent = 1000.0;
+    Vec3 center = origin;
+    if (GetCurveBoundingBox(curve, box, outError)) {
+        center = {0.5*(box[0]+box[3]), 0.5*(box[1]+box[4]), 0.5*(box[2]+box[5])};
+        const double dx = box[3] - box[0], dy = box[4] - box[1], dz = box[5] - box[2];
+        const double diag = std::sqrt(dx*dx + dy*dy + dz*dz);
+        extent = std::max(diag * 2.0 + Dist3(origin, center) + 10.0, 100.0);
+    }
+    const double tCenter = (center[0]-origin[0])*dir[0] + (center[1]-origin[1])*dir[1] + (center[2]-origin[2])*dir[2];
+    const Vec3 pStart = {origin[0] + dir[0]*(tCenter - extent), origin[1] + dir[1]*(tCenter - extent), origin[2] + dir[2]*(tCenter - extent)};
+    const Vec3 pEnd   = {origin[0] + dir[0]*(tCenter + extent), origin[1] + dir[1]*(tCenter + extent), origin[2] + dir[2]*(tCenter + extent)};
+
+    SmCurve* segCurve = nullptr;
+    if (!CreateLineCurve(pStart, pEnd, segCurve, outError)) {
+        return false;
+    }
+    ScopedCurve segGuard(segCurve);
+    std::vector<CurveIntersectionData> rawHits;
+    const double tol = tolerance > 0.0 ? tolerance : 1.0e-3;
+    if (!IntersectCurvesOp(segCurve, curve, tol, rawHits, outError)) {
+        return false;
+    }
+    for (const auto& h : rawHits) {
+        const double tLine = (h.point[0]-origin[0])*dir[0] + (h.point[1]-origin[1])*dir[1] + (h.point[2]-origin[2])*dir[2];
+        outHits.push_back({h.point, tLine, h.paramB});
+    }
+    return true;
+}
+
+bool IntersectPlanesOp(
+    const Vec3& originA,
+    const Vec3& normalA,
+    const Vec3& originB,
+    const Vec3& normalB,
+    double tolerance,
+    bool& outHasHit,
+    PlaneIntersectionData& outLine,
+    MappedError& outError
+) {
+    outHasHit = false;
+    const double lenA = std::sqrt(normalA[0]*normalA[0] + normalA[1]*normalA[1] + normalA[2]*normalA[2]);
+    const double lenB = std::sqrt(normalB[0]*normalB[0] + normalB[1]*normalB[1] + normalB[2]*normalB[2]);
+    if (lenA < 1.0e-12 || lenB < 1.0e-12) {
+        outError = {"INVALID_INPUT", "intersectPlanes: normal vector must be non-zero", 0};
+        return false;
+    }
+    const Vec3 n1 = {normalA[0]/lenA, normalA[1]/lenA, normalA[2]/lenA};
+    const Vec3 n2 = {normalB[0]/lenB, normalB[1]/lenB, normalB[2]/lenB};
+    const Vec3 dir = {
+        n1[1]*n2[2] - n1[2]*n2[1],
+        n1[2]*n2[0] - n1[0]*n2[2],
+        n1[0]*n2[1] - n1[1]*n2[0]
+    };
+    const double dirLen = std::sqrt(dir[0]*dir[0] + dir[1]*dir[1] + dir[2]*dir[2]);
+    const double tol = tolerance > 0.0 ? tolerance : 1.0e-8;
+    if (dirLen < tol) {
+        return true; // parallel planes
+    }
+    const double d1 = n1[0]*originA[0] + n1[1]*originA[1] + n1[2]*originA[2];
+    const double d2 = n2[0]*originB[0] + n2[1]*originB[1] + n2[2]*originB[2];
+    const double n1DotN2 = n1[0]*n2[0] + n1[1]*n2[1] + n1[2]*n2[2];
+    const double denom = 1.0 - n1DotN2 * n1DotN2;
+    if (std::abs(denom) < 1.0e-12) {
+        return true;
+    }
+    const double c1 = (d1 - d2 * n1DotN2) / denom;
+    const double c2 = (d2 - d1 * n1DotN2) / denom;
+    outHasHit = true;
+    outLine.origin = {c1*n1[0] + c2*n2[0], c1*n1[1] + c2*n2[1], c1*n1[2] + c2*n2[2]};
+    outLine.direction = {dir[0]/dirLen, dir[1]/dirLen, dir[2]/dirLen};
+    return true;
+}
+
+bool ClassifyBrepAgainstPlaneOp(
+    const SmBrep* brep,
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    double tolerance,
+    std::string& outClass,
+    MappedError& outError
+) {
+    if (brep == nullptr) {
+        outError = {"INVALID_HANDLE", "classifyBrepAgainstPlane: invalid brep handle", 0};
+        return false;
+    }
+    const double len = std::sqrt(planeNormal[0]*planeNormal[0] + planeNormal[1]*planeNormal[1] + planeNormal[2]*planeNormal[2]);
+    if (len < 1.0e-12) {
+        outError = {"INVALID_INPUT", "classifyBrepAgainstPlane: planeNormal must be non-zero", 0};
+        return false;
+    }
+    const Vec3 n = {planeNormal[0]/len, planeNormal[1]/len, planeNormal[2]/len};
+    BoundingBox3 box;
+    if (!GetBoundingBox(brep, box, outError)) {
+        return false;
+    }
+    double minD = 1.0e300, maxD = -1.0e300;
+    const double xs[2] = {box[0], box[3]};
+    const double ys[2] = {box[1], box[4]};
+    const double zs[2] = {box[2], box[5]};
+    for (int ix = 0; ix < 2; ++ix) {
+        for (int iy = 0; iy < 2; ++iy) {
+            for (int iz = 0; iz < 2; ++iz) {
+                const double d = (xs[ix] - planeOrigin[0])*n[0]
+                               + (ys[iy] - planeOrigin[1])*n[1]
+                               + (zs[iz] - planeOrigin[2])*n[2];
+                if (d < minD) minD = d;
+                if (d > maxD) maxD = d;
+            }
+        }
+    }
+    const double tol = tolerance > 0.0 ? tolerance : 1.0e-4;
+    if (minD >= -tol) {
+        outClass = "front";
+    } else if (maxD <= tol) {
+        outClass = "back";
+    } else {
+        outClass = "spanning";
+    }
+    return true;
+}
+
+bool GetCombinedBoundingBoxOp(
+    const std::vector<const SmBrep*>& breps,
+    const std::vector<const SmCurve*>& curves,
+    BoundingBox3& outBox,
+    Vec3& outCenter,
+    Vec3& outSize,
+    MappedError& outError
+) {
+    if (breps.empty() && curves.empty()) {
+        outError = {"INVALID_INPUT", "getCombinedBoundingBox: at least one handle required", 0};
+        return false;
+    }
+    bool initialized = false;
+    BoundingBox3 acc = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+    auto mergeBox = [&](const BoundingBox3& b) {
+        if (!initialized) {
+            acc = b;
+            initialized = true;
+        } else {
+            acc[0] = std::min(acc[0], b[0]);
+            acc[1] = std::min(acc[1], b[1]);
+            acc[2] = std::min(acc[2], b[2]);
+            acc[3] = std::max(acc[3], b[3]);
+            acc[4] = std::max(acc[4], b[4]);
+            acc[5] = std::max(acc[5], b[5]);
+        }
+    };
+    for (const SmBrep* b : breps) {
+        BoundingBox3 box;
+        if (GetBoundingBox(b, box, outError)) mergeBox(box);
+    }
+    for (const SmCurve* c : curves) {
+        BoundingBox3 box;
+        if (GetCurveBoundingBox(c, box, outError)) mergeBox(box);
+    }
+    if (!initialized) {
+        outError = {"INTERNAL_ERROR", "getCombinedBoundingBox: failed to compute bounding box", 0};
+        return false;
+    }
+    outBox = acc;
+    outCenter = {0.5*(acc[0]+acc[3]), 0.5*(acc[1]+acc[4]), 0.5*(acc[2]+acc[5])};
+    outSize = {acc[3]-acc[0], acc[4]-acc[1], acc[5]-acc[2]};
+    return true;
 }
 
 }  // namespace crane::smlib

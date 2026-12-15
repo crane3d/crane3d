@@ -199,4 +199,56 @@ bool DraftFacesOp(
     MappedError& outError
 );
 
+
+bool CutBrepByCurveOp(
+    const SmBrep* target,
+    const SmCurve* curve,
+    const Vec3* extrudeDirHint,
+    bool keepBoth,
+    std::vector<SolidOpResult>& outResults,
+    MappedError& outError
+);
+
+bool ImprintBrepByPlaneOp(
+    const SmBrep* target,
+    const std::vector<uint32_t>& faceIds,
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool ImprintBrepByCurveOp(
+    const SmBrep* target,
+    const std::vector<uint32_t>& faceIds,
+    const SmCurve* curve,
+    const Vec3* direction,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool CreateSlotOnFaceOp(
+    const SmBrep* target,
+    uint32_t faceId,
+    const Vec3& p1,
+    const Vec3& p2,
+    double width,
+    double depth,
+    double floorRadius,
+    double tailAngleRad,
+    SolidOpResult& outResult,
+    MappedError& outError
+);
+
+bool SymmetryMirrorSolidOp(
+    const SmBrep* source,
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    double offset,
+    bool clipHalfSpace,
+    bool unionResult,
+    std::vector<SolidOpResult>& outResults,
+    MappedError& outError
+);
+
 }  // namespace crane::smlib

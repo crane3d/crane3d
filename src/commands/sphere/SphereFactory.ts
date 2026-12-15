@@ -1,16 +1,16 @@
-import * as THREE from "three";
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { toVec3, type Vec3Like } from '../../kernel/types';
 import { GeometryFactory, NoOpError, ValidationError } from '../../command/GeometryFactory';
 import { MultiBooleanFactory } from "../boolean/BooleanFactory";
 import { PossiblyBooleanFactory } from "../boolean/PossiblyBooleanFactory";
 
 interface SphereParams {
-    center: THREE.Vector3;
+    center: Vec3Like;
     radius: number;
 }
 
 export default class SphereFactory extends GeometryFactory implements SphereParams {
-    center!: THREE.Vector3;
+    center!: Vec3Like;
     radius!: number;
 
     async calculate(): Promise<HandleRef> {
@@ -22,7 +22,7 @@ export default class SphereFactory extends GeometryFactory implements SpherePara
         const queue = getKernelQueue();
         return queue.enqueue(() => {
             const res = kernel.primitives.createSphere({
-                center: [center.x, center.y, center.z],
+                center: toVec3(center),
                 radius,
             });
             if (!res.ok) throw new ValidationError(res.error.message);
@@ -38,6 +38,6 @@ export class PossiblyBooleanSphereFactory extends PossiblyBooleanFactory<SphereF
     get center() { return this.fantom.center }
     get radius() { return this.fantom.radius }
 
-    set center(center: THREE.Vector3) { this.fantom.center = center }
+    set center(center: Vec3Like) { this.fantom.center = center }
     set radius(radius: number) { this.fantom.radius = radius }
 }

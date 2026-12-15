@@ -405,7 +405,7 @@ export abstract class GeometryFactory extends AbstractGeometryFactory {
 }
 
 function dearray<S, T>(array: S[], antecedent: T | T[]): S | S[] {
-    if (antecedent instanceof Array) return array;
+    if (Array.isArray(antecedent)) return array;
     return array[0];
 }
 

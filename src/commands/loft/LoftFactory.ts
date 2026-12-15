@@ -1,6 +1,6 @@
-import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
+import { v3 } from '../../kernel/math';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import * as visual from '../../visual_model/VisualModel';
 
@@ -54,15 +54,15 @@ export default class LoftFactory extends GeometryFactory implements LoftParams {
         this._curveHandles = handles;
     }
 
-    get info(): { point: THREE.Vector3, Z: THREE.Vector3 }[] {
+    get info(): { point: Vec3Like, Z: Vec3Like }[] {
         const kernel = getKernel();
-        const points: { point: THREE.Vector3, Z: THREE.Vector3 }[] = [];
+        const points: { point: Vec3Like, Z: Vec3Like }[] = [];
         for (const h of this._curveHandles) {
             const ev = kernel.curves.evaluateCurve({ handle: h.raw, t: 0 });
             if (ev.ok) {
                 points.push({
-                    point: new THREE.Vector3(...ev.value.point),
-                    Z: new THREE.Vector3(0, 0, 1),
+                    point: v3(...ev.value.point),
+                    Z: v3(0, 0, 1),
                 });
             }
         }

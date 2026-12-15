@@ -1,23 +1,22 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, type Mat4 } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
+import { v3, v3LenSq, v3Norm } from '../../kernel/math';
 import { derive } from "../../command/FactoryBuilder";
 import { GeometryFactory } from '../../command/GeometryFactory';
-import { unit } from "../../util/Conversion";
 import * as visual from "../../visual_model/VisualModel";
 
 const maxItems = 1_000;
 
 export interface ArrayParams {
-    dir1: THREE.Vector3;
+    dir1: Vec3Like;
     step1: number;
     num1: number;
 
-    dir2: THREE.Vector3;
+    dir2: Vec3Like;
     step2: number;
     num2: number;
 
-    center: THREE.Vector3;
+    center: Vec3Like;
     isAlongAxis: boolean;
 }
 
@@ -48,7 +47,7 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
         return this.solid ?? this.curve;
     }
 
-    dir1!: THREE.Vector3;
+    dir1!: Vec3Like;
     step1 = 0;
     protected _num1 = 2;
     get num1() { return this._num1 }
@@ -57,13 +56,13 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
         this._num1 = Math.trunc(num1);
     }
 
-    dir2!: THREE.Vector3;
+    dir2!: Vec3Like;
 
     abstract num2: number;
     abstract step2: number;
     protected abstract readonly isPolar: boolean;
 
-    center = new THREE.Vector3();
+    center: Vec3Like = v3();
     isAlongAxis = false;
 
     async calculate() {
@@ -76,45 +75,43 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
         if ((item as unknown) instanceof HandleRef) {
             const ref = item as unknown as HandleRef;
             const kernel = getKernel();
-            const matrices: THREE.Matrix4[] = [];
-            const d1 = (this.dir1 ?? new THREE.Vector3(1, 0, 0)).clone().normalize();
-            const d2 = (this.dir2 ?? new THREE.Vector3(0, 1, 0)).clone().normalize();
+            const d1 = v3Norm(this.dir1 ?? { x: 1, y: 0, z: 0 });
+            const d2 = v3Norm(this.dir2 ?? { x: 0, y: 1, z: 0 });
 
-            if (this.isPolar) {
-                const axis = d1.lengthSq() > 1e-12 ? d1 : new THREE.Vector3(0, 0, 1);
-                const centerScaled = this.center.clone();
-                const tNeg = new THREE.Matrix4().makeTranslation(-centerScaled.x, -centerScaled.y, -centerScaled.z);
-                const tPos = new THREE.Matrix4().makeTranslation(centerScaled.x, centerScaled.y, centerScaled.z);
-                const count = Math.min(maxItems, Math.max(1, this.num2));
-                for (let i = 0; i < count; i++) {
-                    const angle = this.step2 * i;
-                    const rot = new THREE.Matrix4().makeRotationAxis(axis, angle);
-                    const m = new THREE.Matrix4().multiplyMatrices(tPos, rot).multiply(tNeg);
-                    matrices.push(m);
-                }
-            } else {
-                const s1 = this.step1;
-                const s2 = this.step2;
-                for (let i = 0; i < this.num1 && matrices.length < maxItems; i++) {
-                    for (let j = 0; j < this.num2 && matrices.length < maxItems; j++) {
-                        const offset = new THREE.Vector3()
-                            .addScaledVector(d1, s1 * i)
-                            .addScaledVector(d2, s2 * j);
-                        matrices.push(new THREE.Matrix4().makeTranslation(offset.x, offset.y, offset.z));
-                    }
-                }
-            }
-
-            const sliced = matrices.slice(start, maxItems);
             return await getKernelQueue().enqueue(() => {
-                const out: HandleRef[] = [];
-                for (const m of sliced) {
-                    const mat4 = Array.from(m.elements) as unknown as Mat4;
-                    const res = kernel.lifecycle.transformHandle(ref.raw, mat4);
+                if (this.isPolar) {
+                    const axis = v3LenSq(d1) > 1e-12 ? d1 : { x: 0, y: 0, z: 1 };
+                    const count = Math.min(maxItems, Math.max(1, this.num2));
+                    const res = kernel.lifecycle.arrayRadial({
+                        handle: ref.raw,
+                        center: [this.center.x, this.center.y, this.center.z],
+                        axis: [axis.x, axis.y, axis.z],
+                        stepAngleRad: this.step2,
+                        count,
+                        includeSource: true,
+                    });
                     if (!res.ok) throw new Error(res.error.message);
-                    out.push(new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); }));
+                    const sliced = res.value.slice(start, maxItems);
+                    for (let i = 0; i < start && i < res.value.length; i++) {
+                        kernel.lifecycle.disposeHandle(res.value[i]);
+                    }
+                    return sliced.map(h => new HandleRef(h, (raw) => { kernel.lifecycle.disposeHandle(raw); })) as unknown as gk.Item[];
+                } else {
+                    const res = kernel.lifecycle.arrayLinear({
+                        handle: ref.raw,
+                        step1: [d1.x * this.step1, d1.y * this.step1, d1.z * this.step1],
+                        count1: this.num1,
+                        step2: [d2.x * this.step2, d2.y * this.step2, d2.z * this.step2],
+                        count2: this.num2,
+                        includeSource: true,
+                    });
+                    if (!res.ok) throw new Error(res.error.message);
+                    const sliced = res.value.slice(start, maxItems);
+                    for (let i = 0; i < start && i < res.value.length; i++) {
+                        kernel.lifecycle.disposeHandle(res.value[i]);
+                    }
+                    return sliced.map(h => new HandleRef(h, (raw) => { kernel.lifecycle.disposeHandle(raw); })) as unknown as gk.Item[];
                 }
-                return out as unknown as gk.Item[];
             });
         }
         throw new Error("SMLib handle required for ArrayFactory");
@@ -173,5 +170,4 @@ export class RectangularArrayFactory extends AbstractArrayFactory {
     set distance1(distance1: number) {
         this.step1 = this.num1 === 1 ? distance1 : distance1 / (this.num1 - 1);
     }
-
 }

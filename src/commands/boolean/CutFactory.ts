@@ -1,12 +1,11 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
 import type { IKernel } from '../../kernel/interfaces';
-import type { Mat4, RawHandle, Vec3 } from '../../kernel/types';
+import type { RawHandle, Vec3 } from '../../kernel/types';
+import { V3_X, V3_Y, V3_Z, V3_ZERO, v3, v3Add, v3AddScaled, v3Cross, v3Dot, v3Len, v3LenSq, v3Manhattan, v3Norm, v3Scale, v3Sub } from '../../kernel/math';
 import { GeometryFactory, PhantomInfo, ValidationError } from '../../command/GeometryFactory';
 import { ConstructionPlane } from "../../editor/snaps/ConstructionPlaneSnap";
 import { PlaneSnap } from "../../editor/snaps/PlaneSnap";
-import { X, Y, Z } from "../../util/Constants";
 import * as visual from '../../visual_model/VisualModel';
 
 export interface CutParams {
@@ -18,8 +17,8 @@ export interface CutParams {
 
 export interface CutPlaneSpec {
     tag: 'smlib-plane';
-    origin: THREE.Vector3;
-    normal: THREE.Vector3;
+    origin: Vec3Like;
+    normal: Vec3Like;
 }
 
 export interface CutCurveSpec {
@@ -28,48 +27,93 @@ export interface CutCurveSpec {
 }
 
 type CutMode =
-    | { tag: 'contour', contour: gk.Contour, placement: gk.Placement3D, info?: { Z: THREE.Vector3 } }
+    | { tag: 'contour', contour: gk.Contour, placement: gk.Placement3D, info?: { Z: Vec3Like } }
     | { tag: 'surface', surface: gk.Surface }
-    | { tag: 'axis', axisName: AxisName, contour?: gk.Contour, placement?: gk.Placement3D, info?: { Z: THREE.Vector3 } }
+    | { tag: 'axis', axisName: AxisName, contour?: gk.Contour, placement?: gk.Placement3D, info?: { Z: Vec3Like } }
     | CutPlaneSpec
     | CutCurveSpec;
 
 type AxisName = 'X' | 'Y' | 'Z';
 
 export interface SimplePlacement3D {
-    readonly origin: THREE.Vector3;
-    readonly axisZ: THREE.Vector3;
+    readonly origin: Vec3Like;
+    readonly axisZ: Vec3Like;
     GetAxisZ(): { x: number; y: number; z: number };
 }
 
-function makeSimplePlacement(axisZ: THREE.Vector3): SimplePlacement3D {
-    const n = axisZ.clone().normalize();
+export interface Box3Like {
+    min: Vec3Like;
+    max: Vec3Like;
+}
+
+export interface PlaneLike {
+    normal: Vec3Like;
+    constant: number;
+}
+
+function makePlaneFromCoplanarPoints(a: Vec3Like, b: Vec3Like, c: Vec3Like): PlaneLike {
+    const n = v3Norm(v3Cross(v3Sub(c, b), v3Sub(a, b)));
+    return { normal: n, constant: -v3Dot(n, a) };
+}
+
+function makePlaneFromNormalAndPoint(normal: Vec3Like, point: Vec3Like): PlaneLike {
+    const n = v3Norm(normal);
+    return { normal: n, constant: -v3Dot(n, point) };
+}
+
+function planeIntersectsBox(plane: PlaneLike, bbox: Box3Like): boolean {
+    let minVal = 0;
+    let maxVal = 0;
+    const { normal, constant } = plane;
+    if (normal.x > 0) {
+        minVal += normal.x * bbox.min.x;
+        maxVal += normal.x * bbox.max.x;
+    } else {
+        minVal += normal.x * bbox.max.x;
+        maxVal += normal.x * bbox.min.x;
+    }
+    if (normal.y > 0) {
+        minVal += normal.y * bbox.min.y;
+        maxVal += normal.y * bbox.max.y;
+    } else {
+        minVal += normal.y * bbox.max.y;
+        maxVal += normal.y * bbox.min.y;
+    }
+    if (normal.z > 0) {
+        minVal += normal.z * bbox.min.z;
+        maxVal += normal.z * bbox.max.z;
+    } else {
+        minVal += normal.z * bbox.max.z;
+        maxVal += normal.z * bbox.min.z;
+    }
+    return minVal + constant <= 0 && maxVal + constant >= 0;
+}
+
+function makeSimplePlacement(axisZ: Vec3Like): SimplePlacement3D {
+    const n = v3Norm(axisZ);
     return {
-        origin: new THREE.Vector3(0, 0, 0),
+        origin: v3(0, 0, 0),
         axisZ: n,
         GetAxisZ: () => ({ x: n.x, y: n.y, z: n.z }),
     };
 }
 
-const x_placement_simple = makeSimplePlacement(X);
-const y_placement_simple = makeSimplePlacement(Y);
-const z_placement_simple = makeSimplePlacement(Z);
+const x_placement_simple = makeSimplePlacement(V3_X);
+const y_placement_simple = makeSimplePlacement(V3_Y);
+const z_placement_simple = makeSimplePlacement(V3_Z);
 
 function cutSolidByPlaneSmlib(
     kernel: IKernel,
     solidRaw: RawHandle,
-    planeOrigin: THREE.Vector3,
-    planeNormal: THREE.Vector3
+    planeOrigin: Vec3Like,
+    planeNormal: Vec3Like
 ): HandleRef[] {
-    const normal = planeNormal.clone().normalize();
+    const normal = v3Norm(planeNormal);
     const bboxRes = kernel.queries.getBoundingBox(solidRaw);
     if (!bboxRes.ok) throw new Error(bboxRes.error.message);
     const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
-    const box3 = new THREE.Box3(
-        new THREE.Vector3(minX, minY, minZ),
-        new THREE.Vector3(maxX, maxY, maxZ)
-    );
-    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, planeOrigin);
+    const box3: Box3Like = { min: v3(minX, minY, minZ), max: v3(maxX, maxY, maxZ) };
+    const plane = makePlaneFromNormalAndPoint(normal, planeOrigin);
     if (!wouldCut(box3, plane)) {
         const cloned = kernel.lifecycle.cloneHandle(solidRaw);
         if (!cloned.ok) throw new Error(cloned.error.message);
@@ -114,10 +158,10 @@ function cutSolidByCurveSmlib(
     if (!infoRes.ok) throw new Error(infoRes.error.message);
     const info = infoRes.value;
 
-    const p0 = new THREE.Vector3(...info.startPoint);
-    const pLast = new THREE.Vector3(...info.endPoint);
-    const chord = pLast.clone().sub(p0);
-    const chordLen = chord.length();
+    const p0 = v3(...info.startPoint);
+    const pLast = v3(...info.endPoint);
+    const chord = v3Sub(pLast, p0);
+    const chordLen = v3Len(chord);
     if (chordLen < 1e-7 && !info.isClosed) {
         throw new ValidationError("Cutting curve is degenerate");
     }
@@ -125,143 +169,36 @@ function cutSolidByCurveSmlib(
     const bboxRes = kernel.queries.getBoundingBox(solidRaw);
     if (!bboxRes.ok) throw new Error(bboxRes.error.message);
     const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
-    const box3 = new THREE.Box3(
-        new THREE.Vector3(minX, minY, minZ),
-        new THREE.Vector3(maxX, maxY, maxZ)
-    );
+    const box3: Box3Like = { min: v3(minX, minY, minZ), max: v3(maxX, maxY, maxZ) };
 
     if (info.curveType === 'line') {
-        // Straight line cut: native SMLib plane cut
-        let extDir = constructionPlane?.n?.clone().normalize() ?? new THREE.Vector3(0, 0, 1);
-        let plane = new THREE.Plane().setFromCoplanarPoints(p0, pLast, p0.clone().add(extDir));
+        let extDir = constructionPlane?.n ? v3Norm(constructionPlane.n) : V3_Z;
+        let plane = makePlaneFromCoplanarPoints(p0, pLast, v3Add(p0, extDir));
         if (!wouldCut(box3, plane)) {
             const hint = bestPlacementForCut(box3, p0, pLast);
             if (hint) {
-                extDir = hint.axisZ.clone().normalize();
-                plane = new THREE.Plane().setFromCoplanarPoints(p0, pLast, p0.clone().add(extDir));
+                extDir = v3Norm(hint.axisZ);
+                plane = makePlaneFromCoplanarPoints(p0, pLast, v3Add(p0, extDir));
             }
         }
         return cutSolidByPlaneSmlib(kernel, solidRaw, p0, plane.normal);
     }
 
-    // Curved cut: use native curve plane normal (or midpoint chord cross) and extrude cutting profile
-    const chordDir = chordLen > 1e-7 ? chord.clone().divideScalar(chordLen) : new THREE.Vector3(1, 0, 0);
-    let extDir: THREE.Vector3;
-    if (info.planeNormal) {
-        extDir = new THREE.Vector3(...info.planeNormal).normalize();
-    } else {
-        const midPt = new THREE.Vector3(...info.midpoint);
-        extDir = new THREE.Vector3().crossVectors(midPt.clone().sub(p0), chordDir);
-        if (extDir.lengthSq() < 1e-12) {
-            extDir.copy(constructionPlane?.n ?? new THREE.Vector3(0, 0, 1));
-        }
-        extDir.normalize();
+    const extHint: Vec3 | undefined = constructionPlane?.n
+        ? [constructionPlane.n.x, constructionPlane.n.y, constructionPlane.n.z]
+        : undefined;
+    const cutRes = kernel.solids.cutBrepByCurve({
+        targetHandle: solidRaw,
+        curveHandle: curveRaw,
+        extrudeDirHint: extHint,
+    });
+    if (cutRes.ok && cutRes.value.length > 0) {
+        return cutRes.value.map(o => new HandleRef(o.handle, (raw) => { kernel.lifecycle.disposeHandle(raw); }));
     }
 
-    const perpDir = new THREE.Vector3().crossVectors(extDir, chordDir).normalize();
-    const diag = Math.max(box3.getSize(new THREE.Vector3()).length(), chordLen, 1.0);
-    const R = diag * 6;
-
-    const q1 = pLast.clone().addScaledVector(chordDir, R);
-    const q2 = q1.clone().addScaledVector(perpDir, R);
-    const q3 = p0.clone().addScaledVector(chordDir, -R).addScaledVector(perpDir, R);
-    const q4 = p0.clone().addScaledVector(chordDir, -R);
-
-    const toVec3 = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
-    const tempHandles: RawHandle[] = [];
-    try {
-        const segPairs: [THREE.Vector3, THREE.Vector3][] = [
-            [pLast, q1],
-            [q1, q2],
-            [q2, q3],
-            [q3, q4],
-            [q4, p0],
-        ];
-        const loopCurves: RawHandle[] = [curveRaw];
-        for (const [a, b] of segPairs) {
-            const lr = kernel.curves.createLine({ start: toVec3(a), end: toVec3(b) });
-            if (!lr.ok) throw new Error(lr.error.message);
-            tempHandles.push(lr.value);
-            loopCurves.push(lr.value);
-        }
-
-        const joinRes = kernel.curves.joinCurves({ handles: loopCurves, tolerance: 1e-3 });
-        if (!joinRes.ok) throw new Error(joinRes.error.message);
-        const closedLoop = joinRes.value;
-        tempHandles.push(closedLoop);
-
-        // Compute extrusion range along extDir covering the entire solid bbox
-        const corners = [
-            new THREE.Vector3(minX, minY, minZ),
-            new THREE.Vector3(maxX, minY, minZ),
-            new THREE.Vector3(minX, maxY, minZ),
-            new THREE.Vector3(maxX, maxY, minZ),
-            new THREE.Vector3(minX, minY, maxZ),
-            new THREE.Vector3(maxX, minY, maxZ),
-            new THREE.Vector3(minX, maxY, maxZ),
-            new THREE.Vector3(maxX, maxY, maxZ),
-        ];
-        let minProj = Infinity;
-        let maxProj = -Infinity;
-        for (const c of corners) {
-            const d = c.clone().sub(p0).dot(extDir);
-            if (d < minProj) minProj = d;
-            if (d > maxProj) maxProj = d;
-        }
-        const pad = diag * 2;
-        const startOffset = minProj - pad;
-        const totalHeight = (maxProj - minProj) + 2 * pad;
-
-        const shiftMat = new THREE.Matrix4().makeTranslation(
-            extDir.x * startOffset,
-            extDir.y * startOffset,
-            extDir.z * startOffset
-        );
-        const shiftedRes = kernel.lifecycle.transformHandle(closedLoop, shiftMat.elements as unknown as Mat4);
-        if (!shiftedRes.ok) throw new Error(shiftedRes.error.message);
-        const shiftedLoop = shiftedRes.value;
-        tempHandles.push(shiftedLoop);
-
-        const extRes = kernel.solids.extrude({
-            profileHandle: shiftedLoop,
-            direction: toVec3(extDir),
-            distance: totalHeight,
-            capEnds: true,
-        });
-        if (!extRes.ok) throw new Error(extRes.error.message);
-        const halfSolid = extRes.value.handle;
-        tempHandles.push(halfSolid);
-
-        const results: HandleRef[] = [];
-        const interRes = kernel.solids.booleanIntersect({ target: solidRaw, tools: [halfSolid] });
-        if (interRes.ok) {
-            const mp = kernel.queries.computeMassProperties(interRes.value.handle);
-            if (mp.ok && mp.value.volume > 1e-9 && mp.value.faceCount > 0) {
-                results.push(new HandleRef(interRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); }));
-            } else {
-                kernel.lifecycle.disposeHandle(interRes.value.handle);
-            }
-        }
-        const subRes = kernel.solids.booleanSubtract({ target: solidRaw, tools: [halfSolid] });
-        if (subRes.ok) {
-            const mp = kernel.queries.computeMassProperties(subRes.value.handle);
-            if (mp.ok && mp.value.volume > 1e-9 && mp.value.faceCount > 0) {
-                results.push(new HandleRef(subRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); }));
-            } else {
-                kernel.lifecycle.disposeHandle(subRes.value.handle);
-            }
-        }
-        if (results.length === 0) {
-            const cloned = kernel.lifecycle.cloneHandle(solidRaw);
-            if (!cloned.ok) throw new Error(cloned.error.message);
-            return [new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); })];
-        }
-        return results;
-    } finally {
-        for (const h of tempHandles) {
-            kernel.lifecycle.disposeHandle(h);
-        }
-    }
+    const cloned = kernel.lifecycle.cloneHandle(solidRaw);
+    if (!cloned.ok) throw new Error(cloned.error.message);
+    return [new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); })];
 }
 
 abstract class AbstractCutFactory extends GeometryFactory {
@@ -311,8 +248,8 @@ abstract class AbstractCutFactory extends GeometryFactory {
         }
         this.mode = {
             tag: 'smlib-plane',
-            origin: new THREE.Vector3(...infoRes.value.planeOrigin),
-            normal: new THREE.Vector3(...infoRes.value.planeNormal).normalize(),
+            origin: v3(...infoRes.value.planeOrigin),
+            normal: v3Norm(v3(...infoRes.value.planeNormal)),
         };
     }
 
@@ -337,8 +274,8 @@ export class CutFactory extends AbstractCutFactory {
         const kernel = getKernel();
         const refs = await getKernelQueue().enqueue(() => {
             if (mode.tag === 'axis') {
-                const normal = mode.axisName === 'X' ? X : mode.axisName === 'Y' ? Y : Z;
-                return cutSolidByPlaneSmlib(kernel, solidRef.raw, new THREE.Vector3(0, 0, 0), normal);
+                const normal = mode.axisName === 'X' ? V3_X : mode.axisName === 'Y' ? V3_Y : V3_Z;
+                return cutSolidByPlaneSmlib(kernel, solidRef.raw, V3_ZERO, normal);
             }
             if (mode.tag === 'smlib-plane') {
                 return cutSolidByPlaneSmlib(kernel, solidRef.raw, mode.origin, mode.normal);
@@ -377,7 +314,7 @@ export class SplitFactory extends AbstractCutFactory {
             if (!cloned.ok) throw new Error(cloned.error.message);
             let current: RawHandle = cloned.value;
 
-            const toVec3 = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
+            const toVec3 = (v: Vec3Like): Vec3 => [v.x, v.y, v.z];
             try {
                 const targetFaceIds = this.faceTopologyIds.length > 0 ? this.faceTopologyIds : [1];
                 for (const faceId of targetFaceIds) {
@@ -385,8 +322,8 @@ export class SplitFactory extends AbstractCutFactory {
                     if (!infoRes.ok || !infoRes.value.isPlanar || !infoRes.value.planeOrigin || !infoRes.value.planeNormal) {
                         continue;
                     }
-                    const faceOrigin = new THREE.Vector3(...infoRes.value.planeOrigin);
-                    const faceNormal = new THREE.Vector3(...infoRes.value.planeNormal).normalize();
+                    const faceOrigin = v3(...infoRes.value.planeOrigin);
+                    const faceNormal = v3Norm(v3(...infoRes.value.planeNormal));
 
                     const tempHandles: RawHandle[] = [];
                     try {
@@ -394,16 +331,18 @@ export class SplitFactory extends AbstractCutFactory {
                         if (mode.tag === 'smlib-curve') {
                             const evStart = kernel.curves.evaluateCurve({ handle: mode.curveRef.raw, t: 0 });
                             if (!evStart.ok) throw new Error(evStart.error.message);
-                            const pStart = new THREE.Vector3(...evStart.value.point);
-                            const distToFace = faceOrigin.clone().sub(pStart).dot(faceNormal);
+                            const pStart = v3(...evStart.value.point);
+                            const distToFace = v3Dot(v3Sub(faceOrigin, pStart), faceNormal);
                             const bandHalf = 0.05;
                             const shift = distToFace - bandHalf;
-                            const shiftMat = new THREE.Matrix4().makeTranslation(
-                                faceNormal.x * shift,
-                                faceNormal.y * shift,
-                                faceNormal.z * shift
-                            );
-                            const shiftedRes = kernel.lifecycle.transformHandle(mode.curveRef.raw, shiftMat.elements as unknown as Mat4);
+                            const shiftedRes = kernel.lifecycle.translateHandle({
+                                handle: mode.curveRef.raw,
+                                delta: [
+                                    faceNormal.x * shift,
+                                    faceNormal.y * shift,
+                                    faceNormal.z * shift,
+                                ],
+                            });
                             if (!shiftedRes.ok) throw new Error(shiftedRes.error.message);
                             tempHandles.push(shiftedRes.value);
 
@@ -418,33 +357,33 @@ export class SplitFactory extends AbstractCutFactory {
                             tempHandles.push(toolSheet);
                         } else if (mode.tag === 'smlib-plane' || mode.tag === 'axis') {
                             const cutNormal = mode.tag === 'smlib-plane'
-                                ? mode.normal.clone().normalize()
-                                : (mode.axisName === 'X' ? X : mode.axisName === 'Y' ? Y : Z).clone();
-                            const cutOrigin = mode.tag === 'smlib-plane' ? mode.origin : new THREE.Vector3(0, 0, 0);
-                            const lineDir = new THREE.Vector3().crossVectors(faceNormal, cutNormal);
-                            if (lineDir.lengthSq() < 1e-10) continue;
-                            lineDir.normalize();
+                                ? v3Norm(mode.normal)
+                                : (mode.axisName === 'X' ? V3_X : mode.axisName === 'Y' ? V3_Y : V3_Z);
+                            const cutOrigin = mode.tag === 'smlib-plane' ? mode.origin : V3_ZERO;
+                            const lineDirRaw = v3Cross(faceNormal, cutNormal);
+                            if (v3LenSq(lineDirRaw) < 1e-10) continue;
+                            const lineDir = v3Norm(lineDirRaw);
 
-                            const c = faceNormal.dot(cutNormal);
+                            const c = v3Dot(faceNormal, cutNormal);
                             const denom = 1 - c * c;
                             if (denom < 1e-8) continue;
-                            const d1 = faceOrigin.dot(faceNormal);
-                            const d2 = cutOrigin.dot(cutNormal);
+                            const d1 = v3Dot(faceOrigin, faceNormal);
+                            const d2 = v3Dot(cutOrigin, cutNormal);
                             const c1 = (d1 - c * d2) / denom;
                             const c2 = (d2 - c * d1) / denom;
-                            const linePt = faceNormal.clone().multiplyScalar(c1).addScaledVector(cutNormal, c2);
+                            const linePt = v3AddScaled(v3Scale(faceNormal, c1), cutNormal, c2);
 
                             const bboxRes = kernel.queries.getBoundingBox(current);
                             if (!bboxRes.ok) throw new Error(bboxRes.error.message);
                             const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
                             const diag = Math.max(
-                                new THREE.Vector3(maxX - minX, maxY - minY, maxZ - minZ).length(),
+                                Math.hypot(maxX - minX, maxY - minY, maxZ - minZ),
                                 1.0
                             );
                             const halfLen = diag * 4;
                             const bandHalf = 0.05;
-                            const segStart = linePt.clone().addScaledVector(lineDir, -halfLen).addScaledVector(faceNormal, -bandHalf);
-                            const segEnd = linePt.clone().addScaledVector(lineDir, halfLen).addScaledVector(faceNormal, -bandHalf);
+                            const segStart = v3AddScaled(v3AddScaled(linePt, lineDir, -halfLen), faceNormal, -bandHalf);
+                            const segEnd = v3AddScaled(v3AddScaled(linePt, lineDir, halfLen), faceNormal, -bandHalf);
 
                             const lr = kernel.curves.createLine({ start: toVec3(segStart), end: toVec3(segEnd) });
                             if (!lr.ok) throw new Error(lr.error.message);
@@ -545,8 +484,8 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
                 if (infoRes.ok && infoRes.value.isPlanar && infoRes.value.planeOrigin && infoRes.value.planeNormal) {
                     result.push({
                         tag: 'smlib-plane',
-                        origin: new THREE.Vector3(...infoRes.value.planeOrigin),
-                        normal: new THREE.Vector3(...infoRes.value.planeNormal).normalize(),
+                        origin: v3(...infoRes.value.planeOrigin),
+                        normal: v3Norm(v3(...infoRes.value.planeNormal)),
                     });
                 }
             }
@@ -616,17 +555,16 @@ export class MultiCutFactory extends GeometryFactory implements CutParams {
     }
 }
 
-export function bestPlacementForCut(bbox: THREE.Box3, limit1: THREE.Vector3, limit2: THREE.Vector3): SimplePlacement3D | undefined {
-    const plane = new THREE.Plane();
-    const x = plane.setFromCoplanarPoints(limit1, limit2, limit2.clone().add(X));
+export function bestPlacementForCut(bbox: Box3Like, limit1: Vec3Like, limit2: Vec3Like): SimplePlacement3D | undefined {
+    const x = makePlaneFromCoplanarPoints(limit1, limit2, v3Add(limit2, V3_X));
     if (wouldCut(bbox, x)) return x_placement_simple;
-    const y = plane.setFromCoplanarPoints(limit1, limit2, limit2.clone().add(Y));
+    const y = makePlaneFromCoplanarPoints(limit1, limit2, v3Add(limit2, V3_Y));
     if (wouldCut(bbox, y)) return y_placement_simple;
-    const z = plane.setFromCoplanarPoints(limit1, limit2, limit2.clone().add(Z));
+    const z = makePlaneFromCoplanarPoints(limit1, limit2, v3Add(limit2, V3_Z));
     if (wouldCut(bbox, z)) return z_placement_simple;
     return undefined;
 }
 
-export function wouldCut(bbox: THREE.Box3, plane: THREE.Plane): boolean {
-    return plane.normal.manhattanLength() > 0 && plane.intersectsBox(bbox);
+export function wouldCut(bbox: Box3Like, plane: PlaneLike): boolean {
+    return v3Manhattan(plane.normal) > 0 && planeIntersectsBox(plane, bbox);
 }

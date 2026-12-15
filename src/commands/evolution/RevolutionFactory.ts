@@ -1,12 +1,10 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
-import { unit } from '../../util/Conversion';
+import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
 import { SweepFactory, SweptParams } from "./SweepFactory";
 
 export interface RevolutionParams extends SweptParams {
-    origin: THREE.Vector3;
-    axis: THREE.Vector3;
+    origin: Vec3Like;
+    axis: Vec3Like;
 
     side1: number;
     side2: number;
@@ -17,15 +15,15 @@ export interface RevolutionParams extends SweptParams {
 export enum Shape { Torus = 0, Sphere = 1 }
 
 export class RevolutionFactory extends SweepFactory implements RevolutionParams {
-    origin!: THREE.Vector3;
-    axis!: THREE.Vector3;
+    origin!: Vec3Like;
+    axis!: Vec3Like;
 
     side1 = 2 * Math.PI;
     side2 = 0;
     shape = Shape.Torus;
 
     async calculate() {
-        const { origin, axis: direction, contours2d, curves3d, thickness1, thickness2, surface, side1: scalarValue1, side2: scalarValue2, shape } = this;
+        const { origin, axis: direction, thickness1, thickness2, side1: scalarValue1, side2: scalarValue2 } = this;
 
         if (this.kernelProfileHandle !== undefined) {
             const profileRef = this.kernelProfileHandle;

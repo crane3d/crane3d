@@ -1589,4 +1589,535 @@ bool EditCurveControlPointsOp(
     return true;
 }
 
+
+namespace {
+
+double Len3(const Vec3& v) {
+    return std::sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+}
+
+double LenSq3(const Vec3& v) {
+    return v[0]*v[0] + v[1]*v[1] + v[2]*v[2];
+}
+
+Vec3 Scale3(const Vec3& v, double s) {
+    return {v[0]*s, v[1]*s, v[2]*s};
+}
+
+Vec3 Norm3(const Vec3& v, const Vec3& fallback = {0.0, 0.0, 1.0}) {
+    const double l = Len3(v);
+    if (l < 1.0e-12) return fallback;
+    return {v[0]/l, v[1]/l, v[2]/l};
+}
+
+Vec3 ApplyMat4Point(const std::array<double, 16>& m, const Vec3& p) {
+    // Column-major 4x4 (THREE.Matrix4.elements)
+    const double x = m[0]*p[0] + m[4]*p[1] + m[8]*p[2] + m[12];
+    const double y = m[1]*p[0] + m[5]*p[1] + m[9]*p[2] + m[13];
+    const double z = m[2]*p[0] + m[6]*p[1] + m[10]*p[2] + m[14];
+    const double w = m[3]*p[0] + m[7]*p[1] + m[11]*p[2] + m[15];
+    if (std::abs(w) > 1.0e-12 && std::abs(w - 1.0) > 1.0e-12) {
+        return {x / w, y / w, z / w};
+    }
+    return {x, y, z};
+}
+
+void DeduplicateContourVertices(
+    const std::vector<Vec3>& rawPts,
+    bool isClosed,
+    std::vector<Vec3>& outVerts
+) {
+    outVerts.clear();
+    for (const auto& p : rawPts) {
+        if (outVerts.empty() || Len3(Sub(p, outVerts.back())) > 1.0e-5) {
+            outVerts.push_back(p);
+        }
+    }
+    if (isClosed && outVerts.size() > 1 && Len3(Sub(outVerts.front(), outVerts.back())) < 1.0e-4) {
+        outVerts.pop_back();
+    }
+}
+
+Vec3 ComputePolygonPlaneNormal(const std::vector<Vec3>& verts) {
+    if (verts.size() < 3) return {0.0, 0.0, 1.0};
+    Vec3 n = {0.0, 0.0, 0.0};
+    for (size_t i = 0; i < verts.size(); ++i) {
+        const Vec3& a = verts[i];
+        const Vec3& b = verts[(i + 1) % verts.size()];
+        n[0] += (a[1] - b[1]) * (a[2] + b[2]);
+        n[1] += (a[2] - b[2]) * (a[0] + b[0]);
+        n[2] += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    return Norm3(n, {0.0, 0.0, 1.0});
+}
+
+}  // namespace
+
+bool CreateCircle3PtCurve(
+    const Vec3& p1,
+    const Vec3& p2,
+    const Vec3& p3,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    if (!IsFiniteVec3(p1) || !IsFiniteVec3(p2) || !IsFiniteVec3(p3)) {
+        outError = {"INVALID_INPUT", "createCircle3Pt: non-finite point", 0};
+        return false;
+    }
+    const Vec3 a = Sub(p2, p1);
+    const Vec3 b = Sub(p3, p1);
+    const Vec3 axb = Cross(a, b);
+    const double axbLenSq = LenSq3(axb);
+    if (axbLenSq < 1.0e-12) {
+        outError = {"INVALID_INPUT", "createCircle3Pt: three points are collinear", 0};
+        return false;
+    }
+    const Vec3 term1 = Scale3(Cross(axb, a), LenSq3(b));
+    const Vec3 term2 = Scale3(Cross(b, axb), LenSq3(a));
+    const Vec3 offset = Scale3(Add(term1, term2), 1.0 / (2.0 * axbLenSq));
+    const Vec3 center = Add(p1, offset);
+    const double radius = Len3(offset);
+    if (radius < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createCircle3Pt: degenerate radius", 0};
+        return false;
+    }
+    const Vec3 normal = Norm3(axb);
+    return CreateCircleCurve(center, normal, radius, outCurve, outError);
+}
+
+bool CreateCircle2PtCurve(
+    const Vec3& p1,
+    const Vec3& p2,
+    const Vec3& normal,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    if (!IsFiniteVec3(p1) || !IsFiniteVec3(p2) || !IsFiniteVec3(normal)) {
+        outError = {"INVALID_INPUT", "createCircle2Pt: non-finite input", 0};
+        return false;
+    }
+    const Vec3 center = Scale3(Add(p1, p2), 0.5);
+    const double radius = Len3(Sub(p2, p1)) * 0.5;
+    if (radius < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createCircle2Pt: diameter too small", 0};
+        return false;
+    }
+    return CreateCircleCurve(center, Norm3(normal), radius, outCurve, outError);
+}
+
+bool CreateArcCenterStartEndCurve(
+    const Vec3& center,
+    const Vec3& start,
+    const Vec3& end,
+    const Vec3* normalHint,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    if (!IsFiniteVec3(center) || !IsFiniteVec3(start) || !IsFiniteVec3(end)) {
+        outError = {"INVALID_INPUT", "createArcCenterStartEnd: non-finite input", 0};
+        return false;
+    }
+    const Vec3 cp2 = Sub(start, center);
+    const Vec3 cp3 = Sub(end, center);
+    const double r2 = Len3(cp2);
+    const double r3 = Len3(cp3);
+    if (r2 < 1.0e-6 || r3 < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createArcCenterStartEnd: arc radius is too small", 0};
+        return false;
+    }
+    const Vec3 u2 = Scale3(cp2, 1.0 / r2);
+    const Vec3 u3 = Scale3(cp3, 1.0 / r3);
+    const Vec3 cross = Cross(u2, u3);
+    Vec3 n = normalHint != nullptr ? Norm3(*normalHint) : Norm3(cross, {0.0, 0.0, 1.0});
+    if (normalHint != nullptr && LenSq3(n) < 1.0e-12) {
+        n = Norm3(cross, {0.0, 0.0, 1.0});
+    }
+    const double dotVal = Dot(u2, u3);
+    const double crossDotN = Dot(cross, n);
+    double angle = std::atan2(crossDotN, dotVal);
+    if (angle < 0.0) angle += 2.0 * kPi;
+    if (angle < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createArcCenterStartEnd: arc angle too small", 0};
+        return false;
+    }
+    return CreateArcCurve(center, n, start, angle, outCurve, outError);
+}
+
+bool CreateEllipseFromPointsCurve(
+    const Vec3& center,
+    const Vec3& majorPoint,
+    const Vec3& minorPoint,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    if (!IsFiniteVec3(center) || !IsFiniteVec3(majorPoint) || !IsFiniteVec3(minorPoint)) {
+        outError = {"INVALID_INPUT", "createEllipseFromPoints: non-finite input", 0};
+        return false;
+    }
+    const Vec3 majorVec = Sub(majorPoint, center);
+    const double majorRadius = Len3(majorVec);
+    if (majorRadius < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createEllipseFromPoints: major radius is too small", 0};
+        return false;
+    }
+    const Vec3 majorAxis = Scale3(majorVec, 1.0 / majorRadius);
+    const Vec3 p3Vec = Sub(minorPoint, center);
+    Vec3 normal = Cross(majorAxis, p3Vec);
+    if (LenSq3(normal) < 1.0e-12) {
+        const Vec3 ref = std::abs(majorAxis[2]) < 0.9 ? Vec3{0.0, 0.0, 1.0} : Vec3{1.0, 0.0, 0.0};
+        normal = Cross(majorAxis, ref);
+    }
+    normal = Norm3(normal);
+    const Vec3 minorAxis = Norm3(Cross(normal, majorAxis));
+    const double minorRadius = std::abs(Dot(p3Vec, minorAxis));
+    if (minorRadius < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createEllipseFromPoints: minor radius is too small", 0};
+        return false;
+    }
+    return CreateEllipseCurve(center, normal, majorAxis, majorRadius, minorRadius, outCurve, outError);
+}
+
+bool CreateRectangle3PtCurve(
+    const Vec3& p1,
+    const Vec3& p2,
+    const Vec3& p3,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    if (!IsFiniteVec3(p1) || !IsFiniteVec3(p2) || !IsFiniteVec3(p3)) {
+        outError = {"INVALID_INPUT", "createRectangle3Pt: non-finite input", 0};
+        return false;
+    }
+    const Vec3 ab = Sub(p2, p1);
+    const double width = Len3(ab);
+    if (width < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createRectangle3Pt: width must be > 0", 0};
+        return false;
+    }
+    const Vec3 xAxis = Scale3(ab, 1.0 / width);
+    const Vec3 bc = Sub(p3, p2);
+    const Vec3 heightNormal = Cross(ab, bc);
+    if (LenSq3(heightNormal) < 1.0e-12) {
+        outError = {"INVALID_INPUT", "createRectangle3Pt: points are collinear", 0};
+        return false;
+    }
+    const Vec3 normal = Norm3(heightNormal);
+    const Vec3 yAxis = Norm3(Cross(normal, xAxis));
+    const double signedH = Dot(bc, yAxis);
+    const double height = std::abs(signedH);
+    if (height < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createRectangle3Pt: height must be > 0", 0};
+        return false;
+    }
+    const Vec3 v = Scale3(yAxis, signedH);
+    const Vec3 p3Ortho = Add(p2, v);
+    const Vec3 center = Scale3(Add(p1, p3Ortho), 0.5);
+    return CreateRectangleCurve(center, normal, xAxis, width, height, outCurve, outError);
+}
+
+bool CreateRectangleFromCornersCurve(
+    const Vec3& corner1,
+    const Vec3& corner2,
+    const Vec3& planeNormal,
+    const Vec3* upHint,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    if (!IsFiniteVec3(corner1) || !IsFiniteVec3(corner2) || !IsFiniteVec3(planeNormal)) {
+        outError = {"INVALID_INPUT", "createRectangleFromCorners: non-finite input", 0};
+        return false;
+    }
+    const Vec3 n = Norm3(planeNormal);
+    Vec3 up = (upHint != nullptr && LenSq3(*upHint) > 1.0e-12)
+        ? Norm3(*upHint)
+        : (std::abs(n[2]) < 0.9 ? Vec3{0.0, 0.0, 1.0} : Vec3{0.0, 1.0, 0.0});
+    Vec3 xAxis = Cross(up, n);
+    if (LenSq3(xAxis) < 1.0e-10) {
+        const Vec3 alt = std::abs(n[0]) < 0.9 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};
+        xAxis = Cross(alt, n);
+    }
+    xAxis = Norm3(xAxis);
+    const Vec3 yAxis = Norm3(Cross(n, xAxis));
+
+    const Vec3 diag = Sub(corner2, corner1);
+    const double width = std::abs(Dot(diag, xAxis));
+    const double height = std::abs(Dot(diag, yAxis));
+    if (width < 1.0e-6 || height < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createRectangleFromCorners: width and height must be > 0", 0};
+        return false;
+    }
+    const Vec3 center = Scale3(Add(corner1, corner2), 0.5);
+    return CreateRectangleCurve(center, n, xAxis, width, height, outCurve, outError);
+}
+
+bool CreatePolygonFromCenterPointCurve(
+    const Vec3& center,
+    const Vec3& vertexPoint,
+    const Vec3& normal,
+    uint32_t sides,
+    bool inscribed,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    if (!IsFiniteVec3(center) || !IsFiniteVec3(vertexPoint) || !IsFiniteVec3(normal)) {
+        outError = {"INVALID_INPUT", "createPolygonFromCenterPoint: non-finite input", 0};
+        return false;
+    }
+    if (sides < 3) {
+        outError = {"INVALID_INPUT", "createPolygonFromCenterPoint: sides must be >= 3", 0};
+        return false;
+    }
+    const Vec3 n = Norm3(normal);
+    const Vec3 radialRaw = Sub(vertexPoint, center);
+    // Project radial vector onto plane
+    const Vec3 radial = Sub(radialRaw, Scale3(n, Dot(radialRaw, n)));
+    double r = Len3(radial);
+    if (r < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createPolygonFromCenterPoint: radius is too small", 0};
+        return false;
+    }
+    const double circumRadius = inscribed ? r : (r / std::cos(kPi / static_cast<double>(sides)));
+    const Vec3 xAxis = Scale3(radial, 1.0 / r);
+    const Vec3 yAxis = Norm3(Cross(n, xAxis));
+    const double angleOffset = inscribed ? 0.0 : (kPi / static_cast<double>(sides));
+
+    std::vector<SmCurve*> segs;
+    std::vector<const SmCurve*> constSegs;
+    segs.reserve(sides);
+    constSegs.reserve(sides);
+    auto cleanup = [&]() {
+        for (SmCurve* s : segs) delete s;
+    };
+    for (uint32_t i = 0; i < sides; ++i) {
+        const double a0 = angleOffset + (2.0 * kPi * static_cast<double>(i)) / static_cast<double>(sides);
+        const double a1 = angleOffset + (2.0 * kPi * static_cast<double>((i + 1) % sides)) / static_cast<double>(sides);
+        const Vec3 p0 = Add(center, Add(Scale3(xAxis, circumRadius * std::cos(a0)), Scale3(yAxis, circumRadius * std::sin(a0))));
+        const Vec3 p1 = Add(center, Add(Scale3(xAxis, circumRadius * std::cos(a1)), Scale3(yAxis, circumRadius * std::sin(a1))));
+        SmCurve* seg = nullptr;
+        if (!CreateLineCurve(p0, p1, seg, outError)) {
+            cleanup();
+            return false;
+        }
+        segs.push_back(seg);
+        constSegs.push_back(seg);
+    }
+    bool ok = JoinCurvesOp(constSegs, 1.0e-4, outCurve, outError);
+    cleanup();
+    return ok;
+}
+
+bool CreateSpiralFromPointsCurve(
+    const Vec3& axisStart,
+    const Vec3& axisEnd,
+    const Vec3& startPoint,
+    double turns,
+    double taperAngleRad,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    if (!IsFiniteVec3(axisStart) || !IsFiniteVec3(axisEnd) || !IsFiniteVec3(startPoint)) {
+        outError = {"INVALID_INPUT", "createSpiralFromPoints: non-finite input", 0};
+        return false;
+    }
+    const Vec3 axisVec = Sub(axisEnd, axisStart);
+    const double height = Len3(axisVec);
+    const Vec3 axisDir = height > 1.0e-6 ? Scale3(axisVec, 1.0 / height) : Vec3{0.0, 0.0, 1.0};
+    const Vec3 rel = Sub(startPoint, axisStart);
+    Vec3 radial = Sub(rel, Scale3(axisDir, Dot(rel, axisDir)));
+    double r0 = Len3(radial);
+    if (r0 < 1.0e-4) {
+        const Vec3 ref = std::abs(axisDir[2]) < 0.9 ? Vec3{0.0, 0.0, 1.0} : Vec3{1.0, 0.0, 0.0};
+        radial = Norm3(Cross(axisDir, ref));
+        r0 = 1.0e-4;
+    } else {
+        radial = Scale3(radial, 1.0 / r0);
+    }
+    const Vec3 startPt = Add(axisStart, Scale3(radial, r0));
+    const double radiusEnd = (std::abs(taperAngleRad) > 1.0e-9)
+        ? std::max(1.0e-4, r0 + height * std::tan(taperAngleRad))
+        : r0;
+    return CreateSpiralCurve(axisStart, axisDir, startPt, turns, height, radiusEnd, true, outCurve, outError);
+}
+
+bool GetContourCornerInfoOp(
+    const SmCurve* curve,
+    std::vector<ContourCornerInfoData>& outCorners,
+    MappedError& outError
+) {
+    outCorners.clear();
+    CurveControlPointsData cp;
+    if (!GetCurveControlPointsOp(curve, cp, outError)) {
+        return false;
+    }
+    std::vector<Vec3> verts;
+    DeduplicateContourVertices(cp.points, cp.isClosed, verts);
+    const size_t n = verts.size();
+    if (n < 3) return true;
+
+    for (size_t i = 0; i < n; ++i) {
+        if (!cp.isClosed && (i == 0 || i == n - 1)) continue;
+        const Vec3& prev = verts[(i + n - 1) % n];
+        const Vec3& curr = verts[i];
+        const Vec3& next = verts[(i + 1) % n];
+        const Vec3 d1 = Sub(prev, curr);
+        const Vec3 d2 = Sub(next, curr);
+        const double l1 = Len3(d1);
+        const double l2 = Len3(d2);
+        if (l1 < 1.0e-6 || l2 < 1.0e-6) continue;
+        const Vec3 v1 = Scale3(d1, 1.0 / l1);
+        const Vec3 v2 = Scale3(d2, 1.0 / l2);
+        const Vec3 bisector = Norm3(Add(v1, v2), {1.0, 0.0, 0.0});
+        const Vec3 axis = Norm3(Cross(v1, v2), {0.0, 0.0, 1.0});
+        const double cosA = std::max(-1.0, std::min(1.0, Dot(v1, v2)));
+        const double angleRad = std::acos(cosA);
+        const double halfAngle = angleRad * 0.5;
+        const double maxRadius = std::min(l1, l2) * 0.45 * std::tan(std::max(0.01, halfAngle));
+        outCorners.push_back({curr, bisector, axis, angleRad, maxRadius});
+    }
+    return true;
+}
+
+bool FilletContourVerticesOp(
+    const SmCurve* curve,
+    const std::vector<ContourVertexRadius>& vertexRadii,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    CurveControlPointsData cp;
+    if (!GetCurveControlPointsOp(curve, cp, outError)) {
+        return false;
+    }
+    std::vector<Vec3> verts;
+    DeduplicateContourVertices(cp.points, cp.isClosed, verts);
+    const size_t n = verts.size();
+    if (n < 2) {
+        outError = {"INVALID_INPUT", "filletContourVertices: contour has fewer than 2 vertices", 0};
+        return false;
+    }
+    const size_t numSegs = cp.isClosed ? n : (n - 1);
+    std::vector<SmCurve*> segs(numSegs, nullptr);
+    std::vector<SmCurve*> owned;
+    auto cleanup = [&]() {
+        for (SmCurve* s : owned) delete s;
+    };
+
+    for (size_t i = 0; i < numSegs; ++i) {
+        const Vec3& a = verts[i];
+        const Vec3& b = verts[(i + 1) % n];
+        if (Len3(Sub(a, b)) < 1.0e-6) continue;
+        SmCurve* seg = nullptr;
+        if (!CreateLineCurve(a, b, seg, outError)) {
+            cleanup();
+            return false;
+        }
+        segs[i] = seg;
+        owned.push_back(seg);
+    }
+
+    std::vector<SmCurve*> cornerArcs(n, nullptr);
+    for (const auto& vr : vertexRadii) {
+        if (vr.radius <= 1.0e-6) continue;
+        if (vr.vertexIndex >= n) continue;
+        if (!cp.isClosed && (vr.vertexIndex == 0 || vr.vertexIndex == n - 1)) continue;
+        const size_t segAIdx = (vr.vertexIndex + numSegs - 1) % numSegs;
+        const size_t segBIdx = vr.vertexIndex % numSegs;
+        if (segs[segAIdx] == nullptr || segs[segBIdx] == nullptr) continue;
+
+        FilletCurvesOutput fout;
+        MappedError ferr;
+        if (FilletCurvesOp(segs[segAIdx], segs[segBIdx], vr.radius, true, false, fout, ferr)) {
+            if (fout.filletCurve != nullptr) {
+                cornerArcs[vr.vertexIndex] = fout.filletCurve;
+                owned.push_back(fout.filletCurve);
+            }
+            if (fout.trimmedCurve1 != nullptr) {
+                segs[segAIdx] = fout.trimmedCurve1;
+                owned.push_back(fout.trimmedCurve1);
+            }
+            if (fout.trimmedCurve2 != nullptr) {
+                segs[segBIdx] = fout.trimmedCurve2;
+                owned.push_back(fout.trimmedCurve2);
+            }
+        }
+    }
+
+    std::vector<const SmCurve*> pieces;
+    for (size_t i = 0; i < numSegs; ++i) {
+        if (segs[i] != nullptr) pieces.push_back(segs[i]);
+        const size_t nextVert = (i + 1) % n;
+        if (cornerArcs[nextVert] != nullptr) pieces.push_back(cornerArcs[nextVert]);
+    }
+    if (pieces.empty()) {
+        cleanup();
+        outError = {"INVALID_INPUT", "filletContourVertices: no valid segments", 0};
+        return false;
+    }
+    bool ok = false;
+    if (pieces.size() == 1) {
+        SmBSplineCurve* copy = nullptr;
+        ok = CloneCurveAsBSpline(pieces[0], copy, outError);
+        outCurve = copy;
+    } else {
+        ok = JoinCurvesOp(pieces, 1.0e-3, outCurve, outError);
+    }
+    cleanup();
+    return ok;
+}
+
+bool OffsetContourSegmentOp(
+    const SmCurve* curve,
+    uint32_t segmentIndex,
+    double distance,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    CurveControlPointsData cp;
+    if (!GetCurveControlPointsOp(curve, cp, outError)) {
+        return false;
+    }
+    std::vector<Vec3> verts;
+    DeduplicateContourVertices(cp.points, cp.isClosed, verts);
+    const size_t n = verts.size();
+    const size_t numSegs = cp.isClosed ? n : (n > 0 ? n - 1 : 0);
+    if (numSegs == 0 || segmentIndex >= numSegs) {
+        outError = {"INVALID_INPUT", "offsetContourSegment: invalid segmentIndex", 0};
+        return false;
+    }
+    const Vec3 planeNormal = ComputePolygonPlaneNormal(verts);
+    const size_t idxA = segmentIndex;
+    const size_t idxB = (segmentIndex + 1) % n;
+    const Vec3 dir = Norm3(Sub(verts[idxB], verts[idxA]), {1.0, 0.0, 0.0});
+    const Vec3 segNormal = Norm3(Cross(planeNormal, dir), {0.0, 1.0, 0.0});
+    const Vec3 delta = Scale3(segNormal, distance);
+
+    // Apply delta to matching control points in original cp.points
+    std::vector<Vec3> newPts = cp.points;
+    for (auto& pt : newPts) {
+        if (Len3(Sub(pt, verts[idxA])) < 1.0e-4 || Len3(Sub(pt, verts[idxB])) < 1.0e-4) {
+            pt = Add(pt, delta);
+        }
+    }
+    return EditCurveControlPointsOp(curve, newPts, outCurve, outError);
+}
+
+bool TransformCurveControlPointsOp(
+    const SmCurve* curve,
+    const std::vector<uint32_t>& indices,
+    const std::array<double, 16>& mat4,
+    SmCurve*& outCurve,
+    MappedError& outError
+) {
+    CurveControlPointsData cp;
+    if (!GetCurveControlPointsOp(curve, cp, outError)) {
+        return false;
+    }
+    std::vector<Vec3> newPts = cp.points;
+    for (uint32_t idx : indices) {
+        if (idx < newPts.size()) {
+            newPts[idx] = ApplyMat4Point(mat4, newPts[idx]);
+        }
+    }
+    return EditCurveControlPointsOp(curve, newPts, outCurve, outError);
+}
+
 }  // namespace crane::smlib

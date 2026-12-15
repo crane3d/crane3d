@@ -1,5 +1,5 @@
 import Command from "../../command/Command";
-import { Y } from '../../util/Constants';
+import { V3_Y } from "../../kernel/math";
 import * as visual from "../../visual_model/VisualModel";
 import OffsetCurveFactory from "./OffsetContourFactory";
 import { OffsetCurveGizmo } from "./OffsetCurveGizmo";
@@ -20,8 +20,8 @@ export class OffsetCurveCommand extends Command {
             offsetContour.edges = [...edges];
 
         const gizmo = new OffsetCurveGizmo(offsetContour, this.editor);
-        gizmo.position.copy(offsetContour.center);
-        gizmo.quaternion.setFromUnitVectors(Y, offsetContour.normal);
+        gizmo.setPosition(offsetContour.center);
+        gizmo.alignToAxis(offsetContour.normal, V3_Y);
         gizmo.relativeScale.setScalar(0.8);
 
         gizmo.execute(d => {

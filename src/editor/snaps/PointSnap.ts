@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { type Vec3Like } from "../../kernel/types";
 import { Z } from "../../util/Constants";
 import { AxisSnap } from "./AxisSnap";
 import { Snap } from "./Snap";
@@ -6,10 +7,12 @@ import { Snap } from "./Snap";
 
 export class PointSnap extends Snap {
     readonly position: THREE.Vector3;
+    protected readonly normal: THREE.Vector3;
 
-    constructor(readonly name?: string, position = new THREE.Vector3(), protected readonly normal = Z) {
+    constructor(readonly name?: string, position: Vec3Like = new THREE.Vector3(), normal: Vec3Like = Z) {
         super();
-        this.position = position.clone();
+        this.position = new THREE.Vector3(position.x, position.y, position.z);
+        this.normal = new THREE.Vector3(normal.x, normal.y, normal.z);
     }
 
     project(point: THREE.Vector3) {

@@ -1,8 +1,7 @@
-import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
+import { v3, v3Len, v3Manhattan } from '../../kernel/math';
 import * as visual from '../../visual_model/VisualModel';
-import { composeMainName, decomposeMainName } from '../../util/Conversion';
 import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
 import { MoveParams } from '../translate/TranslateItemFactory';
 
@@ -13,7 +12,7 @@ export interface FilletFaceParams {
 
 export abstract class ModifyFaceFactory extends GeometryFactory {
     protected abstract operationType: gk.ModifyingType;
-    direction = new THREE.Vector3();
+    direction: Vec3Like = v3();
 
     private _solid!: visual.Solid;
     protected solidModel!: gk.Solid;
@@ -58,7 +57,7 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
     }
 
     async calculate(): Promise<gk.Solid> {
-        const { solidModel, facesModel, direction } = this;
+        const { solidModel, direction } = this;
         if ((solidModel as unknown) instanceof HandleRef) {
             const solidRef = solidModel as unknown as HandleRef;
             const kernel = getKernel();
@@ -74,13 +73,13 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
                 return resRef as unknown as gk.Solid;
             }
 
-            if (direction.manhattanLength() < 1e-4) {
+            if (v3Manhattan(direction) < 1e-4) {
                 throw new NoOpError();
             }
 
             const resRef = await getKernelQueue().enqueue(() => {
                 if (faceIds.length === 0) {
-                    const dist = direction.x !== 0 ? direction.x : direction.length();
+                    const dist = direction.x !== 0 ? direction.x : v3Len(direction);
                     const res = kernel.solids.offsetBrep({ handle: solidRef.raw, distance: dist });
                     if (!res.ok) throw new Error(res.error.message);
                     return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
@@ -122,8 +121,8 @@ export class CreateFaceFactory extends ModifyFaceFactory {
 
 export class ActionFaceFactory extends ModifyFaceFactory implements MoveParams {
     operationType = gk.ModifyingType.Action;
-    pivot = new THREE.Vector3();
-    set move(direction: THREE.Vector3) {
+    pivot: Vec3Like = v3();
+    set move(direction: Vec3Like) {
         this.direction = direction;
     }
 }
@@ -149,7 +148,7 @@ export class FilletFaceFactory extends ModifyFaceFactory implements FilletFacePa
     }
 
     operationType = gk.ModifyingType.Fillet;
-    set distance(d: number) { this.direction = new THREE.Vector3(d, 0, 0) }
+    set distance(d: number) { this.direction = v3(d, 0, 0) }
 }
 
 export class SuppleFaceFactory extends ModifyFaceFactory {
@@ -169,7 +168,7 @@ export class UnitedFaceFactory extends ModifyFaceFactory {
 }
 
 export class ModifyEdgeFactory extends GeometryFactory {
-    direction = new THREE.Vector3();
+    direction: Vec3Like = v3();
 
     private _solid!: visual.Solid;
     protected solidModel!: gk.Solid;

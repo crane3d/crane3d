@@ -304,12 +304,14 @@ Napi::Value GetBoundingBoxFn(const Napi::CallbackInfo& info) {
             return MakeErrorResult(env, "INVALID_HANDLE", "getBoundingBox", "Malformed handle object");
         }
         SmBrep* brep = HandleTable::Instance().GetBrep(handle);
-        if (brep == nullptr) {
+        SmCurve* curve = (brep == nullptr) ? HandleTable::Instance().GetCurve(handle) : nullptr;
+        if (brep == nullptr && curve == nullptr) {
             return MakeErrorResult(env, "INVALID_HANDLE", "getBoundingBox", "Handle is stale or disposed");
         }
         BoundingBox3 box;
         MappedError err;
-        if (!GetBoundingBox(brep, box, err)) {
+        bool ok = (brep != nullptr) ? GetBoundingBox(brep, box, err) : GetCurveBoundingBox(curve, box, err);
+        if (!ok) {
             return MakeErrorResult(env, err.code, "getBoundingBox", err.message, err.smStatus);
         }
         return MakeOkResult(env, BoundingBoxToNapi(env, box));
@@ -2471,6 +2473,977 @@ Napi::Value EvaluateCurveDerivativesFn(const Napi::CallbackInfo& info) {
     }
 }
 
+
+// ============================================================================
+// Phase 0-3 Zero-Three.js Migration N-API Exports
+// ============================================================================
+
+Napi::Value IntersectLinesFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "intersectLines", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 oA, dA, oB, dB;
+        if (!NapiToVec3(p.Get("originA"), oA) || !NapiToVec3(p.Get("dirA"), dA) ||
+            !NapiToVec3(p.Get("originB"), oB) || !NapiToVec3(p.Get("dirB"), dB)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "intersectLines", "Expected originA, dirA, originB, dirB");
+        }
+        double tol = (p.Has("tolerance") && p.Get("tolerance").IsNumber())
+            ? p.Get("tolerance").As<Napi::Number>().DoubleValue() : 1e-6;
+        bool hasHit = false;
+        LineIntersectionData hit;
+        MappedError err;
+        if (!IntersectLinesOp(oA, dA, oB, dB, tol, hasHit, hit, err)) {
+            return MakeErrorResult(env, err.code, "intersectLines", err.message, err.smStatus);
+        }
+        if (!hasHit) {
+            return MakeOkResult(env, env.Null());
+        }
+        Napi::Object out = Napi::Object::New(env);
+        out.Set("point", Vec3ToNapi(env, hit.point));
+        out.Set("tA", Napi::Number::New(env, hit.tA));
+        out.Set("tB", Napi::Number::New(env, hit.tB));
+        return MakeOkResult(env, out);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "intersectLines", ex.what());
+    }
+}
+
+Napi::Value IntersectLineCurveFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "intersectLineCurve", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 origin, direction;
+        KernelHandle curveH{};
+        if (!NapiToVec3(p.Get("origin"), origin) || !NapiToVec3(p.Get("direction"), direction) ||
+            !NapiToHandle(p.Get("curveHandle"), curveH)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "intersectLineCurve", "Expected origin, direction, curveHandle");
+        }
+        SmCurve* curve = HandleTable::Instance().GetCurve(curveH);
+        if (curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "intersectLineCurve", "Curve handle is stale or invalid");
+        }
+        double tol = (p.Has("tolerance") && p.Get("tolerance").IsNumber())
+            ? p.Get("tolerance").As<Napi::Number>().DoubleValue() : 1e-5;
+        std::vector<LineCurveIntersectionData> hits;
+        MappedError err;
+        if (!IntersectLineCurveOp(origin, direction, curve, tol, hits, err)) {
+            return MakeErrorResult(env, err.code, "intersectLineCurve", err.message, err.smStatus);
+        }
+        Napi::Array arr = Napi::Array::New(env, hits.size());
+        for (size_t i = 0; i < hits.size(); ++i) {
+            Napi::Object item = Napi::Object::New(env);
+            item.Set("point", Vec3ToNapi(env, hits[i].point));
+            item.Set("tLine", Napi::Number::New(env, hits[i].tLine));
+            item.Set("tCurve", Napi::Number::New(env, hits[i].tCurve));
+            arr.Set(static_cast<uint32_t>(i), item);
+        }
+        return MakeOkResult(env, arr);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "intersectLineCurve", ex.what());
+    }
+}
+
+Napi::Value IntersectPlanesFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "intersectPlanes", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 oA, nA, oB, nB;
+        if (!NapiToVec3(p.Get("originA"), oA) || !NapiToVec3(p.Get("normalA"), nA) ||
+            !NapiToVec3(p.Get("originB"), oB) || !NapiToVec3(p.Get("normalB"), nB)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "intersectPlanes", "Expected originA, normalA, originB, normalB");
+        }
+        double tol = (p.Has("tolerance") && p.Get("tolerance").IsNumber())
+            ? p.Get("tolerance").As<Napi::Number>().DoubleValue() : 1e-6;
+        bool hasHit = false;
+        PlaneIntersectionData line;
+        MappedError err;
+        if (!IntersectPlanesOp(oA, nA, oB, nB, tol, hasHit, line, err)) {
+            return MakeErrorResult(env, err.code, "intersectPlanes", err.message, err.smStatus);
+        }
+        if (!hasHit) {
+            return MakeOkResult(env, env.Null());
+        }
+        Napi::Object out = Napi::Object::New(env);
+        out.Set("origin", Vec3ToNapi(env, line.origin));
+        out.Set("direction", Vec3ToNapi(env, line.direction));
+        return MakeOkResult(env, out);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "intersectPlanes", ex.what());
+    }
+}
+
+Napi::Value ClassifyBrepAgainstPlaneFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "classifyBrepAgainstPlane", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        Vec3 origin, normal;
+        if (!NapiToHandle(p.Get("handle"), h) ||
+            !NapiToVec3(p.Get("planeOrigin"), origin) ||
+            !NapiToVec3(p.Get("planeNormal"), normal)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "classifyBrepAgainstPlane", "Expected handle, planeOrigin, planeNormal");
+        }
+        SmBrep* brep = HandleTable::Instance().GetBrep(h);
+        if (brep == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "classifyBrepAgainstPlane", "Brep handle is stale or invalid");
+        }
+        double tol = (p.Has("tolerance") && p.Get("tolerance").IsNumber())
+            ? p.Get("tolerance").As<Napi::Number>().DoubleValue() : 1e-5;
+        std::string cls;
+        MappedError err;
+        if (!ClassifyBrepAgainstPlaneOp(brep, origin, normal, tol, cls, err)) {
+            return MakeErrorResult(env, err.code, "classifyBrepAgainstPlane", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, Napi::String::New(env, cls));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "classifyBrepAgainstPlane", ex.what());
+    }
+}
+
+Napi::Value GetCombinedBoundingBoxFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsArray()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "getCombinedBoundingBox", "Expected handles array");
+        }
+        Napi::Array arr = info[0].As<Napi::Array>();
+        std::vector<const SmBrep*> breps;
+        std::vector<const SmCurve*> curves;
+        for (uint32_t i = 0; i < arr.Length(); ++i) {
+            KernelHandle h{};
+            if (!NapiToHandle(arr.Get(i), h)) continue;
+            if (SmBrep* b = HandleTable::Instance().GetBrep(h)) {
+                breps.push_back(b);
+            } else if (SmCurve* c = HandleTable::Instance().GetCurve(h)) {
+                curves.push_back(c);
+            }
+        }
+        BoundingBox3 box;
+        Vec3 center, size;
+        MappedError err;
+        if (!GetCombinedBoundingBoxOp(breps, curves, box, center, size, err)) {
+            return MakeErrorResult(env, err.code, "getCombinedBoundingBox", err.message, err.smStatus);
+        }
+        Napi::Object out = Napi::Object::New(env);
+        out.Set("min", Vec3ToNapi(env, Vec3{box[0], box[1], box[2]}));
+        out.Set("max", Vec3ToNapi(env, Vec3{box[3], box[4], box[5]}));
+        out.Set("center", Vec3ToNapi(env, center));
+        out.Set("size", Vec3ToNapi(env, size));
+        return MakeOkResult(env, out);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getCombinedBoundingBox", ex.what());
+    }
+}
+
+Napi::Value CreateCircle3PtFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createCircle3Pt", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 p1, p2, p3;
+        if (!NapiToVec3(p.Get("p1"), p1) || !NapiToVec3(p.Get("p2"), p2) || !NapiToVec3(p.Get("p3"), p3)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createCircle3Pt", "Expected p1, p2, p3");
+        }
+        SmCurve* curve = nullptr;
+        MappedError err;
+        if (!CreateCircle3PtCurve(p1, p2, p3, curve, err)) {
+            return MakeErrorResult(env, err.code, "createCircle3Pt", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createCircle3Pt", ex.what());
+    }
+}
+
+Napi::Value CreateCircle2PtFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createCircle2Pt", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 p1, p2, normal;
+        if (!NapiToVec3(p.Get("p1"), p1) || !NapiToVec3(p.Get("p2"), p2) || !NapiToVec3(p.Get("normal"), normal)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createCircle2Pt", "Expected p1, p2, normal");
+        }
+        SmCurve* curve = nullptr;
+        MappedError err;
+        if (!CreateCircle2PtCurve(p1, p2, normal, curve, err)) {
+            return MakeErrorResult(env, err.code, "createCircle2Pt", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createCircle2Pt", ex.what());
+    }
+}
+
+Napi::Value CreateArcCenterStartEndFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createArcCenterStartEnd", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 center, start, end, normalHint;
+        if (!NapiToVec3(p.Get("center"), center) || !NapiToVec3(p.Get("start"), start) || !NapiToVec3(p.Get("end"), end)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createArcCenterStartEnd", "Expected center, start, end");
+        }
+        const Vec3* pHint = nullptr;
+        if (p.Has("normalHint") && !p.Get("normalHint").IsUndefined() && !p.Get("normalHint").IsNull()) {
+            if (NapiToVec3(p.Get("normalHint"), normalHint)) pHint = &normalHint;
+        }
+        SmCurve* curve = nullptr;
+        MappedError err;
+        if (!CreateArcCenterStartEndCurve(center, start, end, pHint, curve, err)) {
+            return MakeErrorResult(env, err.code, "createArcCenterStartEnd", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createArcCenterStartEnd", ex.what());
+    }
+}
+
+Napi::Value CreateEllipseFromPointsFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createEllipseFromPoints", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 center, majorPt, minorPt;
+        if (!NapiToVec3(p.Get("center"), center) || !NapiToVec3(p.Get("majorPoint"), majorPt) || !NapiToVec3(p.Get("minorPoint"), minorPt)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createEllipseFromPoints", "Expected center, majorPoint, minorPoint");
+        }
+        SmCurve* curve = nullptr;
+        MappedError err;
+        if (!CreateEllipseFromPointsCurve(center, majorPt, minorPt, curve, err)) {
+            return MakeErrorResult(env, err.code, "createEllipseFromPoints", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createEllipseFromPoints", ex.what());
+    }
+}
+
+Napi::Value CreateRectangle3PtFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createRectangle3Pt", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 p1, p2, p3;
+        if (!NapiToVec3(p.Get("p1"), p1) || !NapiToVec3(p.Get("p2"), p2) || !NapiToVec3(p.Get("p3"), p3)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createRectangle3Pt", "Expected p1, p2, p3");
+        }
+        SmCurve* curve = nullptr;
+        MappedError err;
+        if (!CreateRectangle3PtCurve(p1, p2, p3, curve, err)) {
+            return MakeErrorResult(env, err.code, "createRectangle3Pt", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createRectangle3Pt", ex.what());
+    }
+}
+
+Napi::Value CreateRectangleFromCornersFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createRectangleFromCorners", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 c1, c2, normal, upHint;
+        if (!NapiToVec3(p.Get("corner1"), c1) || !NapiToVec3(p.Get("corner2"), c2) || !NapiToVec3(p.Get("planeNormal"), normal)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createRectangleFromCorners", "Expected corner1, corner2, planeNormal");
+        }
+        const Vec3* pUp = nullptr;
+        if (p.Has("upHint") && !p.Get("upHint").IsUndefined() && !p.Get("upHint").IsNull()) {
+            if (NapiToVec3(p.Get("upHint"), upHint)) pUp = &upHint;
+        }
+        SmCurve* curve = nullptr;
+        MappedError err;
+        if (!CreateRectangleFromCornersCurve(c1, c2, normal, pUp, curve, err)) {
+            return MakeErrorResult(env, err.code, "createRectangleFromCorners", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createRectangleFromCorners", ex.what());
+    }
+}
+
+Napi::Value CreatePolygonFromCenterPointFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createPolygonFromCenterPoint", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 center, vertexPt, normal;
+        if (!NapiToVec3(p.Get("center"), center) || !NapiToVec3(p.Get("vertexPoint"), vertexPt) ||
+            !NapiToVec3(p.Get("normal"), normal) || !p.Get("sides").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createPolygonFromCenterPoint", "Expected center, vertexPoint, normal, sides");
+        }
+        uint32_t sides = p.Get("sides").As<Napi::Number>().Uint32Value();
+        bool inscribed = !(p.Has("inscribed") && p.Get("inscribed").IsBoolean()) || p.Get("inscribed").As<Napi::Boolean>().Value();
+        SmCurve* curve = nullptr;
+        MappedError err;
+        if (!CreatePolygonFromCenterPointCurve(center, vertexPt, normal, sides, inscribed, curve, err)) {
+            return MakeErrorResult(env, err.code, "createPolygonFromCenterPoint", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createPolygonFromCenterPoint", ex.what());
+    }
+}
+
+Napi::Value CreateSpiralFromPointsFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createSpiralFromPoints", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 aStart, aEnd, startPt;
+        if (!NapiToVec3(p.Get("axisStart"), aStart) || !NapiToVec3(p.Get("axisEnd"), aEnd) ||
+            !NapiToVec3(p.Get("startPoint"), startPt) || !p.Get("turns").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createSpiralFromPoints", "Expected axisStart, axisEnd, startPoint, turns");
+        }
+        double turns = p.Get("turns").As<Napi::Number>().DoubleValue();
+        double taper = (p.Has("taperAngleRad") && p.Get("taperAngleRad").IsNumber())
+            ? p.Get("taperAngleRad").As<Napi::Number>().DoubleValue() : 0.0;
+        SmCurve* curve = nullptr;
+        MappedError err;
+        if (!CreateSpiralFromPointsCurve(aStart, aEnd, startPt, turns, taper, curve, err)) {
+            return MakeErrorResult(env, err.code, "createSpiralFromPoints", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createSpiralFromPoints", ex.what());
+    }
+}
+
+Napi::Value GetContourCornerInfoFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1) {
+            return MakeErrorResult(env, "INVALID_INPUT", "getContourCornerInfo", "Expected curve handle");
+        }
+        KernelHandle h{};
+        if (!NapiToHandle(info[0], h)) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "getContourCornerInfo", "Malformed handle");
+        }
+        SmCurve* curve = HandleTable::Instance().GetCurve(h);
+        if (curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "getContourCornerInfo", "Curve handle is stale or invalid");
+        }
+        std::vector<ContourCornerInfoData> corners;
+        MappedError err;
+        if (!GetContourCornerInfoOp(curve, corners, err)) {
+            return MakeErrorResult(env, err.code, "getContourCornerInfo", err.message, err.smStatus);
+        }
+        Napi::Array out = Napi::Array::New(env, corners.size());
+        for (size_t i = 0; i < corners.size(); ++i) {
+            Napi::Object obj = Napi::Object::New(env);
+            obj.Set("origin", Vec3ToNapi(env, corners[i].origin));
+            obj.Set("bisector", Vec3ToNapi(env, corners[i].bisector));
+            obj.Set("axis", Vec3ToNapi(env, corners[i].axis));
+            obj.Set("angleRad", Napi::Number::New(env, corners[i].angleRad));
+            obj.Set("maxRadius", Napi::Number::New(env, corners[i].maxRadius));
+            out.Set(static_cast<uint32_t>(i), obj);
+        }
+        return MakeOkResult(env, out);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getContourCornerInfo", ex.what());
+    }
+}
+
+Napi::Value FilletContourVerticesFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "filletContourVertices", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        if (!NapiToHandle(p.Get("handle"), h) || !p.Get("vertexRadii").IsArray()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "filletContourVertices", "Expected handle and vertexRadii");
+        }
+        SmCurve* curve = HandleTable::Instance().GetCurve(h);
+        if (curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "filletContourVertices", "Curve handle is stale or invalid");
+        }
+        Napi::Array arr = p.Get("vertexRadii").As<Napi::Array>();
+        std::vector<ContourVertexRadius> vr;
+        vr.reserve(arr.Length());
+        for (uint32_t i = 0; i < arr.Length(); ++i) {
+            if (!arr.Get(i).IsObject()) continue;
+            Napi::Object item = arr.Get(i).As<Napi::Object>();
+            if (item.Get("vertexIndex").IsNumber() && item.Get("radius").IsNumber()) {
+                vr.push_back({
+                    item.Get("vertexIndex").As<Napi::Number>().Uint32Value(),
+                    item.Get("radius").As<Napi::Number>().DoubleValue()
+                });
+            }
+        }
+        SmCurve* outCurve = nullptr;
+        MappedError err;
+        if (!FilletContourVerticesOp(curve, vr, outCurve, err)) {
+            return MakeErrorResult(env, err.code, "filletContourVertices", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(outCurve), "curve"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "filletContourVertices", ex.what());
+    }
+}
+
+Napi::Value OffsetContourSegmentFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "offsetContourSegment", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        if (!NapiToHandle(p.Get("handle"), h) || !p.Get("segmentIndex").IsNumber() || !p.Get("distance").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "offsetContourSegment", "Expected handle, segmentIndex, distance");
+        }
+        SmCurve* curve = HandleTable::Instance().GetCurve(h);
+        if (curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "offsetContourSegment", "Curve handle is stale or invalid");
+        }
+        uint32_t segIdx = p.Get("segmentIndex").As<Napi::Number>().Uint32Value();
+        double dist = p.Get("distance").As<Napi::Number>().DoubleValue();
+        SmCurve* outCurve = nullptr;
+        MappedError err;
+        if (!OffsetContourSegmentOp(curve, segIdx, dist, outCurve, err)) {
+            return MakeErrorResult(env, err.code, "offsetContourSegment", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(outCurve), "curve"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "offsetContourSegment", ex.what());
+    }
+}
+
+Napi::Value TransformCurveControlPointsFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "transformCurveControlPoints", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        if (!NapiToHandle(p.Get("handle"), h) || !p.Get("indices").IsArray()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "transformCurveControlPoints", "Expected handle and indices");
+        }
+        SmCurve* curve = HandleTable::Instance().GetCurve(h);
+        if (curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "transformCurveControlPoints", "Curve handle is stale or invalid");
+        }
+        Napi::Array idxArr = p.Get("indices").As<Napi::Array>();
+        std::vector<uint32_t> indices;
+        indices.reserve(idxArr.Length());
+        for (uint32_t i = 0; i < idxArr.Length(); ++i) {
+            if (idxArr.Get(i).IsNumber()) indices.push_back(idxArr.Get(i).As<Napi::Number>().Uint32Value());
+        }
+        std::array<double, 16> mat4{
+            1, 0, 0, 0,
+            0, 1, 0, 0,
+            0, 0, 1, 0,
+            0, 0, 0, 1
+        };
+        if (p.Has("mat4") && p.Get("mat4").IsArray()) {
+            Napi::Array m = p.Get("mat4").As<Napi::Array>();
+            if (m.Length() == 16) {
+                for (uint32_t i = 0; i < 16; ++i) mat4[i] = m.Get(i).As<Napi::Number>().DoubleValue();
+            }
+        } else if (p.Has("delta")) {
+            Vec3 delta;
+            if (NapiToVec3(p.Get("delta"), delta)) {
+                mat4 = MakeTranslationMat4(delta);
+            }
+        } else if (p.Has("pivot") && p.Has("axis") && p.Has("angleRad")) {
+            Vec3 pivot, axis;
+            if (NapiToVec3(p.Get("pivot"), pivot) && NapiToVec3(p.Get("axis"), axis) && p.Get("angleRad").IsNumber()) {
+                mat4 = MakeRotationAxisMat4(pivot, axis, p.Get("angleRad").As<Napi::Number>().DoubleValue());
+            }
+        } else if (p.Has("pivot") && p.Has("scale")) {
+            Vec3 pivot, sc;
+            if (NapiToVec3(p.Get("pivot"), pivot) && NapiToVec3(p.Get("scale"), sc)) {
+                mat4 = MakeScaleMat4(pivot, sc);
+            }
+        }
+        SmCurve* outCurve = nullptr;
+        MappedError err;
+        if (!TransformCurveControlPointsOp(curve, indices, mat4, outCurve, err)) {
+            return MakeErrorResult(env, err.code, "transformCurveControlPoints", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(outCurve), "curve"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "transformCurveControlPoints", ex.what());
+    }
+}
+
+Napi::Value CreateBoxFromCornersFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createBoxFromCorners", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 p1, p2, p3, p4;
+        if (!NapiToVec3(p.Get("p1"), p1) || !NapiToVec3(p.Get("p2"), p2) ||
+            !NapiToVec3(p.Get("p3"), p3) || !NapiToVec3(p.Get("p4"), p4)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createBoxFromCorners", "Expected p1, p2, p3, p4");
+        }
+        SmBrep* brep = nullptr;
+        MappedError err;
+        if (!CreateBoxFromCornersBrep(p1, p2, p3, p4, brep, err)) {
+            return MakeErrorResult(env, err.code, "createBoxFromCorners", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertBrep(brep), "solid"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createBoxFromCorners", ex.what());
+    }
+}
+
+Napi::Value CreateCylinderFromPointsFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createCylinderFromPoints", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        Vec3 baseCenter, radiusPoint, heightPoint;
+        if (!NapiToVec3(p.Get("baseCenter"), baseCenter) ||
+            !NapiToVec3(p.Get("radiusPoint"), radiusPoint) ||
+            !NapiToVec3(p.Get("heightPoint"), heightPoint)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createCylinderFromPoints", "Expected baseCenter, radiusPoint, heightPoint");
+        }
+        SmBrep* brep = nullptr;
+        MappedError err;
+        if (!CreateCylinderFromPointsBrep(baseCenter, radiusPoint, heightPoint, brep, err)) {
+            return MakeErrorResult(env, err.code, "createCylinderFromPoints", err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertBrep(brep), "solid"));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createCylinderFromPoints", ex.what());
+    }
+}
+
+Napi::Value CutBrepByCurveFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "cutBrepByCurve", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle targetH{}, curveH{};
+        if (!NapiToHandle(p.Get("targetHandle"), targetH) || !NapiToHandle(p.Get("curveHandle"), curveH)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "cutBrepByCurve", "Expected targetHandle and curveHandle");
+        }
+        SmBrep* target = HandleTable::Instance().GetBrep(targetH);
+        SmCurve* curve = HandleTable::Instance().GetCurve(curveH);
+        if (target == nullptr || curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "cutBrepByCurve", "Invalid target or curve handle");
+        }
+        Vec3 dirHint;
+        const Vec3* pDir = nullptr;
+        if (p.Has("extrudeDirHint") && !p.Get("extrudeDirHint").IsUndefined() && !p.Get("extrudeDirHint").IsNull()) {
+            if (NapiToVec3(p.Get("extrudeDirHint"), dirHint)) pDir = &dirHint;
+        }
+        bool keepBoth = !(p.Has("keepBoth") && p.Get("keepBoth").IsBoolean()) || p.Get("keepBoth").As<Napi::Boolean>().Value();
+        std::vector<SolidOpResult> results;
+        MappedError err;
+        if (!CutBrepByCurveOp(target, curve, pDir, keepBoth, results, err)) {
+            return MakeErrorResult(env, err.code, "cutBrepByCurve", err.message, err.smStatus);
+        }
+        Napi::Array out = Napi::Array::New(env, results.size());
+        for (size_t i = 0; i < results.size(); ++i) {
+            KernelHandle outH = HandleTable::Instance().InsertBrep(results[i].brep);
+            out.Set(static_cast<uint32_t>(i), SolidOpResultToNapi(env, results[i], outH));
+        }
+        return MakeOkResult(env, out);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "cutBrepByCurve", ex.what());
+    }
+}
+
+Napi::Value ImprintBrepByPlaneFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "imprintBrepByPlane", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle targetH{};
+        Vec3 origin, normal;
+        if (!NapiToHandle(p.Get("targetHandle"), targetH) ||
+            !NapiToVec3(p.Get("planeOrigin"), origin) ||
+            !NapiToVec3(p.Get("planeNormal"), normal)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "imprintBrepByPlane", "Expected targetHandle, planeOrigin, planeNormal");
+        }
+        SmBrep* target = HandleTable::Instance().GetBrep(targetH);
+        if (target == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "imprintBrepByPlane", "Invalid target handle");
+        }
+        std::vector<uint32_t> faceIds;
+        if (p.Has("faceIds") && p.Get("faceIds").IsArray()) {
+            Napi::Array arr = p.Get("faceIds").As<Napi::Array>();
+            for (uint32_t i = 0; i < arr.Length(); ++i) {
+                if (arr.Get(i).IsNumber()) faceIds.push_back(arr.Get(i).As<Napi::Number>().Uint32Value());
+            }
+        }
+        SolidOpResult res;
+        MappedError err;
+        if (!ImprintBrepByPlaneOp(target, faceIds, origin, normal, res, err)) {
+            return MakeErrorResult(env, err.code, "imprintBrepByPlane", err.message, err.smStatus);
+        }
+        KernelHandle outH = HandleTable::Instance().InsertBrep(res.brep);
+        return MakeOkResult(env, SolidOpResultToNapi(env, res, outH));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "imprintBrepByPlane", ex.what());
+    }
+}
+
+Napi::Value ImprintBrepByCurveFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "imprintBrepByCurve", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle targetH{}, curveH{};
+        if (!NapiToHandle(p.Get("targetHandle"), targetH) || !NapiToHandle(p.Get("curveHandle"), curveH)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "imprintBrepByCurve", "Expected targetHandle, curveHandle");
+        }
+        SmBrep* target = HandleTable::Instance().GetBrep(targetH);
+        SmCurve* curve = HandleTable::Instance().GetCurve(curveH);
+        if (target == nullptr || curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "imprintBrepByCurve", "Invalid target or curve handle");
+        }
+        std::vector<uint32_t> faceIds;
+        if (p.Has("faceIds") && p.Get("faceIds").IsArray()) {
+            Napi::Array arr = p.Get("faceIds").As<Napi::Array>();
+            for (uint32_t i = 0; i < arr.Length(); ++i) {
+                if (arr.Get(i).IsNumber()) faceIds.push_back(arr.Get(i).As<Napi::Number>().Uint32Value());
+            }
+        }
+        Vec3 dir;
+        const Vec3* pDir = nullptr;
+        if (p.Has("direction") && !p.Get("direction").IsUndefined() && !p.Get("direction").IsNull()) {
+            if (NapiToVec3(p.Get("direction"), dir)) pDir = &dir;
+        }
+        SolidOpResult res;
+        MappedError err;
+        if (!ImprintBrepByCurveOp(target, faceIds, curve, pDir, res, err)) {
+            return MakeErrorResult(env, err.code, "imprintBrepByCurve", err.message, err.smStatus);
+        }
+        KernelHandle outH = HandleTable::Instance().InsertBrep(res.brep);
+        return MakeOkResult(env, SolidOpResultToNapi(env, res, outH));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "imprintBrepByCurve", ex.what());
+    }
+}
+
+Napi::Value CreateSlotOnFaceFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createSlotOnFace", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle targetH{};
+        Vec3 p1, p2;
+        if (!NapiToHandle(p.Get("targetHandle"), targetH) || !p.Get("faceId").IsNumber() ||
+            !NapiToVec3(p.Get("p1"), p1) || !NapiToVec3(p.Get("p2"), p2) ||
+            !p.Get("width").IsNumber() || !p.Get("depth").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "createSlotOnFace", "Expected targetHandle, faceId, p1, p2, width, depth");
+        }
+        SmBrep* target = HandleTable::Instance().GetBrep(targetH);
+        if (target == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "createSlotOnFace", "Invalid target handle");
+        }
+        uint32_t faceId = p.Get("faceId").As<Napi::Number>().Uint32Value();
+        double width = p.Get("width").As<Napi::Number>().DoubleValue();
+        double depth = p.Get("depth").As<Napi::Number>().DoubleValue();
+        double floorRadius = (p.Has("floorRadius") && p.Get("floorRadius").IsNumber())
+            ? p.Get("floorRadius").As<Napi::Number>().DoubleValue() : 0.0;
+        double tailAngleRad = (p.Has("tailAngleRad") && p.Get("tailAngleRad").IsNumber())
+            ? p.Get("tailAngleRad").As<Napi::Number>().DoubleValue() : 0.0;
+        SolidOpResult res;
+        MappedError err;
+        if (!CreateSlotOnFaceOp(target, faceId, p1, p2, width, depth, floorRadius, tailAngleRad, res, err)) {
+            return MakeErrorResult(env, err.code, "createSlotOnFace", err.message, err.smStatus);
+        }
+        KernelHandle outH = HandleTable::Instance().InsertBrep(res.brep);
+        return MakeOkResult(env, SolidOpResultToNapi(env, res, outH));
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createSlotOnFace", ex.what());
+    }
+}
+
+Napi::Value SymmetryMirrorSolidFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "symmetryMirrorSolid", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        Vec3 origin, normal;
+        if (!NapiToHandle(p.Get("handle"), h) ||
+            !NapiToVec3(p.Get("planeOrigin"), origin) ||
+            !NapiToVec3(p.Get("planeNormal"), normal)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "symmetryMirrorSolid", "Expected handle, planeOrigin, planeNormal");
+        }
+        SmBrep* source = HandleTable::Instance().GetBrep(h);
+        if (source == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "symmetryMirrorSolid", "Invalid handle");
+        }
+        double offset = (p.Has("offset") && p.Get("offset").IsNumber())
+            ? p.Get("offset").As<Napi::Number>().DoubleValue() : 0.0;
+        bool clipHalfSpace = p.Has("clipHalfSpace") && p.Get("clipHalfSpace").IsBoolean() && p.Get("clipHalfSpace").As<Napi::Boolean>().Value();
+        bool unionResult = p.Has("unionResult") && p.Get("unionResult").IsBoolean() && p.Get("unionResult").As<Napi::Boolean>().Value();
+        std::vector<SolidOpResult> results;
+        MappedError err;
+        if (!SymmetryMirrorSolidOp(source, origin, normal, offset, clipHalfSpace, unionResult, results, err)) {
+            return MakeErrorResult(env, err.code, "symmetryMirrorSolid", err.message, err.smStatus);
+        }
+        Napi::Array out = Napi::Array::New(env, results.size());
+        for (size_t i = 0; i < results.size(); ++i) {
+            KernelHandle outH = HandleTable::Instance().InsertBrep(results[i].brep);
+            out.Set(static_cast<uint32_t>(i), SolidOpResultToNapi(env, results[i], outH));
+        }
+        return MakeOkResult(env, out);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "symmetryMirrorSolid", ex.what());
+    }
+}
+
+// Helper to apply a 4x4 transform matrix to either a brep or curve handle
+static Napi::Value ApplyMat4ToHandle(Napi::Env env, const KernelHandle& h, const std::array<double, 16>& mat4, const char* opName) {
+    SmBrep* brep = HandleTable::Instance().GetBrep(h);
+    SmCurve* curve = (brep == nullptr) ? HandleTable::Instance().GetCurve(h) : nullptr;
+    if (brep == nullptr && curve == nullptr) {
+        return MakeErrorResult(env, "INVALID_HANDLE", opName, "Handle is stale or disposed");
+    }
+    MappedError err;
+    if (brep != nullptr) {
+        SmBrep* transformed = nullptr;
+        if (!TransformBrep(brep, mat4, transformed, err)) {
+            return MakeErrorResult(env, err.code, opName, err.message, err.smStatus);
+        }
+        return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertBrep(transformed), "solid"));
+    }
+    SmCurve* transformedCurve = nullptr;
+    if (!TransformCurve(curve, mat4, transformedCurve, err)) {
+        return MakeErrorResult(env, err.code, opName, err.message, err.smStatus);
+    }
+    return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(transformedCurve), "curve"));
+}
+
+Napi::Value TranslateHandleFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "translateHandle", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        Vec3 delta;
+        if (!NapiToHandle(p.Get("handle"), h) || !NapiToVec3(p.Get("delta"), delta)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "translateHandle", "Expected handle and delta");
+        }
+        return ApplyMat4ToHandle(env, h, MakeTranslationMat4(delta), "translateHandle");
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "translateHandle", ex.what());
+    }
+}
+
+Napi::Value RotateHandleFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "rotateHandle", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        Vec3 pivot, axis;
+        if (!NapiToHandle(p.Get("handle"), h) || !NapiToVec3(p.Get("pivot"), pivot) ||
+            !NapiToVec3(p.Get("axis"), axis) || !p.Get("angleRad").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "rotateHandle", "Expected handle, pivot, axis, angleRad");
+        }
+        double angleRad = p.Get("angleRad").As<Napi::Number>().DoubleValue();
+        return ApplyMat4ToHandle(env, h, MakeRotationAxisMat4(pivot, axis, angleRad), "rotateHandle");
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "rotateHandle", ex.what());
+    }
+}
+
+Napi::Value ScaleHandleFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "scaleHandle", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        Vec3 pivot, scale;
+        if (!NapiToHandle(p.Get("handle"), h) || !NapiToVec3(p.Get("pivot"), pivot) || !NapiToVec3(p.Get("scale"), scale)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "scaleHandle", "Expected handle, pivot, scale");
+        }
+        return ApplyMat4ToHandle(env, h, MakeScaleMat4(pivot, scale), "scaleHandle");
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "scaleHandle", ex.what());
+    }
+}
+
+Napi::Value PlaceHandleFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "placeHandle", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        Vec3 fromOrigin, fromX, fromZ, toOrigin, toX, toZ;
+        if (!NapiToHandle(p.Get("handle"), h) ||
+            !NapiToVec3(p.Get("fromOrigin"), fromOrigin) || !NapiToVec3(p.Get("fromX"), fromX) || !NapiToVec3(p.Get("fromZ"), fromZ) ||
+            !NapiToVec3(p.Get("toOrigin"), toOrigin) || !NapiToVec3(p.Get("toX"), toX) || !NapiToVec3(p.Get("toZ"), toZ)) {
+            return MakeErrorResult(env, "INVALID_INPUT", "placeHandle", "Expected handle and source/target frame vectors");
+        }
+        double scale = (p.Has("scale") && p.Get("scale").IsNumber()) ? p.Get("scale").As<Napi::Number>().DoubleValue() : 1.0;
+        bool flip = p.Has("flip") && p.Get("flip").IsBoolean() && p.Get("flip").As<Napi::Boolean>().Value();
+        double offset = (p.Has("offset") && p.Get("offset").IsNumber()) ? p.Get("offset").As<Napi::Number>().DoubleValue() : 0.0;
+        double angleRad = (p.Has("angleRad") && p.Get("angleRad").IsNumber()) ? p.Get("angleRad").As<Napi::Number>().DoubleValue() : 0.0;
+        auto mat4 = MakePlaceMat4(fromOrigin, fromX, fromZ, toOrigin, toX, toZ, scale, flip, offset, angleRad);
+        return ApplyMat4ToHandle(env, h, mat4, "placeHandle");
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "placeHandle", ex.what());
+    }
+}
+
+Napi::Value ArrayLinearFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "arrayLinear", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        Vec3 step1, step2{0, 0, 0};
+        if (!NapiToHandle(p.Get("handle"), h) || !NapiToVec3(p.Get("step1"), step1) || !p.Get("count1").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "arrayLinear", "Expected handle, step1, count1");
+        }
+        uint32_t count1 = p.Get("count1").As<Napi::Number>().Uint32Value();
+        uint32_t count2 = (p.Has("count2") && p.Get("count2").IsNumber()) ? p.Get("count2").As<Napi::Number>().Uint32Value() : 1;
+        if (p.Has("step2") && !p.Get("step2").IsUndefined() && !p.Get("step2").IsNull()) {
+            NapiToVec3(p.Get("step2"), step2);
+        }
+        bool includeSource = p.Has("includeSource") && p.Get("includeSource").IsBoolean() && p.Get("includeSource").As<Napi::Boolean>().Value();
+        SmBrep* brep = HandleTable::Instance().GetBrep(h);
+        SmCurve* curve = (brep == nullptr) ? HandleTable::Instance().GetCurve(h) : nullptr;
+        if (brep == nullptr && curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "arrayLinear", "Handle is stale or disposed");
+        }
+        std::vector<Napi::Value> outHandles;
+        for (uint32_t i = 0; i < count1; ++i) {
+            for (uint32_t j = 0; j < count2; ++j) {
+                if (i == 0 && j == 0 && !includeSource) continue;
+                Vec3 delta{
+                    step1[0] * i + step2[0] * j,
+                    step1[1] * i + step2[1] * j,
+                    step1[2] * i + step2[2] * j
+                };
+                auto mat4 = MakeTranslationMat4(delta);
+                MappedError err;
+                if (brep != nullptr) {
+                    SmBrep* outB = nullptr;
+                    if (!TransformBrep(brep, mat4, outB, err)) {
+                        return MakeErrorResult(env, err.code, "arrayLinear", err.message, err.smStatus);
+                    }
+                    outHandles.push_back(HandleToNapi(env, HandleTable::Instance().InsertBrep(outB), "solid"));
+                } else {
+                    SmCurve* outC = nullptr;
+                    if (!TransformCurve(curve, mat4, outC, err)) {
+                        return MakeErrorResult(env, err.code, "arrayLinear", err.message, err.smStatus);
+                    }
+                    outHandles.push_back(HandleToNapi(env, HandleTable::Instance().InsertCurve(outC), "curve"));
+                }
+            }
+        }
+        Napi::Array outArr = Napi::Array::New(env, outHandles.size());
+        for (size_t k = 0; k < outHandles.size(); ++k) outArr.Set(static_cast<uint32_t>(k), outHandles[k]);
+        return MakeOkResult(env, outArr);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "arrayLinear", ex.what());
+    }
+}
+
+Napi::Value ArrayRadialFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        if (info.Length() < 1 || !info[0].IsObject()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "arrayRadial", "Expected params object");
+        }
+        Napi::Object p = info[0].As<Napi::Object>();
+        KernelHandle h{};
+        Vec3 center, axis;
+        if (!NapiToHandle(p.Get("handle"), h) || !NapiToVec3(p.Get("center"), center) ||
+            !NapiToVec3(p.Get("axis"), axis) || !p.Get("stepAngleRad").IsNumber() || !p.Get("count").IsNumber()) {
+            return MakeErrorResult(env, "INVALID_INPUT", "arrayRadial", "Expected handle, center, axis, stepAngleRad, count");
+        }
+        double stepAngle = p.Get("stepAngleRad").As<Napi::Number>().DoubleValue();
+        uint32_t count = p.Get("count").As<Napi::Number>().Uint32Value();
+        bool includeSource = p.Has("includeSource") && p.Get("includeSource").IsBoolean() && p.Get("includeSource").As<Napi::Boolean>().Value();
+        SmBrep* brep = HandleTable::Instance().GetBrep(h);
+        SmCurve* curve = (brep == nullptr) ? HandleTable::Instance().GetCurve(h) : nullptr;
+        if (brep == nullptr && curve == nullptr) {
+            return MakeErrorResult(env, "INVALID_HANDLE", "arrayRadial", "Handle is stale or disposed");
+        }
+        std::vector<Napi::Value> outHandles;
+        for (uint32_t i = 0; i < count; ++i) {
+            if (i == 0 && !includeSource) continue;
+            auto mat4 = MakeRotationAxisMat4(center, axis, stepAngle * static_cast<double>(i));
+            MappedError err;
+            if (brep != nullptr) {
+                SmBrep* outB = nullptr;
+                if (!TransformBrep(brep, mat4, outB, err)) {
+                    return MakeErrorResult(env, err.code, "arrayRadial", err.message, err.smStatus);
+                }
+                outHandles.push_back(HandleToNapi(env, HandleTable::Instance().InsertBrep(outB), "solid"));
+            } else {
+                SmCurve* outC = nullptr;
+                if (!TransformCurve(curve, mat4, outC, err)) {
+                    return MakeErrorResult(env, err.code, "arrayRadial", err.message, err.smStatus);
+                }
+                outHandles.push_back(HandleToNapi(env, HandleTable::Instance().InsertCurve(outC), "curve"));
+            }
+        }
+        Napi::Array outArr = Napi::Array::New(env, outHandles.size());
+        for (size_t k = 0; k < outHandles.size(); ++k) outArr.Set(static_cast<uint32_t>(k), outHandles[k]);
+        return MakeOkResult(env, outArr);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "arrayRadial", ex.what());
+    }
+}
+
 Napi::Object InitAddon(Napi::Env env, Napi::Object exports) {
     exports.Set("initContext", Napi::Function::New(env, InitContext));
     exports.Set("disposeHandle", Napi::Function::New(env, DisposeHandle));
@@ -2540,6 +3513,36 @@ Napi::Object InitAddon(Napi::Env env, Napi::Object exports) {
     exports.Set("draftFaces", Napi::Function::New(env, DraftFacesFn));
     exports.Set("getCurveCanonicalInfo", Napi::Function::New(env, GetCurveCanonicalInfoFn));
     exports.Set("evaluateCurveDerivatives", Napi::Function::New(env, EvaluateCurveDerivativesFn));
+    exports.Set("intersectLines", Napi::Function::New(env, IntersectLinesFn));
+    exports.Set("intersectLineCurve", Napi::Function::New(env, IntersectLineCurveFn));
+    exports.Set("intersectPlanes", Napi::Function::New(env, IntersectPlanesFn));
+    exports.Set("classifyBrepAgainstPlane", Napi::Function::New(env, ClassifyBrepAgainstPlaneFn));
+    exports.Set("getCombinedBoundingBox", Napi::Function::New(env, GetCombinedBoundingBoxFn));
+    exports.Set("createCircle3Pt", Napi::Function::New(env, CreateCircle3PtFn));
+    exports.Set("createCircle2Pt", Napi::Function::New(env, CreateCircle2PtFn));
+    exports.Set("createArcCenterStartEnd", Napi::Function::New(env, CreateArcCenterStartEndFn));
+    exports.Set("createEllipseFromPoints", Napi::Function::New(env, CreateEllipseFromPointsFn));
+    exports.Set("createRectangle3Pt", Napi::Function::New(env, CreateRectangle3PtFn));
+    exports.Set("createRectangleFromCorners", Napi::Function::New(env, CreateRectangleFromCornersFn));
+    exports.Set("createPolygonFromCenterPoint", Napi::Function::New(env, CreatePolygonFromCenterPointFn));
+    exports.Set("createSpiralFromPoints", Napi::Function::New(env, CreateSpiralFromPointsFn));
+    exports.Set("getContourCornerInfo", Napi::Function::New(env, GetContourCornerInfoFn));
+    exports.Set("filletContourVertices", Napi::Function::New(env, FilletContourVerticesFn));
+    exports.Set("offsetContourSegment", Napi::Function::New(env, OffsetContourSegmentFn));
+    exports.Set("transformCurveControlPoints", Napi::Function::New(env, TransformCurveControlPointsFn));
+    exports.Set("createBoxFromCorners", Napi::Function::New(env, CreateBoxFromCornersFn));
+    exports.Set("createCylinderFromPoints", Napi::Function::New(env, CreateCylinderFromPointsFn));
+    exports.Set("cutBrepByCurve", Napi::Function::New(env, CutBrepByCurveFn));
+    exports.Set("imprintBrepByPlane", Napi::Function::New(env, ImprintBrepByPlaneFn));
+    exports.Set("imprintBrepByCurve", Napi::Function::New(env, ImprintBrepByCurveFn));
+    exports.Set("createSlotOnFace", Napi::Function::New(env, CreateSlotOnFaceFn));
+    exports.Set("symmetryMirrorSolid", Napi::Function::New(env, SymmetryMirrorSolidFn));
+    exports.Set("translateHandle", Napi::Function::New(env, TranslateHandleFn));
+    exports.Set("rotateHandle", Napi::Function::New(env, RotateHandleFn));
+    exports.Set("scaleHandle", Napi::Function::New(env, ScaleHandleFn));
+    exports.Set("placeHandle", Napi::Function::New(env, PlaceHandleFn));
+    exports.Set("arrayLinear", Napi::Function::New(env, ArrayLinearFn));
+    exports.Set("arrayRadial", Napi::Function::New(env, ArrayRadialFn));
     return exports;
 }
 

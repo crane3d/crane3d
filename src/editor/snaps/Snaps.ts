@@ -34,7 +34,7 @@ export class CircularNurbsCenterPointSnap extends PointSnap {
 
 export class CrossPointSnap extends PointSnap {
     constructor(readonly cross: CrossPoint, readonly curve1: CurveSnap, readonly curve2: CurveSnap) {
-        super("Intersection", cross.position);
+        super("Intersection", new THREE.Vector3(cross.position.x, cross.position.y, cross.position.z));
     }
 
     additionalSnapsFor(point: THREE.Vector3) {
@@ -50,7 +50,7 @@ export class AxisAxisCrossPointSnap extends PointSnap {
     get helper() { return this._helper }
 
     constructor(readonly cross: CrossPoint, axis1: AxisSnap, axis2: AxisSnap) {
-        super("Intersection", cross.position);
+        super("Intersection", new THREE.Vector3(cross.position.x, cross.position.y, cross.position.z));
         this._helper.add(axis1.helper.clone());
         this._helper.add(axis2.helper.clone());
     }
@@ -82,7 +82,7 @@ export class CurvePointSnap extends PointSnap {
 
 export class AxisCurveCrossPointSnap extends CurvePointSnap {
     constructor(readonly cross: CrossPoint, private readonly axis: AxisSnap, readonly curve: CurveSnap) {
-        super("Intersection", cross.position, curve, cross.on2.t);
+        super("Intersection", new THREE.Vector3(cross.position.x, cross.position.y, cross.position.z), curve, cross.on2.t);
     }
 
     get helper() { return this.axis.helper }

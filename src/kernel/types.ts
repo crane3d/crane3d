@@ -199,3 +199,73 @@ export interface CurveDerivativesResult {
     readonly curvature: number;
     readonly parameter: number;
 }
+
+export interface Vec3Like {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+}
+
+export interface MutableVec3Like {
+    x: number;
+    y: number;
+    z: number;
+}
+
+export interface QuatLike {
+    readonly x: number;
+    readonly y: number;
+    readonly z: number;
+    readonly w: number;
+}
+
+export function toVec3(v: Vec3Like | Vec3): Vec3 {
+    return 'x' in v ? [v.x, v.y, v.z] : [v[0], v[1], v[2]];
+}
+
+export function fromVec3(v: Vec3): MutableVec3Like {
+    return { x: v[0], y: v[1], z: v[2] };
+}
+
+export function vec3Equal(a: Vec3Like, b: Vec3Like, eps = 1e-6): boolean {
+    return Math.abs(a.x - b.x) <= eps && Math.abs(a.y - b.y) <= eps && Math.abs(a.z - b.z) <= eps;
+}
+
+export interface LineIntersectionResult {
+    readonly point: Vec3;
+    readonly tA: number;
+    readonly tB: number;
+}
+
+export interface LineCurveIntersectionResult {
+    readonly point: Vec3;
+    readonly tLine: number;
+    readonly tCurve: number;
+}
+
+export interface PlaneIntersectionResult {
+    readonly origin: Vec3;
+    readonly direction: Vec3;
+}
+
+export type BrepPlaneClassification = 'front' | 'back' | 'straddling' | 'coplanar';
+
+export interface CombinedBoundingBoxResult {
+    readonly min: Vec3;
+    readonly max: Vec3;
+    readonly center: Vec3;
+    readonly size: Vec3;
+}
+
+export interface ContourCornerInfo {
+    readonly origin: Vec3;
+    readonly bisector: Vec3;
+    readonly axis: Vec3;
+    readonly angleRad: number;
+    readonly maxRadius: number;
+}
+
+export interface ContourVertexRadiusParam {
+    readonly vertexIndex: number;
+    readonly radius: number;
+}

@@ -1,7 +1,7 @@
-import * as THREE from "three";
 import Command from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
 import { PointPicker } from "../../command/point-picker/PointPicker";
+import { v3Cross, v3Len, v3Norm, v3Sub } from "../../kernel/math";
 import { RectangularArrayFactory } from "./ArrayFactory";
 import { ArrayKeyboardGizmo } from "./ArrayKeyboardGizmo";
 import { RectangularArrayDialog } from "./RectangularArrayDialog";
@@ -28,32 +28,30 @@ export class RectangularArrayCommand extends Command {
         if (selected.solids.size > 0) array.solid = selected.solids.first;
         else if (selected.curves.size > 0) array.curve = selected.curves.first;
 
-        bbox.setFromObject(array.object);
-        const centroid = bbox.getCenter(new THREE.Vector3());
+        const centroid = this.computeCentroid([array.object]);
 
-        const step1 = new THREE.Vector3();
         await dialog.prompt("Select endpoint 1", () => {
             const pointPicker = new PointPicker(this.editor);
             pointPicker.addAxesAt(centroid);
             return pointPicker.execute(async ({ point, info: { constructionPlane } }) => {
-                step1.copy(point).sub(centroid);
-                array.step1 = step1.length() / (array.num1 - 1);
-                array.dir1 = step1.normalize();
-                array.dir2 = constructionPlane.n.clone().normalize().cross(step1);
+                const step1 = v3Sub(point, centroid);
+                array.step1 = v3Len(step1) / (array.num1 - 1);
+                const dir1 = v3Norm(step1);
+                array.dir1 = dir1;
+                array.dir2 = v3Cross(v3Norm(constructionPlane.n), dir1);
                 array.center = point;
                 await array.update();
                 dialog.render();
             }).resource(this);
         })();
 
-        const step2 = new THREE.Vector3();
         dialog.prompt("Select endpoint 2", () => {
             const pointPicker = new PointPicker(this.editor);
             pointPicker.addAxesAt(centroid);
-            return pointPicker.execute(async ({ point, info: { constructionPlane } }) => {
-                step2.copy(point).sub(centroid);
-                array.step2 = step2.length() / array.num2;
-                array.dir2 = step2.normalize();
+            return pointPicker.execute(async ({ point }) => {
+                const step2 = v3Sub(point, centroid);
+                array.step2 = v3Len(step2) / array.num2;
+                array.dir2 = v3Norm(step2);
                 await array.update();
                 dialog.render();
             }).resource(this);
@@ -79,5 +77,3 @@ export class RectangularArrayCommand extends Command {
         this.editor.selection.selected.add(items);
     }
 }
-
-const bbox = new THREE.Box3();

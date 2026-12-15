@@ -1,7 +1,7 @@
-import * as THREE from "three";
 import Command from "../../command/Command";
 import { PointPicker, PointResult } from "../../command/point-picker/PointPicker";
 import { AxisSnap } from "../../editor/snaps/AxisSnap";
+import { v3 } from "../../kernel/math";
 import * as visual from "../../visual_model/VisualModel";
 import LineFactory from '../line/LineFactory';
 import { RectangleDialog } from "./RectangleDialog";
@@ -58,8 +58,8 @@ export class CornerRectangleCommand extends Command {
         pointPicker.straightSnaps.delete(AxisSnap.X);
         pointPicker.straightSnaps.delete(AxisSnap.Y);
         pointPicker.straightSnaps.delete(AxisSnap.Z);
-        pointPicker.straightSnaps.add(new AxisSnap("Square", new THREE.Vector3(1, 1, 0)));
-        pointPicker.straightSnaps.add(new AxisSnap("Square", new THREE.Vector3(1, -1, 0)));
+        pointPicker.straightSnaps.add(new AxisSnap("Square", v3(1, 1, 0)));
+        pointPicker.straightSnaps.add(new AxisSnap("Square", v3(1, -1, 0)));
 
         const { point: p1, info: { snap } } = pr1 = await pointPicker.execute({ result: pr1 }).resource(this);
         pointPicker.restrictToPlaneThroughPoint(p1, snap);
@@ -108,8 +108,8 @@ export class CenterRectangleCommand extends Command {
         pointPicker.straightSnaps.delete(AxisSnap.X);
         pointPicker.straightSnaps.delete(AxisSnap.Y);
         pointPicker.straightSnaps.delete(AxisSnap.Z);
-        pointPicker.straightSnaps.add(new AxisSnap("Square", new THREE.Vector3(1, 1, 0)));
-        pointPicker.straightSnaps.add(new AxisSnap("Square", new THREE.Vector3(1, -1, 0)));
+        pointPicker.straightSnaps.add(new AxisSnap("Square", v3(1, 1, 0)));
+        pointPicker.straightSnaps.add(new AxisSnap("Square", v3(1, -1, 0)));
 
         const { point: p1, info: { snap } } = pr1 = await pointPicker.execute({ result: pr1 }).resource(this);
         rect.p1 = p1;
@@ -168,7 +168,7 @@ export class EditCenterRectangleCommand extends Command {
             gizmo.render(edit);
         }).rejectOnInterrupt().resource(this);
 
-        gizmo.position.copy(pr1.point);
+        gizmo.setPosition(pr1.point);
         gizmo.basis = edit.basis;
         gizmo.execute(async params => {
             dialog.render();
@@ -205,7 +205,7 @@ export class EditCornerRectangleCommand extends Command {
             gizmo.render(edit);
         }).rejectOnInterrupt().resource(this);
 
-        gizmo.position.copy(pr1.point);
+        gizmo.setPosition(pr1.point);
         gizmo.basis = edit.basis;
         gizmo.execute(async params => {
             dialog.render();
@@ -243,7 +243,7 @@ export class EditThreePointRectangleCommand extends Command {
             gizmo.render(edit);
         }).rejectOnInterrupt().resource(this);
 
-        gizmo.position.copy(pr1.point);
+        gizmo.setPosition(pr1.point);
         gizmo.basis = edit.basis;
         gizmo.execute(async params => {
             dialog.render();

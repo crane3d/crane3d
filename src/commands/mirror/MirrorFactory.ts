@@ -1,18 +1,17 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, type RawHandle } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type QuatLike, type Vec3Like } from '../../kernel/index';
+import { V3_X, V3_Z, quatFromUnitVectors, v3, v3Add, v3AddScaled, v3ApplyQuat, v3Neg, v3Norm } from '../../kernel/math';
 import { delegate } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
 import { MultiGeometryFactory } from "../../command/MultiFactory";
-import { MaterialOverride } from "../../editor/DatabaseLike";
 import * as visual from '../../visual_model/VisualModel';
 
 export interface MirrorParams {
     shouldCut: boolean;
     shouldUnion: boolean;
-    origin: THREE.Vector3;
-    quaternion: THREE.Quaternion;
-    normal: THREE.Vector3;
+    origin: Vec3Like;
+    quaternion: QuatLike;
+    normal: Vec3Like;
     plane: visual.Face;
     move: number;
 }
@@ -20,13 +19,10 @@ export interface MirrorParams {
 export interface MirrorFactoryLike extends GeometryFactory, MirrorParams {
 }
 
-const X = new THREE.Vector3(1, 0, 0);
-const Z = new THREE.Vector3(0, 0, 1);
-
 // NOTE: This class works with more than just solids, whereas the others don't.
 export class MirrorFactory extends GeometryFactory implements MirrorParams {
-    origin!: THREE.Vector3;
-    normal!: THREE.Vector3;
+    origin!: Vec3Like;
+    normal!: Vec3Like;
     shouldCut = true;
     shouldUnion = false;
     move = 0;
@@ -39,8 +35,8 @@ export class MirrorFactory extends GeometryFactory implements MirrorParams {
         this._models = items.map(i => this.db.lookup(i));
     }
 
-    set quaternion(orientation: THREE.Quaternion) {
-        this.normal = Z.clone().applyQuaternion(orientation);
+    set quaternion(orientation: QuatLike) {
+        this.normal = v3ApplyQuat(V3_Z, orientation);
     }
 
     set plane(face: visual.Face) {
@@ -48,8 +44,8 @@ export class MirrorFactory extends GeometryFactory implements MirrorParams {
         if (solidRef instanceof HandleRef) {
             const info = getKernel().queries.getFaceInfo(solidRef.raw, face.faceId ?? face.index);
             if (info.ok) {
-                this.origin = new THREE.Vector3(...info.value.centroid);
-                this.normal = new THREE.Vector3(...info.value.normalAtCentroid).normalize();
+                this.origin = v3(...info.value.centroid);
+                this.normal = v3Norm(v3(...info.value.normalAtCentroid));
             }
         }
     }
@@ -58,7 +54,7 @@ export class MirrorFactory extends GeometryFactory implements MirrorParams {
         const { origin, normal, move, _models: models } = this;
         if (origin === undefined || normal === undefined) throw new NoOpError();
 
-        const offset = origin.clone().add(normal.clone().multiplyScalar(move));
+        const offset = v3AddScaled(origin, normal, move);
         const result: gk.Item[] = [];
         for (const model of models) {
             if ((model as unknown) instanceof HandleRef) {
@@ -84,20 +80,19 @@ export class MirrorFactory extends GeometryFactory implements MirrorParams {
 }
 
 export class SymmetryFactory extends GeometryFactory {
-    origin = new THREE.Vector3();
+    origin: Vec3Like = v3();
     shouldCut = true;
     shouldUnion = false;
     move = 0;
 
-    quaternion = new THREE.Quaternion().setFromUnitVectors(Z, X);
+    quaternion: QuatLike = quatFromUnitVectors(V3_Z, V3_X);
 
-    get normal() {
-        return Z.clone().applyQuaternion(this.quaternion);
+    get normal(): Vec3Like {
+        return v3ApplyQuat(V3_Z, this.quaternion);
     }
-    set normal(normal: THREE.Vector3) {
-        normal = normal.clone().normalize();
-        Z.set(0, 0, -1);
-        this.quaternion.setFromUnitVectors(Z, normal);
+    set normal(normal: Vec3Like) {
+        const n = v3Norm(normal);
+        this.quaternion = quatFromUnitVectors({ x: 0, y: 0, z: -1 }, n);
     }
 
     private model!: gk.Solid;
@@ -117,63 +112,18 @@ export class SymmetryFactory extends GeometryFactory {
         if (solidRef instanceof HandleRef) {
             const info = getKernel().queries.getFaceInfo(solidRef.raw, face.faceId ?? face.index);
             if (info.ok) {
-                this.origin = new THREE.Vector3(...info.value.centroid);
-                const normal = new THREE.Vector3(...info.value.normalAtCentroid).normalize().negate();
-                this.quaternion.setFromUnitVectors(Z, normal);
+                this.origin = v3(...info.value.centroid);
+                const normal = v3Neg(v3Norm(v3(...info.value.normalAtCentroid)));
+                this.quaternion = quatFromUnitVectors(V3_Z, normal);
             }
         }
     }
 
     private get symmetryPlane() {
         const { origin, quaternion, move } = this;
-        const offsetOrigin = new THREE.Vector3(0, 0, move / 2).applyQuaternion(quaternion).add(origin);
-        const keepNormal = new THREE.Vector3(0, 0, 1).applyQuaternion(quaternion).normalize();
+        const offsetOrigin = v3Add(v3ApplyQuat({ x: 0, y: 0, z: move / 2 }, quaternion), origin);
+        const keepNormal = v3Norm(v3ApplyQuat(V3_Z, quaternion));
         return { offsetOrigin, keepNormal };
-    }
-
-    private clipSolidToHalfSpace(solidHandle: RawHandle, offsetOrigin: THREE.Vector3, keepNormal: THREE.Vector3): RawHandle {
-        const kernel = getKernel();
-        const bboxRes = kernel.queries.getBoundingBox(solidHandle);
-        if (!bboxRes.ok) {
-            const cloned = kernel.lifecycle.cloneHandle(solidHandle);
-            if (!cloned.ok) throw new Error(cloned.error.message);
-            return cloned.value;
-        }
-        const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
-        const corners = [
-            [minX, minY, minZ], [maxX, minY, minZ], [minX, maxY, minZ], [maxX, maxY, minZ],
-            [minX, minY, maxZ], [maxX, minY, maxZ], [minX, maxY, maxZ], [maxX, maxY, maxZ],
-        ];
-        let minDot = Infinity;
-        let maxDot = -Infinity;
-        for (const [cx, cy, cz] of corners) {
-            const d = (cx - offsetOrigin.x) * keepNormal.x +
-                      (cy - offsetOrigin.y) * keepNormal.y +
-                      (cz - offsetOrigin.z) * keepNormal.z;
-            if (d < minDot) minDot = d;
-            if (d > maxDot) maxDot = d;
-        }
-        // If solid lies entirely on one side of the plane, cut has no effect
-        if (minDot >= -1e-4 || maxDot <= 1e-4) {
-            const cloned = kernel.lifecycle.cloneHandle(solidHandle);
-            if (!cloned.ok) throw new Error(cloned.error.message);
-            return cloned.value;
-        }
-
-        // SmPlaneCutter removes the +normal side and retains the -normal side,
-        // so pass -keepNormal to retain the keepNormal half-space natively.
-        const cutRes = kernel.solids.cutBrep({
-            target: solidHandle,
-            planeOrigin: [offsetOrigin.x, offsetOrigin.y, offsetOrigin.z],
-            planeNormal: [-keepNormal.x, -keepNormal.y, -keepNormal.z],
-            removeCutPortions: true,
-        });
-        if (!cutRes.ok) {
-            const cloned = kernel.lifecycle.cloneHandle(solidHandle);
-            if (!cloned.ok) throw new Error(cloned.error.message);
-            return cloned.value;
-        }
-        return cutRes.value.handle;
     }
 
     async calculate() {
@@ -183,42 +133,15 @@ export class SymmetryFactory extends GeometryFactory {
             const { offsetOrigin, keepNormal } = this.symmetryPlane;
             const kernel = getKernel();
             return getKernelQueue().enqueue(() => {
-                const cutHandle = shouldCut
-                    ? this.clipSolidToHalfSpace(solidRef.raw, offsetOrigin, keepNormal)
-                    : (() => {
-                        const c = kernel.lifecycle.cloneHandle(solidRef.raw);
-                        if (!c.ok) throw new Error(c.error.message);
-                        return c.value;
-                    })();
-                const mirRes = kernel.solids.mirrorHandle({
-                    handle: cutHandle,
+                const res = kernel.solids.symmetryMirrorSolid({
+                    handle: solidRef.raw,
                     planeOrigin: [offsetOrigin.x, offsetOrigin.y, offsetOrigin.z],
                     planeNormal: [keepNormal.x, keepNormal.y, keepNormal.z],
+                    clipHalfSpace: shouldCut,
+                    unionResult: shouldUnion,
                 });
-                if (!mirRes.ok) {
-                    kernel.lifecycle.disposeHandle(cutHandle);
-                    throw new Error(mirRes.error.message);
-                }
-                const mirroredHandle = mirRes.value.handle;
-
-                if (!shouldCut && !shouldUnion) {
-                    kernel.lifecycle.disposeHandle(cutHandle);
-                    return [new HandleRef(mirroredHandle, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.Solid];
-                }
-                if (shouldCut && !shouldUnion) {
-                    return [
-                        new HandleRef(cutHandle, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.Solid,
-                        new HandleRef(mirroredHandle, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.Solid,
-                    ];
-                }
-                const unionRes = kernel.solids.booleanUnion({
-                    target: cutHandle,
-                    tools: [mirroredHandle],
-                });
-                kernel.lifecycle.disposeHandle(cutHandle);
-                kernel.lifecycle.disposeHandle(mirroredHandle);
-                if (!unionRes.ok) throw new Error(unionRes.error.message);
-                return [new HandleRef(unionRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); }) as unknown as gk.Solid];
+                if (!res.ok) throw new Error(res.error.message);
+                return res.value.map(o => new HandleRef(o.handle, (raw) => { kernel.lifecycle.disposeHandle(raw); }) as unknown as gk.Solid);
             });
         }
         throw new Error("SMLib handle required for SymmetryFactory");
@@ -244,30 +167,18 @@ export class SymmetryFactory extends GeometryFactory {
             const kernel = getKernel();
             try {
                 const previewRef = await getKernelQueue().enqueue(() => {
-                    const cutHandle = this.shouldCut
-                        ? this.clipSolidToHalfSpace(solidRef.raw, offsetOrigin, keepNormal)
-                        : (() => {
-                            const c = kernel.lifecycle.cloneHandle(solidRef.raw);
-                            if (!c.ok) throw new Error(c.error.message);
-                            return c.value;
-                        })();
-                    const mirRes = kernel.solids.mirrorHandle({
-                        handle: cutHandle,
+                    const res = kernel.solids.symmetryMirrorSolid({
+                        handle: solidRef.raw,
                         planeOrigin: [offsetOrigin.x, offsetOrigin.y, offsetOrigin.z],
                         planeNormal: [keepNormal.x, keepNormal.y, keepNormal.z],
+                        clipHalfSpace: this.shouldCut,
+                        unionResult: true,
                     });
-                    if (!mirRes.ok) {
-                        kernel.lifecycle.disposeHandle(cutHandle);
-                        throw new Error(mirRes.error.message);
+                    if (!res.ok || res.value.length === 0) throw new Error(res.ok ? 'Empty symmetry result' : res.error.message);
+                    for (let i = 1; i < res.value.length; i++) {
+                        kernel.lifecycle.disposeHandle(res.value[i].handle);
                     }
-                    const unionRes = kernel.solids.booleanUnion({
-                        target: cutHandle,
-                        tools: [mirRes.value.handle],
-                    });
-                    kernel.lifecycle.disposeHandle(cutHandle);
-                    kernel.lifecycle.disposeHandle(mirRes.value.handle);
-                    if (!unionRes.ok) throw new Error(unionRes.error.message);
-                    return new HandleRef(unionRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
+                    return new HandleRef(res.value[0].handle, (h) => { kernel.lifecycle.disposeHandle(h); });
                 });
                 const temp = await this.db.replaceWithTemporaryItem(solid, previewRef as unknown as gk.Solid);
                 this.cleanupTemps();
@@ -297,13 +208,14 @@ export class SymmetryFactory extends GeometryFactory {
     }
 
     fromJSON(json: any) {
-        const origin = new THREE.Vector3();
-        Object.assign(origin, json.origin);
-        const quaternion = new THREE.Quaternion();
-        Object.assign(quaternion, json.quaternion);
-        this.origin = origin;
+        this.origin = { x: json.origin.x ?? 0, y: json.origin.y ?? 0, z: json.origin.z ?? 0 };
+        this.quaternion = {
+            x: json.quaternion.x ?? json.quaternion._x ?? 0,
+            y: json.quaternion.y ?? json.quaternion._y ?? 0,
+            z: json.quaternion.z ?? json.quaternion._z ?? 0,
+            w: json.quaternion.w ?? json.quaternion._w ?? 1,
+        };
         this.move = json.move;
-        this.quaternion = quaternion;
         this.shouldCut = json.shouldCut;
         this.shouldUnion = json.shouldUnion;
     }
@@ -324,28 +236,15 @@ export class MultiSymmetryFactory extends MultiGeometryFactory<SymmetryFactory> 
         this.factories = factories;
     }
 
-    @delegate.get normal!: THREE.Vector3;
-    @delegate.get origin!: THREE.Vector3;
+    @delegate.get normal!: Vec3Like;
+    @delegate.get origin!: Vec3Like;
 
     @delegate move!: number;
     @delegate.default(true) shouldCut!: boolean;
     @delegate.default(false) shouldUnion!: boolean;
-    @delegate quaternion!: THREE.Quaternion;
+    @delegate quaternion!: QuatLike;
     @delegate plane!: visual.Face;
 
     get shouldHideOriginalItemDuringUpdate() { return this.shouldCut || this.shouldUnion }
     get shouldRemoveOriginalItemOnCommit() { return this.shouldCut || this.shouldUnion }
-}
-
-const mesh_blue = new THREE.MeshBasicMaterial();
-mesh_blue.color.setHex(0x0000ff);
-mesh_blue.opacity = 0.1;
-mesh_blue.transparent = true;
-mesh_blue.fog = false;
-mesh_blue.polygonOffset = true;
-mesh_blue.polygonOffsetFactor = 0.1;
-mesh_blue.polygonOffsetUnits = 1;
-
-const phantom_blue: MaterialOverride = {
-    mesh: mesh_blue
 }

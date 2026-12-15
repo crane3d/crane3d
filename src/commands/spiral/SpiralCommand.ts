@@ -1,6 +1,7 @@
 import Command from "../../command/Command";
 import { PointPicker } from "../../command/point-picker/PointPicker";
 import { AxisSnap } from "../../editor/snaps/AxisSnap";
+import { v3Dist } from "../../kernel/math";
 import * as visual from "../../visual_model/VisualModel";
 import LineFactory from '../line/LineFactory';
 import { SpiralDialog } from "./SpiralDialog";
@@ -29,7 +30,7 @@ export class SpiralCommand extends Command {
         pointPicker.restrictToPlaneThroughPoint(p2);
 
         await pointPicker.execute(({ point }) => {
-            spiral.radius = point.distanceTo(p2);
+            spiral.radius = v3Dist(point, p2);
             spiral.p3 = point;
             spiral.update();
         }).resource(this);

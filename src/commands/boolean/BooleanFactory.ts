@@ -1,14 +1,16 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
+import { v3, v3Manhattan } from '../../kernel/math';
 import { delegate, derive } from "../../command/FactoryBuilder";
 import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
 import { MultiGeometryFactory } from "../../command/MultiFactory";
 import { DatabaseLike, MaterialOverride, TemporaryObject } from "../../editor/DatabaseLike";
-import { composeMainName } from '../../util/Conversion';
 import { AtomicRef } from "../../util/Util";
 import * as visual from '../../visual_model/VisualModel';
+import { phantom_blue, phantom_green, phantom_red } from '../../visual_model/PreviewMaterials';
 import { MoveParams } from "../translate/TranslateItemFactory";
+
+export { phantom_blue, phantom_green, phantom_red };
 
 export interface MultiBooleanLikeFactory extends GeometryFactory {
     set targets(targets: visual.Solid[]);
@@ -56,11 +58,10 @@ export class BooleanFactory extends GeometryFactory implements BooleanParams {
         this.tools = [solid] as visual.Solid[] | gk.Solid[];
     }
 
-
     protected _isOverlapping = false;
 
     async calculate() {
-        const { _target: { model: solid }, _tools: { models: tools }, mergingFaces, mergingEdges } = this;
+        const { _target: { model: solid }, _tools: { models: tools } } = this;
 
         if ((solid as unknown) instanceof HandleRef) {
             const targetRef = solid as unknown as HandleRef;
@@ -95,7 +96,7 @@ export class BooleanFactory extends GeometryFactory implements BooleanParams {
         const { operationType, _tools: { models, views } } = this;
 
         let material: MaterialOverride;
-        if (operationType === gk.OperationType.Difference) material = phantom_red
+        if (operationType === gk.OperationType.Difference) material = phantom_red;
         else if (operationType === gk.OperationType.Intersect) material = phantom_green;
         else material = phantom_blue;
 
@@ -122,15 +123,14 @@ export class BooleanFactory extends GeometryFactory implements BooleanParams {
 
     get shouldRemoveOriginalItemOnCommit() {
         return true;
-        //         return this._isOverlapping;
     }
 }
 
 type ToolAndTargetPhantoms = { tools: TemporaryObject[], targets: TemporaryObject[], dirty: boolean };
 
 export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
-    move = new THREE.Vector3();
-    pivot = new THREE.Vector3();
+    move: Vec3Like = v3();
+    pivot: Vec3Like = v3();
 
     override get operationType() { return super.operationType }
     override set operationType(operationType: gk.OperationType) {
@@ -163,7 +163,7 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
             const targetRef = solid as unknown as HandleRef;
             const toolRefs = toolModels as unknown as HandleRef[];
             const { move, operationType } = this;
-            const hasMove = move.manhattanLength() > 10e-6;
+            const hasMove = v3Manhattan(move) > 10e-6;
             const kernel = getKernel();
 
             const resRef = await getKernelQueue().enqueue(() => {
@@ -171,8 +171,7 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
                 try {
                     const rawTools = toolRefs.map(t => {
                         if (!hasMove) return t.raw;
-                        const m = new THREE.Matrix4().makeTranslation(move.x, move.y, move.z).toArray();
-                        const tr = kernel.lifecycle.transformHandle(t.raw, m as unknown as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number]);
+                        const tr = kernel.lifecycle.translateHandle({ handle: t.raw, delta: [move.x, move.y, move.z] });
                         if (!tr.ok) throw new Error(tr.error.message);
                         tempHandles.push(tr.value);
                         return tr.value;
@@ -213,7 +212,7 @@ export class BooleanPhantomStrategy {
     operationType!: gk.OperationType;
     tools!: { views: visual.Solid[], models: gk.Solid[] };
     targets!: { views: visual.Solid[], models: gk.Solid[] };
-    move!: THREE.Vector3;
+    move!: Vec3Like;
 
     constructor(private readonly db: DatabaseLike) { }
 
@@ -221,7 +220,7 @@ export class BooleanPhantomStrategy {
         const { operationType, tools: { models, views } } = this;
 
         let material: MaterialOverride;
-        if (operationType === gk.OperationType.Difference) material = phantom_red
+        if (operationType === gk.OperationType.Difference) material = phantom_red;
         else if (operationType === gk.OperationType.Intersect) material = phantom_green;
         else material = phantom_blue;
 
@@ -262,8 +261,8 @@ export class BooleanPhantomStrategy {
         const { tools, targets } = this.phantoms.get().value!;
         MovePhantomsOnUpdate: {
             for (const [i, phantom] of tools.entries()) {
-                phantom.underlying.position.copy(this.move);
-                this.tools.views[i].position.copy(this.move);
+                phantom.underlying.position.set(this.move.x, this.move.y, this.move.z);
+                this.tools.views[i].position.set(this.move.x, this.move.y, this.move.z);
             }
         }
         return [...tools, ...targets];
@@ -278,8 +277,8 @@ export class BooleanPhantomStrategy {
 }
 
 export class MultiBooleanFactory extends MultiGeometryFactory<MovingBooleanFactory> implements BooleanParams, MoveParams {
-    @delegate.default(new THREE.Vector3()) move!: THREE.Vector3;
-    @delegate.default(new THREE.Vector3()) pivot!: THREE.Vector3;
+    @delegate.default(v3()) move!: Vec3Like;
+    @delegate.default(v3()) pivot!: Vec3Like;
     @delegate.default(true) mergingFaces!: boolean;
     @delegate.default(true) mergingEdges!: boolean;
     @delegate.default(false) keepTools!: boolean;
@@ -367,47 +366,4 @@ export class MultiBooleanFactory extends MultiGeometryFactory<MovingBooleanFacto
             return super.calculate();
         }
     }
-}
-
-const mesh_red = new THREE.MeshBasicMaterial();
-mesh_red.color.setHex(0xff0000);
-mesh_red.opacity = 0.1;
-mesh_red.transparent = true;
-mesh_red.fog = false;
-mesh_red.polygonOffset = true;
-mesh_red.polygonOffsetFactor = 0.1;
-mesh_red.polygonOffsetUnits = 1;
-
-const surface_red = mesh_red.clone();
-surface_red.side = THREE.DoubleSide;
-
-export const phantom_red: MaterialOverride = {
-    mesh: mesh_red
-}
-
-const mesh_green = new THREE.MeshBasicMaterial();
-mesh_green.color.setHex(0x00ff00);
-mesh_green.opacity = 0.1;
-mesh_green.transparent = true;
-mesh_green.fog = false;
-mesh_green.polygonOffset = true;
-mesh_green.polygonOffsetFactor = 0.1;
-mesh_green.polygonOffsetUnits = 1;
-
-export const phantom_green: MaterialOverride = {
-    mesh: mesh_green
-}
-
-
-const mesh_blue = new THREE.MeshBasicMaterial();
-mesh_blue.color.setHex(0x0000ff);
-mesh_blue.opacity = 0.1;
-mesh_blue.transparent = true;
-mesh_blue.fog = false;
-mesh_blue.polygonOffset = true;
-mesh_blue.polygonOffsetFactor = 0.1;
-mesh_blue.polygonOffsetUnits = 1;
-
-export const phantom_blue: MaterialOverride = {
-    mesh: mesh_blue
 }

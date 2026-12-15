@@ -1,9 +1,9 @@
-import * as THREE from "three";
 import Command, { EditorLike } from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
 import { PointPicker } from "../../command/point-picker/PointPicker";
+import type { Vec3Like } from "../../kernel/types";
+import { V3_Y, V3_Z, quatFromUnitVectors, quatMultiply, v3ApplyQuat, v3Len, v3Norm, v3Sub } from "../../kernel/math";
 import { SelectionMode } from "../../selection/SelectionModeSet";
-import { Y, Z } from "../../util/Constants";
 import * as visual from "../../visual_model/VisualModel";
 import { MultiBooleanFactory } from "../boolean/BooleanFactory";
 import { PossiblyBooleanKeyboardGizmo } from "../boolean/BooleanKeyboardGizmo";
@@ -13,8 +13,10 @@ import { CurveExtrudeFactory, FaceExtrudeFactory, MultiExtrudeFactory, PossiblyB
 import { ExtrudeGizmo } from "./ExtrudeGizmo";
 import { ExtrudeKeyboardGizmo } from "./ExtrudeKeyboardGizmo";
 
+const Y2Z = quatFromUnitVectors(V3_Y, V3_Z);
+
 export class ExtrudeCommand extends Command {
-    point?: THREE.Vector3;
+    point?: Vec3Like;
 
     async execute(): Promise<void> {
         const { selection: { selected } } = this.editor;
@@ -29,8 +31,8 @@ export class ExtrudeCommand extends Command {
         booleanKeyboard.prepare(extrude).resource(this);
         directionKeyboard.execute(onKeyPress(extrude, gizmo, dialog).bind(this)).resource(this);
 
-        gizmo.position.copy(this.point ?? extrude.center);
-        gizmo.quaternion.setFromUnitVectors(Y, extrude.direction);
+        gizmo.setPosition(this.point ?? extrude.center);
+        gizmo.alignToAxis(extrude.direction, V3_Y);
 
         gizmo.execute(async params => {
             await extrude.update();
@@ -105,9 +107,9 @@ export function onKeyPress(factory: PossiblyBooleanExtrudeFactory, gizmo: Extrud
                 const pointPicker = new PointPicker(this.editor);
                 await pointPicker.execute(({ point: pivot, info: { snap } }) => {
                     const { orientation } = snap.project(pivot);
-                    factory.direction = Z.clone().applyQuaternion(orientation);
-                    gizmo.position.copy(pivot);
-                    gizmo.quaternion.copy(orientation).multiply(Y2Z);
+                    factory.direction = v3ApplyQuat(V3_Z, orientation);
+                    gizmo.setPosition(pivot);
+                    gizmo.setOrientation(quatMultiply(orientation, Y2Z));
                 }).resource(this);
                 gizmo.enable();
                 break;
@@ -122,13 +124,13 @@ export function onKeyPress(factory: PossiblyBooleanExtrudeFactory, gizmo: Extrud
                 line.p1 = center;
                 await pointPicker.execute(({ point: p2 }) => {
                     line.p2 = p2;
-                    const delta = p2.clone().sub(center);
-                    factory.distance1 = delta.length();
-                    factory.direction = delta.normalize();
+                    const delta = v3Sub(p2, center);
+                    factory.distance1 = v3Len(delta);
+                    factory.direction = v3Norm(delta);
                     line.update();
                     factory.update();
                     dialog.render();
-                    gizmo.quaternion.copy(new THREE.Quaternion().setFromUnitVectors(Y, factory.direction));
+                    gizmo.alignToAxis(factory.direction, V3_Y);
                     gizmo.render(factory);
                 }).resource(this);
                 line.cancel();
@@ -136,5 +138,3 @@ export function onKeyPress(factory: PossiblyBooleanExtrudeFactory, gizmo: Extrud
         }
     }
 }
-
-const Y2Z = new THREE.Quaternion().setFromUnitVectors(Y, Z);

@@ -8,7 +8,7 @@ import type {
     IKernelSolids,
     IKernelTessellation,
 } from '../interfaces';
-import type { HandleStats, KernelResult, Mat4, RawHandle } from '../types';
+import type { HandleStats, KernelResult, Mat4, RawHandle, Vec3 } from '../types';
 import { loadSmlibBinding, type SmlibNativeBinding } from './binding';
 import { SmlibCurves } from './curves';
 import { SmlibIO } from './io';
@@ -53,6 +53,56 @@ class SmlibLifecycle implements IKernelLifecycle {
 
     transformHandle(handle: RawHandle, matrix: Mat4): KernelResult<RawHandle> {
         return this.binding.transformHandle(handle, matrix);
+    }
+
+    translateHandle(params: { readonly handle: RawHandle; readonly delta: Vec3 }): KernelResult<RawHandle> {
+        return this.binding.translateHandle(params);
+    }
+
+    rotateHandle(params: { readonly handle: RawHandle; readonly pivot: Vec3; readonly axis: Vec3; readonly angleRad: number }): KernelResult<RawHandle> {
+        return this.binding.rotateHandle(params);
+    }
+
+    scaleHandle(params: { readonly handle: RawHandle; readonly pivot: Vec3; readonly scale: Vec3 }): KernelResult<RawHandle> {
+        return this.binding.scaleHandle(params);
+    }
+
+    placeHandle(params: {
+        readonly handle: RawHandle;
+        readonly fromOrigin: Vec3;
+        readonly fromX: Vec3;
+        readonly fromZ: Vec3;
+        readonly toOrigin: Vec3;
+        readonly toX: Vec3;
+        readonly toZ: Vec3;
+        readonly scale?: number;
+        readonly flip?: boolean;
+        readonly offset?: number;
+        readonly angleRad?: number;
+    }): KernelResult<RawHandle> {
+        return this.binding.placeHandle(params);
+    }
+
+    arrayLinear(params: {
+        readonly handle: RawHandle;
+        readonly step1: Vec3;
+        readonly count1: number;
+        readonly step2?: Vec3;
+        readonly count2?: number;
+        readonly includeSource?: boolean;
+    }): KernelResult<RawHandle[]> {
+        return this.binding.arrayLinear(params);
+    }
+
+    arrayRadial(params: {
+        readonly handle: RawHandle;
+        readonly center: Vec3;
+        readonly axis: Vec3;
+        readonly stepAngleRad: number;
+        readonly count: number;
+        readonly includeSource?: boolean;
+    }): KernelResult<RawHandle[]> {
+        return this.binding.arrayRadial(params);
     }
 }
 

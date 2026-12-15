@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Vec3Like } from "../kernel/types";
 import * as gk from '../kernel/kernel';
 import { HandleRef } from '../kernel/smlib/handle-ref';
 
@@ -35,16 +36,16 @@ export type ContourAndPlacement = { curve: gk.Curve, placement: gk.Placement3D, 
 
 export interface ControlPointInfo {
     index: number;
-    origin: THREE.Vector3;
+    origin: Vec3Like;
     segmentIndex: number;
     limit: 'other' | 'first' | 'last';
 }
 
 export interface CornerAngle {
     index: number;
-    origin: THREE.Vector3;
-    tau: THREE.Vector3;
-    axis: THREE.Vector3;
+    origin: Vec3Like;
+    tau: Vec3Like;
+    axis: Vec3Like;
     angle: number;
 }
 

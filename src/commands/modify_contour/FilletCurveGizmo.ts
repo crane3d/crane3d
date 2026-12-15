@@ -32,9 +32,9 @@ export class FilletCurveGizmo extends CompositeGizmo<FilletCurveParams> {
         for (const [i, corner] of params.cornerAngles.entries()) {
             const gizmo = this.corners[i];
             gizmo.relativeScale.setScalar(0.8);
-            quat.setFromUnitVectors(Y, corner.tau.cross(corner.axis));
+            quat.setFromUnitVectors(Y, new THREE.Vector3(corner.tau.x, corner.tau.y, corner.tau.z).cross(new THREE.Vector3(corner.axis.x, corner.axis.y, corner.axis.z)));
             gizmo.quaternion.copy(quat);
-            gizmo.position.copy(corner.origin);
+            gizmo.position.set(corner.origin.x, corner.origin.y, corner.origin.z);
         }
 
         this.add(main);

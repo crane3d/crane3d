@@ -1,9 +1,9 @@
-import * as THREE from "three";
 import { Mode } from "../../command/AbstractGizmo";
 import Command from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
 import { PointPicker } from "../../command/point-picker/PointPicker";
 import { Quasimode } from "../../command/Quasimode";
+import type { Vec3Like } from "../../kernel/types";
 import { HasSelection } from "../../selection/SelectionDatabase";
 import { SelectionMode } from "../../selection/SelectionModeSet";
 import { CancellablePromise } from "../../util/CancellablePromise";
@@ -14,14 +14,14 @@ import { FilletSolidGizmo } from './FilletGizmo';
 import { ChamferAndFilletKeyboardGizmo } from "./FilletKeyboardGizmo";
 
 export class FilletSolidCommand extends Command {
-    point?: THREE.Vector3;
+    point?: Vec3Like;
 
     async execute(): Promise<void> {
         const fillet = new MultiFilletFactory(this.editor.db, this.editor.materials, this.editor.signals).resource(this);
 
         const keyboard = new ChamferAndFilletKeyboardGizmo(this.editor);
         const dialog = new FilletDialog(fillet, this.agent, this.editor.signals);
-        let gizmo = new FilletSolidGizmo(fillet, this.editor, this.point);
+        let gizmo = new FilletSolidGizmo(fillet, this.editor, this.point as any);
 
         const objectPicker = new ObjectPicker(this.editor);
         objectPicker.copy(this.editor.selection);
@@ -48,7 +48,7 @@ export class FilletSolidCommand extends Command {
                 gizmo.showEdges();
                 return;
             }
-            gizmo = new FilletSolidGizmo(fillet, this.editor, this.point);
+            gizmo = new FilletSolidGizmo(fillet, this.editor, this.point as any);
             g = gizmo.execute(async params => {
                 keyboard.toggle(fillet.mode);
                 gizmo.toggle(fillet.mode);
@@ -71,7 +71,7 @@ export class FilletSolidCommand extends Command {
             }, 1, Number.MAX_SAFE_INTEGER, SelectionMode.CurveEdge).resource(this);
         }
 
-        const startPicker = ()  => {
+        const startPicker = () => {
             if (p !== undefined) return;
             p = objectPicker.execute(async delta => {
                 fillet.edges = [...objectPicker.selection.selected.edges];
@@ -99,7 +99,6 @@ export class FilletSolidCommand extends Command {
                 fillet.update();
             })();
         }
-        // fillet.start();
 
         const variable = new PointPicker(this.editor);
         const restriction = variable.restrictToEdges(fillet.edges);

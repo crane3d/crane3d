@@ -1,8 +1,8 @@
-import * as THREE from "three";
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import type { Vec3Like } from '../../kernel/types';
 import { GeometryFactory, PhantomInfo, ValidationError } from '../../command/GeometryFactory';
 
-async function createLineHandle(p1: THREE.Vector3, p2: THREE.Vector3): Promise<HandleRef> {
+async function createLineHandle(p1: Vec3Like, p2: Vec3Like): Promise<HandleRef> {
     const kernel = getKernel();
     return getKernelQueue().enqueue(() => {
         const res = kernel.curves.createLine({
@@ -15,8 +15,8 @@ async function createLineHandle(p1: THREE.Vector3, p2: THREE.Vector3): Promise<H
 }
 
 export default class LineFactory extends GeometryFactory {
-    p1!: THREE.Vector3;
-    p2!: THREE.Vector3;
+    p1!: Vec3Like;
+    p2!: Vec3Like;
 
     async calculate() {
         const { p1, p2 } = this;
@@ -25,8 +25,8 @@ export default class LineFactory extends GeometryFactory {
 }
 
 export class PhantomLineFactory extends GeometryFactory {
-    p1!: THREE.Vector3;
-    p2!: THREE.Vector3;
+    p1!: Vec3Like;
+    p2!: Vec3Like;
 
     async calculate() {
         return [];

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { Vec3Like } from "../../kernel/types";
 import { Line2 } from "three/examples/jsm/lines/Line2";
 import { LineGeometry } from "three/examples/jsm/lines/LineGeometry";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial";
@@ -34,8 +35,11 @@ export class AxisSnap extends RaycastableSnap implements ChoosableSnap {
     readonly o = new THREE.Vector3();
     private readonly orientation = new THREE.Quaternion();
 
-    constructor(readonly name: string | undefined, n: THREE.Vector3, o = new THREE.Vector3(), z = n) {
+    constructor(readonly name: string | undefined, nIn: Vec3Like, oIn: Vec3Like = new THREE.Vector3(), zIn: Vec3Like = nIn) {
         super();
+        const n = new THREE.Vector3(nIn.x, nIn.y, nIn.z);
+        const o = new THREE.Vector3(oIn.x, oIn.y, oIn.z);
+        const z = new THREE.Vector3(zIn.x, zIn.y, zIn.z);
         this.snapper.position.copy(o);
         this.snapper.quaternion.setFromUnitVectors(Y, n);
         this.helper.position.copy(this.snapper.position);

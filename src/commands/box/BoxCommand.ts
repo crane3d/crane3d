@@ -1,7 +1,7 @@
-import * as THREE from "three";
 import Command from "../../command/Command";
 import { PointPicker, PointResult } from "../../command/point-picker/PointPicker";
 import { AxisSnap } from "../../editor/snaps/AxisSnap";
+import { v3 } from "../../kernel/math";
 import * as visual from "../../visual_model/VisualModel";
 import { PossiblyBooleanKeyboardGizmo } from "../boolean/BooleanKeyboardGizmo";
 import { PossiblyBooleanCenterBoxFactory, PossiblyBooleanCornerBoxFactory, PossiblyBooleanThreePointBoxFactory } from './BoxFactory';
@@ -12,8 +12,6 @@ import { BoxDialog } from "./BoxDialog";
 import { ObjectPicker } from "../../command/ObjectPicker";
 import { RectangleModeKeyboardGizmo } from "../rect/RectangleModeKeyboardGizmo";
 import { SelectionMode } from "../../selection/SelectionModeSet";
-
-const Z = new THREE.Vector3(0, 0, 1);
 
 export class ThreePointBoxCommand extends Command {
     async execute(): Promise<void> {
@@ -75,8 +73,8 @@ export class CornerBoxCommand extends Command {
         pointPicker.straightSnaps.delete(AxisSnap.X);
         pointPicker.straightSnaps.delete(AxisSnap.Y);
         pointPicker.straightSnaps.delete(AxisSnap.Z);
-        pointPicker.straightSnaps.add(new AxisSnap("Square", new THREE.Vector3(1, 1, 0)));
-        pointPicker.straightSnaps.add(new AxisSnap("Square", new THREE.Vector3(1, -1, 0)));
+        pointPicker.straightSnaps.add(new AxisSnap("Square", v3(1, 1, 0)));
+        pointPicker.straightSnaps.add(new AxisSnap("Square", v3(1, -1, 0)));
 
         const { point: p1, info: { snap } } = pr1 = await pointPicker.execute({ result: pr1 }).resource(this);
         pointPicker.restrictToPlaneThroughPoint(p1, snap);
@@ -139,7 +137,7 @@ export class CornerBoxCommand extends Command {
         });
 
         gizmo.basis = box.basis;
-        gizmo.position.copy(box.p1);
+        gizmo.setPosition(box.p1);
         gizmo.execute(async (params) => {
             dialog.render();
             await box.update();
@@ -167,8 +165,8 @@ export class CenterBoxCommand extends Command {
         pointPicker.straightSnaps.delete(AxisSnap.X);
         pointPicker.straightSnaps.delete(AxisSnap.Y);
         pointPicker.straightSnaps.delete(AxisSnap.Z);
-        pointPicker.straightSnaps.add(new AxisSnap("Square", new THREE.Vector3(1, 1, 0)));
-        pointPicker.straightSnaps.add(new AxisSnap("Square", new THREE.Vector3(1, -1, 0)));
+        pointPicker.straightSnaps.add(new AxisSnap("Square", v3(1, 1, 0)));
+        pointPicker.straightSnaps.add(new AxisSnap("Square", v3(1, -1, 0)));
         const { point: p1, info: { snap } } = pr1 = await pointPicker.execute({ result: pr1 }).resource(this);
         pointPicker.restrictToPlaneThroughPoint(p1, snap);
 

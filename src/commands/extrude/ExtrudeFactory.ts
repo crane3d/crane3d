@@ -1,10 +1,9 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
+import { v3, v3Dot, v3Norm } from '../../kernel/math';
 import { delegate, derive } from "../../command/FactoryBuilder";
 import { NoOpError } from '../../command/GeometryFactory';
 import { MultiGeometryFactory, MultiplyableFactory } from "../../command/MultiFactory";
-import { composeMainName, unit } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 import { MultiBooleanFactory } from "../boolean/BooleanFactory";
 import { PossiblyBooleanFactory } from "../boolean/PossiblyBooleanFactory";
@@ -27,7 +26,6 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
     isSurface = false;
     overlapEpsilon = 0;
 
-
     protected _operationType?: gk.OperationType;
     get operationType() { return this._operationType ?? this.defaultOperationType }
     set operationType(operationType: gk.OperationType) { this._operationType = operationType }
@@ -40,8 +38,8 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
     set tool(tool: visual.Solid | gk.Solid) { }
 
     async calculate() {
-        const { contours2d, curves3d, surface, direction, distance1, thickness1, thickness2 } = this;
-        let { race1, race2, distance2, } = this;
+        const { direction, distance1 } = this;
+        const { race1, distance2 } = this;
 
         if (distance1 === 0 && distance2 === 0) throw new NoOpError();
 
@@ -59,7 +57,7 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
                     distance2 === 0 &&
                     race1 === 0 &&
                     this._faceNormal !== undefined &&
-                    direction.dot(this._faceNormal) > 0.999
+                    v3Dot(direction, this._faceNormal) > 0.999
                 ) {
                     const ppRes = kernel.solids.pushPullPlanarFace({
                         handle: targetModel.raw,
@@ -102,8 +100,8 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
         throw new Error('ExtrudeFactory: profile missing SMLib HandleRef');
     }
 
-    get direction(): THREE.Vector3 {
-        return new THREE.Vector3(0, 0, 1);
+    get direction(): Vec3Like {
+        return v3(0, 0, 1);
     }
 
     get originalItem() {
@@ -114,41 +112,35 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
 export class CurveExtrudeFactory extends AbstractExtrudeFactory {
     get curves(): visual.SpaceInstance<visual.Curve3D>[] { return super.curves }
     set curves(curves: visual.SpaceInstance<visual.Curve3D>[]) {
-        const firstHandle = curves.length > 0 ? this.db.lookupHandle?.(curves[0]) : undefined;
-        if (firstHandle !== undefined) {
-            super.curves = curves;
-            this._direction = new THREE.Vector3(0, 0, 1);
-            return;
-        }
         super.curves = curves;
-        this._direction = new THREE.Vector3(0, 0, 1);
+        this._direction = v3(0, 0, 1);
     }
 
-    private _direction!: THREE.Vector3;
-    get direction(): THREE.Vector3 { return this._direction }
-    set direction(direction: THREE.Vector3) { this._direction = direction }
+    private _direction!: Vec3Like;
+    get direction(): Vec3Like { return this._direction }
+    set direction(direction: Vec3Like) { this._direction = direction }
 }
 
 export class FaceExtrudeFactory extends AbstractExtrudeFactory {
-    private _normal!: THREE.Vector3;
+    private _normal!: Vec3Like;
     override get face() { return super.face }
     override set face(face: visual.Face) {
         super.face = face;
         if (this.kernelProfileHandle !== undefined) {
-            this._normal = this._faceNormal ?? new THREE.Vector3(0, 0, 1);
+            this._normal = this._faceNormal ?? v3(0, 0, 1);
             return;
         }
-        this._normal = new THREE.Vector3(0, 0, 1);
+        this._normal = v3(0, 0, 1);
     }
 
     get defaultOperationType() {
         return this.distance1 > 0 ? gk.OperationType.Union : gk.OperationType.Difference;
     }
 
-    get normal(): THREE.Vector3 { return this._normal }
-    get center(): THREE.Vector3 { return this._center }
-    get direction(): THREE.Vector3 { return this._normal }
-    set direction(direction: THREE.Vector3) { this._normal = direction }
+    get normal(): Vec3Like { return this._normal }
+    get center(): Vec3Like { return this._center }
+    get direction(): Vec3Like { return this._normal }
+    set direction(direction: Vec3Like) { this._normal = direction }
 }
 
 export class RegionExtrudeFactory extends AbstractExtrudeFactory {
@@ -159,22 +151,22 @@ export class RegionExtrudeFactory extends AbstractExtrudeFactory {
             const infoRes = getKernel().queries.getFaceInfo(this.kernelProfileHandle.raw, 1);
             if (infoRes.ok) {
                 const n = infoRes.value.normalAtCentroid;
-                this._direction = new THREE.Vector3(n[0], n[1], n[2]).normalize();
+                this._direction = v3Norm(v3(n[0], n[1], n[2]));
             } else {
-                this._direction = new THREE.Vector3(0, 0, 1);
+                this._direction = v3(0, 0, 1);
             }
             return;
         }
-        this._direction = new THREE.Vector3(0, 0, 1);
+        this._direction = v3(0, 0, 1);
     }
 
     get defaultOperationType() {
         return this.isSurface ? gk.OperationType.Union : gk.OperationType.Difference
     }
 
-    private _direction!: THREE.Vector3;
-    get direction(): THREE.Vector3 { return this._direction }
-    set direction(direction: THREE.Vector3) { this._direction = direction }
+    private _direction!: Vec3Like;
+    get direction(): Vec3Like { return this._direction }
+    set direction(direction: Vec3Like) { this._direction = direction }
 }
 
 export class PossiblyBooleanExtrudeFactory extends PossiblyBooleanFactory<AbstractExtrudeFactory | MultiExtrudeFactory> implements ExtrudeParams, MultiplyableFactory {
@@ -197,8 +189,8 @@ export class PossiblyBooleanExtrudeFactory extends PossiblyBooleanFactory<Abstra
     @delegate.default(0) thickness1!: number;
     @delegate.default(0) thickness2!: number;
 
-    @delegate.get center!: THREE.Vector3;
-    @delegate.get direction!: THREE.Vector3;
+    @delegate.get center!: Vec3Like;
+    @delegate.get direction!: Vec3Like;
 
     get defaultOperationType() { return this.fantom.defaultOperationType }
 
@@ -251,8 +243,8 @@ export class MultiBooleanExtrudeFactory extends MultiGeometryFactory<PossiblyBoo
     @delegate.some get shouldRemoveOriginalItemOnCommit() { return true }
     @delegate.get isOverlapping!: boolean;
 
-    @delegate.get center!: THREE.Vector3;
-    @delegate.get direction!: THREE.Vector3;
+    @delegate.get center!: Vec3Like;
+    @delegate.get direction!: Vec3Like;
 }
 
 export class MultiExtrudeFactory extends MultiGeometryFactory<AbstractExtrudeFactory> implements ExtrudeParams {
@@ -274,8 +266,8 @@ export class MultiExtrudeFactory extends MultiGeometryFactory<AbstractExtrudeFac
     @delegate.default(0) thickness1!: number;
     @delegate.default(0) thickness2!: number;
 
-    @delegate.get center!: THREE.Vector3;
-    @delegate.get direction!: THREE.Vector3;
+    @delegate.get center!: Vec3Like;
+    @delegate.get direction!: Vec3Like;
 
     get defaultOperationType() { return this.factories[0].defaultOperationType }
 }

@@ -1,14 +1,14 @@
-import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
 import { getKernel } from '../../kernel';
+import { fromVec3, toVec3, type Vec3Like } from '../../kernel/types';
 import { HandleRef } from '../../kernel/smlib/handle-ref';
 import { CrossPointMemento, MementoOriginator } from '../History';
 import { Transaction } from './ContourManager';
 
 export interface InfiniteLineCurve {
     readonly kind: 'line';
-    readonly origin: THREE.Vector3;
-    readonly direction: THREE.Vector3;
+    readonly origin: Vec3Like;
+    readonly direction: Vec3Like;
 }
 
 export type CrossableCurve = HandleRef | InfiniteLineCurve;
@@ -21,71 +21,35 @@ function intersectInfiniteLines(
     a: InfiniteLineCurve,
     b: InfiniteLineCurve,
     tol = 1e-3,
-): { point: THREE.Vector3; tA: number; tB: number } | undefined {
-    const d1 = a.direction;
-    const d2 = b.direction;
-    const w = new THREE.Vector3().subVectors(a.origin, b.origin);
-    const bDot = d1.dot(d2);
-    const denom = 1 - bDot * bDot;
-    if (denom < 1e-10) return undefined; // parallel or collinear
-
-    const d = d1.dot(w);
-    const e = d2.dot(w);
-    const tA = (bDot * e - d) / denom;
-    const tB = (e - bDot * d) / denom;
-
-    const p1 = a.origin.clone().addScaledVector(d1, tA);
-    const p2 = b.origin.clone().addScaledVector(d2, tB);
-    if (p1.distanceTo(p2) > tol) return undefined;
-
-    return { point: p1.add(p2).multiplyScalar(0.5), tA, tB };
+): { point: Vec3Like; tA: number; tB: number } | undefined {
+    const res = getKernel().queries.intersectLines({
+        originA: toVec3(a.origin),
+        dirA: toVec3(a.direction),
+        originB: toVec3(b.origin),
+        dirB: toVec3(b.direction),
+        tolerance: tol,
+    });
+    if (!res.ok || res.value === null) return undefined;
+    return { point: fromVec3(res.value.point), tA: res.value.tA, tB: res.value.tB };
 }
 
 function intersectLineWithHandle(
     line: InfiniteLineCurve,
     curve: HandleRef,
     tol = 1e-3,
-): Array<{ point: THREE.Vector3; tLine: number; tCurve: number }> {
-    const kernel = getKernel();
-    const bboxRes = kernel.queries.getBoundingBox(curve.raw);
-    let center = line.origin.clone();
-    let halfLen = 1000;
-    if (bboxRes.ok) {
-        const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
-        const min = new THREE.Vector3(minX, minY, minZ);
-        const max = new THREE.Vector3(maxX, maxY, maxZ);
-        const boxCenter = min.clone().add(max).multiplyScalar(0.5);
-        const diag = min.distanceTo(max);
-        const proj = boxCenter.clone().sub(line.origin).dot(line.direction);
-        center = line.origin.clone().addScaledVector(line.direction, proj);
-        halfLen = Math.max(1000, diag * 5 + 10);
-    }
-
-    const start = center.clone().addScaledVector(line.direction, -halfLen);
-    const end = center.clone().addScaledVector(line.direction, halfLen);
-    const segRes = kernel.curves.createLine({
-        start: [start.x, start.y, start.z],
-        end: [end.x, end.y, end.z],
+): Array<{ point: Vec3Like; tLine: number; tCurve: number }> {
+    const res = getKernel().queries.intersectLineCurve({
+        origin: toVec3(line.origin),
+        direction: toVec3(line.direction),
+        curveHandle: curve.raw,
+        tolerance: tol,
     });
-    if (!segRes.ok) return [];
-
-    try {
-        const intRes = kernel.queries.intersectCurves({
-            curveA: segRes.value,
-            curveB: curve.raw,
-            tolerance: tol,
-        });
-        if (!intRes.ok) return [];
-        const results: Array<{ point: THREE.Vector3; tLine: number; tCurve: number }> = [];
-        for (const hit of intRes.value) {
-            const pt = new THREE.Vector3(hit.point[0], hit.point[1], hit.point[2]);
-            const tLine = pt.clone().sub(line.origin).dot(line.direction);
-            results.push({ point: pt, tLine, tCurve: hit.paramB });
-        }
-        return results;
-    } finally {
-        kernel.lifecycle.disposeHandle(segRes.value);
-    }
+    if (!res.ok) return [];
+    return res.value.map(hit => ({
+        point: fromVec3(hit.point),
+        tLine: hit.tLine,
+        tCurve: hit.tCurve,
+    }));
 }
 
 export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> {
@@ -181,7 +145,7 @@ export class CrossPointDatabase implements MementoOriginator<CrossPointMemento> 
                     touched.add(otherName);
                     for (const hit of intRes.value) {
                         crosses.add(new CrossPoint(
-                            new THREE.Vector3(hit.point[0], hit.point[1], hit.point[2]),
+                            fromVec3(hit.point),
                             new PointOnCurve(name, hit.paramA, 0, 1),
                             new PointOnCurve(otherName, hit.paramB, 0, 1),
                         ));
@@ -299,7 +263,7 @@ export class PointOnCurve {
 
 export class CrossPoint {
     constructor(
-        readonly position: THREE.Vector3,
+        readonly position: Vec3Like,
         readonly on1: PointOnCurve,
         readonly on2: PointOnCurve
     ) { }

@@ -1,4 +1,3 @@
-import * as THREE from "three";
 import Command from "../../command/Command";
 import * as visual from "../../visual_model/VisualModel";
 import { AbstractFreestyleMoveCommand, AbstractFreestyleRotateCommand, AbstractFreestyleScaleCommand } from "../translate/FreestyleTranslateCommand";
@@ -20,7 +19,7 @@ import { FreestyleScaleContourPointFactory, MoveContourPointFactory, RotateConto
 export class ModifyContourCommand extends Command {
     async execute(): Promise<void> {
         const selected = this.editor.selection.selected;
-        let curve = selected.curves.last!;
+        const curve = selected.curves.last!;
 
         const factory = new ModifyContourFactory(this.editor.db, this.editor.materials, this.editor.signals).resource(this);
         factory.originalItem = curve;
@@ -52,9 +51,7 @@ export class MoveControlPointCommand extends Command {
         move.originalItem = curve;
         move.contour = await move.prepare(curve);
 
-        const centroid = new THREE.Vector3();
-        for (const point of points) centroid.add(point.position);
-        centroid.divideScalar(points.length);
+        const centroid = this.computeCentroid(points);
 
         const dialog = new MoveDialog(move, editor.signals);
         const gizmo = new MoveGizmo(move, editor);
@@ -97,7 +94,6 @@ export class FreestyleMoveControlPointCommand extends AbstractFreestyleMoveComma
     }
 }
 
-
 export class RotateControlPointCommand extends Command {
     async execute(): Promise<void> {
         const { editor } = this;
@@ -105,10 +101,7 @@ export class RotateControlPointCommand extends Command {
         const points = [...selected.controlPoints];
         const curve = points[0].parentItem;
 
-        const centroid = new THREE.Vector3();
-        for (const point of points)
-            centroid.add(point.position);
-        centroid.divideScalar(points.length);
+        const centroid = this.computeCentroid(points);
 
         const rotate = new RotateContourPointFactory(editor.db, editor.materials, editor.signals).resource(this);
         rotate.controlPoints = points;
@@ -124,7 +117,7 @@ export class RotateControlPointCommand extends Command {
             await rotate.update();
         }).resource(this).then(() => this.finish(), () => this.cancel());
 
-        gizmo.position.copy(centroid);
+        gizmo.setPosition(centroid);
         gizmo.execute(params => {
             rotate.update();
         }).resource(this);
@@ -166,9 +159,7 @@ export class ScaleControlPointCommand extends Command {
         const points = [...selected.controlPoints];
         const curve = points[0].parentItem;
 
-        const centroid = new THREE.Vector3();
-        for (const point of points) centroid.add(point.position);
-        centroid.divideScalar(points.length);
+        const centroid = this.computeCentroid(points);
 
         const scale = new ScaleContourPointFactory(this.editor.db, this.editor.materials, this.editor.signals).resource(this);
         scale.controlPoints = points;
@@ -185,7 +176,7 @@ export class ScaleControlPointCommand extends Command {
             gizmo.render(params);
         }).resource(this).then(() => this.finish(), () => this.cancel());
 
-        gizmo.position.copy(centroid);
+        gizmo.setPosition(centroid);
         gizmo.execute(params => {
             scale.update();
         }).resource(this);
@@ -210,11 +201,6 @@ export class FreestyleScaleControlPointCommand extends AbstractFreestyleScaleCom
         const { editor, editor: { selection: { selected } } } = this;
         const points = [...selected.controlPoints];
         const curve = points[0].parentItem;
-
-        const centroid = new THREE.Vector3();
-        for (const point of points)
-            centroid.add(point.position);
-        centroid.divideScalar(points.length);
 
         const scale = new FreestyleScaleContourPointFactory(editor.db, editor.materials, editor.signals).resource(this);
         scale.controlPoints = points;

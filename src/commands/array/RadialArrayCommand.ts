@@ -1,7 +1,7 @@
-import * as THREE from "three";
 import Command from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
 import { PointPicker } from "../../command/point-picker/PointPicker";
+import { V3_Z, v3ApplyQuat, v3Len, v3Norm, v3Sub } from "../../kernel/math";
 import { RadialArrayFactory } from "./ArrayFactory";
 import { ArrayKeyboardGizmo } from "./ArrayKeyboardGizmo";
 import { RadialArrayDialog } from "./RadialArrayDialog";
@@ -29,8 +29,7 @@ export class RadialArrayCommand extends Command {
         if (selected.solids.size > 0) array.solid = selected.solids.first;
         else if (selected.curves.size > 0) array.curve = selected.curves.first;
 
-        bbox.setFromObject(array.object);
-        const centroid = bbox.getCenter(new THREE.Vector3());
+        const centroid = this.computeCentroid([array.object]);
 
         const { point: p1, info: { constructionPlane, orientation, isOrthoMode } } = await dialog.prompt("Select center point", () => {
             const pointPicker = new PointPicker(this.editor);
@@ -51,12 +50,12 @@ export class RadialArrayCommand extends Command {
             array.update();
         }).resource(this);
 
-        const step1 = centroid.sub(p1);
-        array.step1 = step1.length();
-        array.dir1 = step1.normalize();
+        const step1 = v3Sub(centroid, p1);
+        array.step1 = v3Len(step1);
+        array.dir1 = v3Norm(step1);
         array.dir2 = isOrthoMode
-            ? constructionPlane.n.clone().normalize()
-            : normal.set(0, 0, 1).applyQuaternion(orientation);
+            ? v3Norm(constructionPlane.n)
+            : v3ApplyQuat(V3_Z, orientation);
         array.center = p1;
 
         dialog.render();
@@ -68,6 +67,3 @@ export class RadialArrayCommand extends Command {
         this.editor.selection.selected.add(items);
     }
 }
-
-const normal = new THREE.Vector3(0, 0, 1);
-const bbox = new THREE.Box3();

@@ -1,10 +1,10 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
+import { degToRad, radToDeg, v3, v3Clone, v3Norm } from '../../kernel/math';
 import { delegate } from '../../command/FactoryBuilder';
 import { GeometryFactory, PhantomInfo } from '../../command/GeometryFactory';
 import { MaterialOverride } from "../../editor/DatabaseLike";
-import { composeMainName, inst2curve, toArray, unit } from '../../util/Conversion';
+import { toArray } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 import { MultiBooleanFactory, phantom_blue, phantom_green, phantom_red } from '../boolean/BooleanFactory';
 import { PossiblyBooleanFactory } from '../boolean/PossiblyBooleanFactory';
@@ -26,9 +26,9 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
     }
 
     angle = 0;
-    get degrees() { return THREE.MathUtils.radToDeg(this.angle) }
+    get degrees() { return radToDeg(this.angle) }
     set degrees(degrees: number) {
-        this.angle = THREE.MathUtils.degToRad(degrees);
+        this.angle = degToRad(degrees);
     }
 
     private _vertexCount = 0;
@@ -44,8 +44,8 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
     protected _spine!: { view: visual.SpaceInstance<visual.Curve3D>; model: gk.Curve3D; };
     get spine(): visual.SpaceInstance<visual.Curve3D> { return this._spine.view; }
     private _spineHandle?: HandleRef;
-    private _kernelOrigin = new THREE.Vector3();
-    private _kernelDir = new THREE.Vector3(0, 0, 1);
+    private _kernelOrigin: Vec3Like = v3();
+    private _kernelDir: Vec3Like = v3(0, 0, 1);
     set spine(spine: visual.SpaceInstance<visual.Curve3D> | gk.Curve3D) {
         const lookedUp = spine instanceof visual.SpaceInstance ? this.db.lookup(spine) : spine;
         if ((lookedUp as unknown) instanceof HandleRef) {
@@ -54,16 +54,16 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
             this._spine = { view: (spine instanceof visual.SpaceInstance ? spine : undefined) as any, model: lookedUp as any };
             const ev = getKernel().curves.evaluateCurve({ handle: ref.raw, t: 0 });
             if (ev.ok) {
-                this._kernelOrigin.set(ev.value.point[0], ev.value.point[1], ev.value.point[2]);
-                this._kernelDir.set(ev.value.tangent[0], ev.value.tangent[1], ev.value.tangent[2]).normalize();
+                this._kernelOrigin = v3(ev.value.point[0], ev.value.point[1], ev.value.point[2]);
+                this._kernelDir = v3Norm(v3(ev.value.tangent[0], ev.value.tangent[1], ev.value.tangent[2]));
             }
             return;
         }
         throw new Error("SMLib spine handle required for PipeFactory");
     }
 
-    get origin() { return this._kernelOrigin.clone() }
-    get direction() { return this._kernelDir.clone() }
+    get origin(): Vec3Like { return v3Clone(this._kernelOrigin) }
+    get direction(): Vec3Like { return v3Clone(this._kernelDir) }
 
     async calculate() {
         if (!this._spineHandle) {
@@ -97,12 +97,9 @@ export class PossiblyBooleanPipeFactory extends PossiblyBooleanFactory<PipeFacto
 
     @delegate spine!: visual.SpaceInstance<visual.Curve3D>;
 
-    @delegate.get origin!: THREE.Vector3;
-    @delegate.get direction!: THREE.Vector3;
+    @delegate.get origin!: Vec3Like;
+    @delegate.get direction!: Vec3Like;
 
-    // NOTE: the following functions don't check for intersection, and therefore are faster in some particularly
-    // nasty cases
-    
     async calculatePhantoms(): Promise<PhantomInfo[]> {
         if (this.targets.length === 0 || this.newBody) return [];
 

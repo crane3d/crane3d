@@ -65,4 +65,38 @@ bool TransformBrep(
     MappedError& outError
 );
 
+
+bool CreateBoxFromCornersBrep(
+    const Vec3& p1,
+    const Vec3& p2,
+    const Vec3& p3,
+    const Vec3& p4,
+    SmBrep*& outBrep,
+    MappedError& outError
+);
+
+bool CreateCylinderFromPointsBrep(
+    const Vec3& baseCenter,
+    const Vec3& radiusPoint,
+    const Vec3& heightPoint,
+    SmBrep*& outBrep,
+    MappedError& outError
+);
+
+std::array<double, 16> MakeTranslationMat4(const Vec3& delta);
+std::array<double, 16> MakeRotationAxisMat4(const Vec3& pivot, const Vec3& axis, double angleRad);
+std::array<double, 16> MakeScaleMat4(const Vec3& pivot, const Vec3& scale);
+std::array<double, 16> MakePlaceMat4(
+    const Vec3& fromOrigin,
+    const Vec3& fromX,
+    const Vec3& fromZ,
+    const Vec3& toOrigin,
+    const Vec3& toX,
+    const Vec3& toZ,
+    double scale,
+    bool flip,
+    double offset,
+    double angleRad
+);
+
 }  // namespace crane::smlib

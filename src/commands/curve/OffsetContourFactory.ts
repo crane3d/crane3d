@@ -1,6 +1,6 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, type RawHandle, type Vec3 } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type RawHandle, type Vec3, type Vec3Like } from '../../kernel/index';
+import { v3, v3Cross, v3LenSq, v3Norm } from '../../kernel/math';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
 import { ConstructionPlane, ConstructionPlaneSnap } from "../../editor/snaps/ConstructionPlaneSnap";
 import * as visual from '../../visual_model/VisualModel';
@@ -27,14 +27,14 @@ export default class OffsetCurveFactory extends GeometryFactory {
     set curve(c: visual.SpaceInstance<visual.Curve3D>) { this.offsetCurve.curve = c }
     set edges(edges: visual.CurveEdge[]) { this.offsetCurve.edges = edges }
 
-    get center() {
+    get center(): Vec3Like {
         const { offsetCurve, offsetFace } = this;
         if (offsetCurve.hasCurve) return offsetCurve.center;
         if (offsetFace.hasCurve) return offsetFace.center;
         throw new ValidationError("no face or curve");
     }
 
-    get normal() {
+    get normal(): Vec3Like {
         const { offsetCurve, offsetFace } = this;
         if (offsetCurve.hasCurve) return offsetCurve.normal;
         if (offsetFace.hasCurve) return offsetFace.normal;
@@ -52,11 +52,11 @@ export default class OffsetCurveFactory extends GeometryFactory {
 export class OffsetFaceFactory extends GeometryFactory {
     distance = 0;
 
-    _center = new THREE.Vector3();
-    get center() { return this._center }
+    _center: Vec3Like = v3();
+    get center(): Vec3Like { return this._center }
 
-    _normal = new THREE.Vector3(0, 0, 1);
-    get normal() { return this._normal }
+    _normal: Vec3Like = v3(0, 0, 1);
+    get normal(): Vec3Like { return this._normal }
 
     get hasCurve() { return this.solidHandle !== undefined }
 
@@ -73,12 +73,14 @@ export class OffsetFaceFactory extends GeometryFactory {
         this.faceId = face.faceId ?? face.index;
         const infoRes = getKernel().queries.getFaceInfo(solidRef.raw, this.faceId);
         if (infoRes.ok) {
-            this._center = new THREE.Vector3(...infoRes.value.centroid);
-            this._normal = new THREE.Vector3(...infoRes.value.normalAtCentroid).normalize();
+            this._center = v3(...infoRes.value.centroid);
+            this._normal = v3Norm(v3(...infoRes.value.normalAtCentroid));
         } else {
-            const bbox = face.boundingBox ?? new THREE.Box3();
-            this._center = bbox.getCenter(new THREE.Vector3());
-            this._normal = new THREE.Vector3(0, 0, 1);
+            const bbox = face.boundingBox;
+            this._center = bbox
+                ? v3((bbox.min.x + bbox.max.x) * 0.5, (bbox.min.y + bbox.max.y) * 0.5, (bbox.min.z + bbox.max.z) * 0.5)
+                : v3();
+            this._normal = v3(0, 0, 1);
         }
         const solid = face.parentItem;
         const edges: visual.CurveEdge[] = [];
@@ -96,7 +98,7 @@ export class OffsetFaceFactory extends GeometryFactory {
         const kernel = getKernel();
         const solidRaw = this.solidHandle.raw;
         const dist = this.distance;
-        const normal = this._normal.clone().normalize();
+        const normal = v3Norm(this._normal);
         const edgeIds = this.boundaryEdges.map(e => e.edgeId ?? e.index);
 
         const ref = await getKernelQueue().enqueue(() => {
@@ -138,11 +140,11 @@ export class OffsetSpaceCurveFactory extends GeometryFactory {
     constructionPlane: ConstructionPlane = new ConstructionPlaneSnap();
     distance = 0;
 
-    private _center = new THREE.Vector3();
-    get center() { return this._center }
+    private _center: Vec3Like = v3();
+    get center(): Vec3Like { return this._center }
 
-    private _normal = new THREE.Vector3(0, 0, 1);
-    get normal() { return this._normal }
+    private _normal: Vec3Like = v3(0, 0, 1);
+    get normal(): Vec3Like { return this._normal }
 
     get hasCurve() { return this.curveHandle !== undefined }
 
@@ -163,22 +165,18 @@ export class OffsetSpaceCurveFactory extends GeometryFactory {
         this._normal = normal;
     }
 
-    private getCenterAndNormal(handle: HandleRef) {
+    private getCenterAndNormal(handle: HandleRef): { center: Vec3Like; normal: Vec3Like } {
         const kernel = getKernel();
         const evMid = kernel.curves.evaluateCurve({ handle: handle.raw, t: 0.5 });
-        const planeN = this.constructionPlane.n.clone().normalize();
+        const planeN = v3Norm(this.constructionPlane.n);
         if (evMid.ok) {
-            const center = new THREE.Vector3(...evMid.value.point);
-            const tangent = new THREE.Vector3(...evMid.value.tangent).normalize();
-            const normal = tangent.clone().cross(planeN);
-            if (normal.lengthSq() > 1e-8) {
-                normal.normalize();
-            } else {
-                normal.copy(planeN);
-            }
+            const center = v3(...evMid.value.point);
+            const tangent = v3Norm(v3(...evMid.value.tangent));
+            const cross = v3Cross(tangent, planeN);
+            const normal = v3LenSq(cross) > 1e-8 ? v3Norm(cross) : planeN;
             return { center, normal };
         }
-        return { center: new THREE.Vector3(), normal: planeN };
+        return { center: v3(), normal: planeN };
     }
 
     set edges(edges: visual.CurveEdge[]) {
@@ -216,7 +214,7 @@ export class OffsetSpaceCurveFactory extends GeometryFactory {
         const kernel = getKernel();
         const handleRaw = this.curveHandle.raw;
         const dist = this.distance;
-        const planeN = this.constructionPlane.n.clone().normalize();
+        const planeN = v3Norm(this.constructionPlane.n);
 
         const ref = await getKernelQueue().enqueue(() => {
             if (Math.abs(dist) < 1e-9) {

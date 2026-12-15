@@ -46,19 +46,19 @@ export class ModifyContourGizmo extends CompositeGizmo<ModifyContourParams> {
         for (const [i, segment] of params.segmentAngles.entries()) {
             const gizmo = segments[i];
             gizmo.relativeScale.setScalar(0.5);
-            quat.setFromUnitVectors(Y, segment.normal);
+            quat.setFromUnitVectors(Y, new THREE.Vector3(segment.normal.x, segment.normal.y, segment.normal.z));
             gizmo.quaternion.copy(quat);
-            gizmo.position.copy(segment.origin);
+            gizmo.position.set(segment.origin.x, segment.origin.y, segment.origin.z);
         }
 
         const centroid = new THREE.Vector3();
         for (const [i, corner] of params.cornerAngles.entries()) {
             const gizmo = corners[i];
             gizmo.relativeScale.setScalar(0.8);
-            quat.setFromUnitVectors(Y, corner.tau.cross(corner.axis));
+            quat.setFromUnitVectors(Y, new THREE.Vector3(corner.tau.x, corner.tau.y, corner.tau.z).cross(new THREE.Vector3(corner.axis.x, corner.axis.y, corner.axis.z)));
             gizmo.quaternion.copy(quat);
-            gizmo.position.copy(corner.origin);
-            centroid.add(corner.origin);
+            gizmo.position.set(corner.origin.x, corner.origin.y, corner.origin.z);
+            centroid.add(new THREE.Vector3(corner.origin.x, corner.origin.y, corner.origin.z));
         }
 
         if (params.cornerAngles.length > 0) {

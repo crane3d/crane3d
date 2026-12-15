@@ -1,8 +1,7 @@
-import * as THREE from 'three';
 import Command from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
+import { V3_Y } from "../../kernel/math";
 import { SelectionMode } from '../../selection/SelectionModeSet';
-import { Y } from '../../util/Constants';
 import { PossiblyBooleanKeyboardGizmo } from "../boolean/BooleanKeyboardGizmo";
 import { PipeDialog } from "./PipeDialog";
 import { PossiblyBooleanPipeFactory } from "./PipeFactory";
@@ -41,8 +40,8 @@ export class PipeCommand extends Command {
             await pipe.update();
         })();
 
-        gizmo.position.copy(pipe.origin);
-        gizmo.quaternion.setFromUnitVectors(Y, pipe.direction);
+        gizmo.setPosition(pipe.origin);
+        gizmo.alignToAxis(pipe.direction, V3_Y);
         gizmo.execute(params => {
             pipe.update();
             dialog.render();

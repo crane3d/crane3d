@@ -1,6 +1,7 @@
 import Command from "../../command/Command";
 import { PointPicker } from "../../command/point-picker/PointPicker";
 import { AxisSnap } from "../../editor/snaps/AxisSnap";
+import { v3Dist } from "../../kernel/math";
 import * as visual from "../../visual_model/VisualModel";
 import { PossiblyBooleanKeyboardGizmo } from "../boolean/BooleanKeyboardGizmo";
 import { PossiblyBooleanSphereFactory } from './SphereFactory';
@@ -21,7 +22,7 @@ export class SphereCommand extends Command {
         keyboard.prepare(sphere).resource(this);
 
         await pointPicker.execute(({ point: p2 }) => {
-            const radius = p1.distanceTo(p2);
+            const radius = v3Dist(p1, p2);
             sphere.radius = radius;
             sphere.update();
             keyboard.toggle(sphere.isOverlapping);

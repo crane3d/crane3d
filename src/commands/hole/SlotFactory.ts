@@ -1,9 +1,8 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type QuatLike, type Vec3Like } from '../../kernel/index';
+import { V3_Z, degToRad, radToDeg, v3, v3ApplyQuat, v3Norm } from '../../kernel/math';
 import { derive } from "../../command/FactoryBuilder";
 import { GeometryFactory, ValidationError } from "../../command/GeometryFactory";
-import { composeMainName, unit } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
 
 export interface HoleParams {
@@ -20,7 +19,7 @@ export interface SlotParams extends HoleParams {
     bottomWidth: number;
     bottomDepth: number;
     type: gk.SlotType;
-    orientation: THREE.Quaternion;
+    orientation: QuatLike;
 }
 
 abstract class HoleFactory extends GeometryFactory implements HoleParams {
@@ -52,8 +51,8 @@ export class SlotFactory extends HoleFactory implements SlotParams {
     @derive(visual.Face) get face(): visual.Face { throw '' }
     set face(face: visual.Face | gk.Face) { }
 
-    p1!: THREE.Vector3;
-    p2!: THREE.Vector3;
+    p1!: Vec3Like;
+    p2!: Vec3Like;
 
     width = 0.5;
     depth = 0.1;
@@ -62,108 +61,40 @@ export class SlotFactory extends HoleFactory implements SlotParams {
     bottomWidth = 0.5;
     bottomDepth = 0.5;
     type = gk.SlotType.Rectangular;
-    orientation!: THREE.Quaternion;
+    orientation!: QuatLike;
 
-    get tailAngleDegrees() { return THREE.MathUtils.radToDeg(this.tailAngle) }
+    get tailAngleDegrees() { return radToDeg(this.tailAngle) }
     set tailAngleDegrees(degrees: number) {
-        this.tailAngle = THREE.MathUtils.degToRad(degrees);
+        this.tailAngle = degToRad(degrees);
     }
-
 
     protected override async calculateKernel(solidRef: HandleRef): Promise<gk.Solid> {
         const kernel = getKernel();
         const { p1, p2, width, depth, floorRadius, orientation } = this;
-        let normal = new THREE.Vector3(0, 0, 1).applyQuaternion(orientation).normalize();
+        let normal = v3Norm(v3ApplyQuat(V3_Z, orientation));
         const faceView = this._face?.view;
+        let faceId: number | undefined;
         if (faceView !== undefined) {
-            const faceInfo = kernel.queries.getFaceInfo(solidRef.raw, faceView.index);
+            faceId = faceView.faceId ?? faceView.index;
+            const faceInfo = kernel.queries.getFaceInfo(solidRef.raw, faceId);
             if (faceInfo.ok) {
                 const fn = faceInfo.value.normalAtCentroid;
-                normal = new THREE.Vector3(fn[0], fn[1], fn[2]).normalize();
+                normal = v3Norm(v3(fn[0], fn[1], fn[2]));
             }
         }
-        const yDir = p2.clone().sub(p1);
-        const halfLen = yDir.length();
-        const slotLen = Math.max(1e-4, halfLen * 2);
-        const slotWidth = Math.max(1e-4, width);
-        const slotDepth = Math.max(1e-4, depth);
-        const yAxis = halfLen > 1e-9 ? yDir.normalize() : new THREE.Vector3(0, 1, 0);
-        const xAxis = new THREE.Vector3().crossVectors(yAxis, normal).normalize();
 
         const resRef = await getKernelQueue().enqueue(() => {
-            // Create slot profile rectangle at p1, shifted slightly outward along outward face normal for clean boolean subtract
-            const overlap = 1e-3;
-            const center: [number, number, number] = [
-                p1.x + normal.x * overlap,
-                p1.y + normal.y * overlap,
-                p1.z + normal.z * overlap,
-            ];
-            const rectRes = kernel.curves.createRectangle({
-                center,
-                normal: [normal.x, normal.y, normal.z],
-                xAxis: [xAxis.x, xAxis.y, xAxis.z],
-                width: slotWidth,
-                height: slotLen,
+            const res = kernel.solids.createSlotOnFace({
+                targetHandle: solidRef.raw,
+                faceId: faceId ?? 0,
+                p1: [p1.x, p1.y, p1.z],
+                p2: [p2.x, p2.y, p2.z],
+                width: Math.max(1e-4, width),
+                depth: Math.max(1e-4, depth),
+                floorRadius: Math.max(0, floorRadius),
             });
-            if (!rectRes.ok) throw new Error(rectRes.error.message);
-            const extRes = kernel.solids.extrude({
-                profileHandle: rectRes.value,
-                direction: [-normal.x, -normal.y, -normal.z],
-                distance: slotDepth + overlap,
-                capEnds: true,
-            });
-            kernel.lifecycle.disposeHandle(rectRes.value);
-            if (!extRes.ok) throw new Error(extRes.error.message);
-
-            const subRes = kernel.solids.booleanSubtract({
-                target: solidRef.raw,
-                tools: [extRes.value.handle],
-            });
-            kernel.lifecycle.disposeHandle(extRes.value.handle);
-            if (!subRes.ok) throw new Error(subRes.error.message);
-
-            let currentHandle = subRes.value.handle;
-            if (floorRadius > 1e-6) {
-                const effRadius = Math.min(floorRadius, slotDepth * 0.45, slotWidth * 0.45);
-                if (effRadius > 1e-6) {
-                    // Find interior bottom edges of the slot (at depth ~ slotDepth along -normal from p1)
-                    const floorEdgeIds: number[] = [];
-                    const changes = subRes.value.changes as { createdEdgeIds?: number[]; createdEdges?: number[] } | undefined;
-                    const createdEdgeIds = changes?.createdEdgeIds ?? changes?.createdEdges ?? [];
-                    for (const eid of createdEdgeIds) {
-                        const einfo = kernel.queries.getEdgeInfo(currentHandle, eid);
-                        if (!einfo.ok) continue;
-                        const s = einfo.value.startPoint;
-                        const e = einfo.value.endPoint;
-                        const ds = -( (s[0] - p1.x) * normal.x + (s[1] - p1.y) * normal.y + (s[2] - p1.z) * normal.z );
-                        const de = -( (e[0] - p1.x) * normal.x + (e[1] - p1.y) * normal.y + (e[2] - p1.z) * normal.z );
-                        if (Math.abs(ds - slotDepth) < 1e-3 && Math.abs(de - slotDepth) < 1e-3) {
-                            // Check edge is an interior slot wall-to-floor edge (at +/- slotWidth/2 along xAxis, parallel to yAxis)
-                            const xs = (s[0] - p1.x) * xAxis.x + (s[1] - p1.y) * xAxis.y + (s[2] - p1.z) * xAxis.z;
-                            const dir = new THREE.Vector3(e[0] - s[0], e[1] - s[1], e[2] - s[2]);
-                            if (
-                                Math.abs(Math.abs(xs) - slotWidth / 2) < 1e-3 &&
-                                dir.length() > 1e-4 &&
-                                Math.abs(dir.normalize().dot(yAxis)) > 0.99
-                            ) {
-                                floorEdgeIds.push(eid);
-                            }
-                        }
-                    }
-                    if (floorEdgeIds.length > 0) {
-                        const filRes = kernel.solids.filletEdges({
-                            handle: currentHandle,
-                            edgeIds: floorEdgeIds,
-                            radius: effRadius,
-                        });
-                        if (filRes.ok) {
-                            kernel.lifecycle.disposeHandle(currentHandle);
-                            currentHandle = filRes.value.handle;
-                        }
-                    }
-                }
-            }
-            return new HandleRef(currentHandle, (h) => { kernel.lifecycle.disposeHandle(h); });
+            if (!res.ok) throw new Error(res.error.message);
+            return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
         return resRef as unknown as gk.Solid;
     }

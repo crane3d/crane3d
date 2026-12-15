@@ -71,7 +71,7 @@ export class MirrorGizmo extends CompositeGizmo<MirrorParams> {
         const set = (mirrorQ: THREE.Quaternion, moveQ: THREE.Quaternion) => () => {
             this.move.value = params.move = 0;
             params.origin = new THREE.Vector3();
-            move.position.copy(params.origin);
+            move.position.set(params.origin.x, params.origin.y, params.origin.z);
             params.quaternion = mirrorQ.clone();
             move.quaternion.copy(moveQ);
             this.move.visible = true;
@@ -86,7 +86,7 @@ export class MirrorGizmo extends CompositeGizmo<MirrorParams> {
 
         this.addGizmo(move, delta => {
             params.move = delta;
-            move.position.copy(params.origin).add(params.normal.clone().multiplyScalar(delta));
+            move.position.set(params.origin.x + params.normal.x * delta, params.origin.y + params.normal.y * delta, params.origin.z + params.normal.z * delta);
         });
 
         return super.execute(cb, mode);
@@ -95,8 +95,8 @@ export class MirrorGizmo extends CompositeGizmo<MirrorParams> {
     render(params: MirrorParams) {
         this.move.value = params.move;
         this.move.visible = true;
-        this.move.position.copy(params.origin);
-        this.move.quaternion.setFromUnitVectors(Y, params.normal);
+        this.move.position.set(params.origin.x, params.origin.y, params.origin.z);
+        this.move.quaternion.setFromUnitVectors(Y, new THREE.Vector3(params.normal.x, params.normal.y, params.normal.z));
     }
 
     get shouldRescaleOnZoom() { return false }

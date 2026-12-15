@@ -1,6 +1,6 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, HandleRef } from '../../kernel/index';
+import { getKernel, HandleRef, type RawHandle, type Vec3Like } from '../../kernel/index';
+import { v3, v3Norm } from '../../kernel/math';
 import { GeometryFactory } from '../../command/GeometryFactory';
 import * as visual from '../../visual_model/VisualModel';
 
@@ -20,27 +20,40 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
     protected surface!: gk.Surface;
     protected contours2d: gk.Contour[] = [];
     protected curves3d: gk.Curve3D[] = [];
-    protected _center = new THREE.Vector3();
+    protected _center: Vec3Like = v3();
     protected kernelProfileHandle?: HandleRef;
     protected kernelFaceId?: number;
-    protected _faceNormal?: THREE.Vector3;
+    protected _faceNormal?: Vec3Like;
 
     protected _placement!: gk.Placement3D;
     get placement() { return this._placement; }
+
+    private computeCenterFromHandles(handles: RawHandle[]) {
+        if (handles.length === 0) return;
+        const bboxRes = getKernel().queries.getCombinedBoundingBox(handles);
+        if (bboxRes.ok) {
+            const [cx, cy, cz] = bboxRes.value.center;
+            this._center = v3(cx, cy, cz);
+        }
+    }
 
     private _curves!: visual.SpaceInstance<visual.Curve3D>[];
     get curves() { return this._curves; }
     set curves(curves: visual.SpaceInstance<visual.Curve3D>[]) {
         if (curves.length === 0) return;
         this._curves = curves;
-        const firstHandle = this.db.lookupHandle?.(curves[0]) ?? (this.db.lookup(curves[0]) as unknown as HandleRef | undefined);
-        if (firstHandle instanceof HandleRef) {
-            this.kernelProfileHandle = firstHandle;
-            this.kernelFaceId = undefined;
+        const rawHandles: RawHandle[] = [];
+        for (const curve of curves) {
+            const h = this.db.lookupHandle?.(curve) ?? (this.db.lookup(curve) as unknown as HandleRef | undefined);
+            if (h instanceof HandleRef) {
+                if (this.kernelProfileHandle === undefined) {
+                    this.kernelProfileHandle = h;
+                    this.kernelFaceId = undefined;
+                }
+                rawHandles.push(h.raw);
+            }
         }
-        const bbox = new THREE.Box3();
-        for (const curve of curves) bbox.expandByObject(curve);
-        this._center = bbox.getCenter(new THREE.Vector3());
+        this.computeCenterFromHandles(rawHandles);
     }
 
     set region(region: visual.PlaneInstance<visual.Region>) {
@@ -52,14 +65,18 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
     set regions(regions: visual.PlaneInstance<visual.Region>[]) {
         if (regions.length === 0) return;
         this._regions = regions;
-        const firstHandle = this.db.lookupHandle?.(regions[0]) ?? (this.db.lookup(regions[0]) as unknown as HandleRef | undefined);
-        if (firstHandle instanceof HandleRef) {
-            this.kernelProfileHandle = firstHandle;
-            this.kernelFaceId = undefined;
+        const rawHandles: RawHandle[] = [];
+        for (const region of regions) {
+            const h = this.db.lookupHandle?.(region) ?? (this.db.lookup(region) as unknown as HandleRef | undefined);
+            if (h instanceof HandleRef) {
+                if (this.kernelProfileHandle === undefined) {
+                    this.kernelProfileHandle = h;
+                    this.kernelFaceId = undefined;
+                }
+                rawHandles.push(h.raw);
+            }
         }
-        const bbox = new THREE.Box3();
-        for (const region of regions) bbox.expandByObject(region);
-        this._center = bbox.getCenter(new THREE.Vector3());
+        this.computeCenterFromHandles(rawHandles);
     }
 
     private _face!: visual.Face;
@@ -74,15 +91,23 @@ export abstract class SweepFactory extends GeometryFactory implements SweptParam
             if (infoRes.ok) {
                 const c = infoRes.value.centroid;
                 const n = infoRes.value.normalAtCentroid;
-                this._center = new THREE.Vector3(c[0], c[1], c[2]);
-                this._faceNormal = new THREE.Vector3(n[0], n[1], n[2]).normalize();
+                this._center = v3(c[0], c[1], c[2]);
+                this._faceNormal = v3Norm(v3(n[0], n[1], n[2]));
             } else {
-                const bbox = face.boundingBox ?? new THREE.Box3();
-                this._center = bbox.getCenter(new THREE.Vector3());
-                this._faceNormal = new THREE.Vector3(0, 0, 1);
+                const bbox = face.boundingBox;
+                if (bbox) {
+                    this._center = v3(
+                        (bbox.min.x + bbox.max.x) * 0.5,
+                        (bbox.min.y + bbox.max.y) * 0.5,
+                        (bbox.min.z + bbox.max.z) * 0.5
+                    );
+                } else {
+                    this._center = v3();
+                }
+                this._faceNormal = v3(0, 0, 1);
             }
         }
     }
 
-    get center(): THREE.Vector3 { return this._center; }
+    get center(): Vec3Like { return this._center; }
 }

@@ -1,5 +1,6 @@
 import { CompositeDisposable, Disposable } from "event-kit";
 import * as THREE from "three";
+import type { QuatLike, Vec3Like } from "../kernel/types";
 import CommandRegistry from "../components/atom/CommandRegistry";
 import { Viewport } from "../components/viewport/Viewport";
 import { DatabaseLike } from "../editor/DatabaseLike";
@@ -75,6 +76,22 @@ export abstract class AbstractGizmo<I> extends Helper implements Executable<I, v
 
         this.picker.visible = false; // The picker is only a mouse target; should never be rendered
         this.add(this.handle, this.picker);
+    }
+
+    alignToAxis(axis: Vec3Like, defaultAxis: Vec3Like = { x: 0, y: 0, z: 1 }) {
+        const from = new THREE.Vector3(defaultAxis.x, defaultAxis.y, defaultAxis.z).normalize();
+        const to = new THREE.Vector3(axis.x, axis.y, axis.z);
+        if (to.lengthSq() > 1e-12) {
+            this.quaternion.setFromUnitVectors(from, to.normalize());
+        }
+    }
+
+    setPosition(pos: Vec3Like) {
+        this.position.set(pos.x, pos.y, pos.z);
+    }
+
+    setOrientation(q: QuatLike) {
+        this.quaternion.set(q.x, q.y, q.z, q.w);
     }
 
     onPointerEnter(intersector: Intersector) { }

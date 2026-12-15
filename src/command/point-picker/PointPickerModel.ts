@@ -178,7 +178,7 @@ export class PointPickerModel {
         into.push(axis); other.push(axis);
         const crosses = this.addAxisCrosses(axis);
         for (const cross of crosses) {
-            if (cross.position.manhattanDistanceTo(axis.o) < 10e-3)
+            if (Math.abs(cross.position.x - axis.o.x) + Math.abs(cross.position.y - axis.o.y) + Math.abs(cross.position.z - axis.o.z) < 10e-3)
                 continue;
             const antecedentAxis = this.cross2axis.get(cross.on2.id);
             if (antecedentAxis !== undefined) {

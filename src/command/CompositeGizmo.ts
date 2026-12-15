@@ -1,5 +1,6 @@
 import { CompositeDisposable, Disposable } from "event-kit";
 import * as THREE from "three";
+import type { QuatLike, Vec3Like } from "../kernel/types";
 import { CancellablePromise } from "../util/CancellablePromise";
 import { Helper } from "../util/Helpers";
 import { AbstractGizmo, EditorLike, GizmoLike, Mode } from "./AbstractGizmo";
@@ -81,5 +82,22 @@ export abstract class CompositeGizmo<P> extends Helper implements GizmoLike<P, v
     start(command: string) {
         const event = new CustomEvent(command, { bubbles: true });
         this.editor.activeViewport?.renderer.domElement.dispatchEvent(event);
+    }
+
+    setPosition(pos: Vec3Like) {
+        this.position.set(pos.x, pos.y, pos.z);
+    }
+
+    setOrientation(q: QuatLike) {
+        this.quaternion.set(q.x, q.y, q.z, q.w);
+    }
+
+    alignToAxis(axis: Vec3Like, defaultAxis: Vec3Like = { x: 0, y: 0, z: 1 }) {
+        const from = new THREE.Vector3(defaultAxis.x, defaultAxis.y, defaultAxis.z).normalize();
+        const to = new THREE.Vector3(axis.x, axis.y, axis.z);
+        if (to.lengthSq() > 1e-12) {
+            to.normalize();
+            this.quaternion.setFromUnitVectors(from, to);
+        }
     }
 }

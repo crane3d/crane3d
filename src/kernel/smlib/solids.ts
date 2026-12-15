@@ -173,4 +173,24 @@ export class SmlibSolids implements IKernelSolids {
     }): KernelResult<SolidOperationOutput> {
         return this.binding.draftFaces(params);
     }
+
+    cutBrepByCurve(params: { readonly targetHandle: RawHandle; readonly curveHandle: RawHandle; readonly extrudeDirHint?: Vec3; readonly keepBoth?: boolean }): KernelResult<SolidOperationOutput[]> {
+        return this.binding.cutBrepByCurve(params);
+    }
+
+    imprintBrepByPlane(params: { readonly targetHandle: RawHandle; readonly faceIds?: readonly number[]; readonly planeOrigin: Vec3; readonly planeNormal: Vec3 }): KernelResult<SolidOperationOutput> {
+        return this.binding.imprintBrepByPlane(params);
+    }
+
+    imprintBrepByCurve(params: { readonly targetHandle: RawHandle; readonly faceIds?: readonly number[]; readonly curveHandle: RawHandle; readonly direction?: Vec3 }): KernelResult<SolidOperationOutput> {
+        return this.binding.imprintBrepByCurve(params);
+    }
+
+    createSlotOnFace(params: { readonly targetHandle: RawHandle; readonly faceId: number; readonly p1: Vec3; readonly p2: Vec3; readonly width: number; readonly depth: number; readonly floorRadius?: number; readonly tailAngleRad?: number }): KernelResult<SolidOperationOutput> {
+        return this.binding.createSlotOnFace(params);
+    }
+
+    symmetryMirrorSolid(params: { readonly handle: RawHandle; readonly planeOrigin: Vec3; readonly planeNormal: Vec3; readonly offset?: number; readonly clipHalfSpace?: boolean; readonly unionResult?: boolean }): KernelResult<SolidOperationOutput[]> {
+        return this.binding.symmetryMirrorSolid(params);
+    }
 }

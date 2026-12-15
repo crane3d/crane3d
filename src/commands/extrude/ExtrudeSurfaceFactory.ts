@@ -1,11 +1,11 @@
-import * as THREE from 'three';
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
+import { v3Len } from '../../kernel/math';
 import * as visual from '../../visual_model/VisualModel';
 import { GeometryFactory } from '../../command/GeometryFactory';
 
 export class ExtrudeSurfaceFactory extends GeometryFactory {
-    direction!: THREE.Vector3;
+    direction!: Vec3Like;
 
     private _curve!: visual.SpaceInstance<visual.Curve3D>;
     model!: gk.Curve3D;
@@ -19,13 +19,12 @@ export class ExtrudeSurfaceFactory extends GeometryFactory {
             this.kernelCurveHandle = handle;
             return;
         }
-
     }
 
     async calculate() {
-        const { model, direction, kernelCurveHandle } = this;
+        const { direction, kernelCurveHandle } = this;
         if (kernelCurveHandle !== undefined) {
-            const dist = direction.length();
+            const dist = v3Len(direction);
             if (dist < 1e-9) throw new Error('ExtrudeSurfaceFactory: direction length is zero');
             const kernel = getKernel();
             const surfRef = await getKernelQueue().enqueue(() => {

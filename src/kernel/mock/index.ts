@@ -227,6 +227,12 @@ export class MockKernel implements IKernel {
             ];
             return { ok: true, value: this.allocate(newCenter, rec.size) };
         },
+        translateHandle: () => notImplemented('translateHandle'),
+        rotateHandle: () => notImplemented('rotateHandle'),
+        scaleHandle: () => notImplemented('scaleHandle'),
+        placeHandle: () => notImplemented('placeHandle'),
+        arrayLinear: () => notImplemented('arrayLinear'),
+        arrayRadial: () => notImplemented('arrayRadial'),
     };
 
     readonly primitives: IKernelPrimitives = {
@@ -250,6 +256,8 @@ export class MockKernel implements IKernel {
             const d = (params.majorRadius + params.minorRadius) * 2;
             return { ok: true, value: this.allocate(params.center, [d, d, params.minorRadius * 2]) };
         },
+        createBoxFromCorners: () => notImplemented('createBoxFromCorners'),
+        createCylinderFromPoints: () => notImplemented('createCylinderFromPoints'),
     };
 
     readonly curves: IKernelCurves = {
@@ -275,6 +283,18 @@ export class MockKernel implements IKernel {
         projectCurveToPlane: () => notImplemented('projectCurveToPlane'),
         getCurveControlPoints: () => notImplemented('getCurveControlPoints'),
         editCurveControlPoints: () => notImplemented('editCurveControlPoints'),
+        createCircle3Pt: () => notImplemented('createCircle3Pt'),
+        createCircle2Pt: () => notImplemented('createCircle2Pt'),
+        createArcCenterStartEnd: () => notImplemented('createArcCenterStartEnd'),
+        createEllipseFromPoints: () => notImplemented('createEllipseFromPoints'),
+        createRectangle3Pt: () => notImplemented('createRectangle3Pt'),
+        createRectangleFromCorners: () => notImplemented('createRectangleFromCorners'),
+        createPolygonFromCenterPoint: () => notImplemented('createPolygonFromCenterPoint'),
+        createSpiralFromPoints: () => notImplemented('createSpiralFromPoints'),
+        getContourCornerInfo: () => notImplemented('getContourCornerInfo'),
+        filletContourVertices: () => notImplemented('filletContourVertices'),
+        offsetContourSegment: () => notImplemented('offsetContourSegment'),
+        transformCurveControlPoints: () => notImplemented('transformCurveControlPoints'),
     };
 
     readonly solids: IKernelSolids = {
@@ -298,6 +318,11 @@ export class MockKernel implements IKernel {
         cutBrep: () => notImplemented('cutBrep'),
         extendShell: () => notImplemented('extendShell'),
         draftFaces: () => notImplemented('draftFaces'),
+        cutBrepByCurve: () => notImplemented('cutBrepByCurve'),
+        imprintBrepByPlane: () => notImplemented('imprintBrepByPlane'),
+        imprintBrepByCurve: () => notImplemented('imprintBrepByCurve'),
+        createSlotOnFace: () => notImplemented('createSlotOnFace'),
+        symmetryMirrorSolid: () => notImplemented('symmetryMirrorSolid'),
     };
 
     readonly queries: IKernelQueries = {
@@ -381,6 +406,11 @@ export class MockKernel implements IKernel {
         classifyPointInSolid: () => notImplemented('classifyPointInSolid'),
         getCurveCanonicalInfo: () => notImplemented('getCurveCanonicalInfo'),
         evaluateCurveDerivatives: () => notImplemented('evaluateCurveDerivatives'),
+        intersectLines: () => notImplemented('intersectLines'),
+        intersectLineCurve: () => notImplemented('intersectLineCurve'),
+        intersectPlanes: () => notImplemented('intersectPlanes'),
+        classifyBrepAgainstPlane: () => notImplemented('classifyBrepAgainstPlane'),
+        getCombinedBoundingBox: () => notImplemented('getCombinedBoundingBox'),
     };
 
     readonly tessellation: IKernelTessellation = {

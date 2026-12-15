@@ -1,8 +1,7 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Vec3, type Vec3Like } from '../../kernel/index';
+import { V3_X, V3_Y, V3_Z, v3Norm } from '../../kernel/math';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
-import { X, Y, Z } from "../../util/Constants";
 import { inst2curve } from "../../util/Conversion";
 import * as visual from '../../visual_model/VisualModel';
 import { BasicScaleFactory, FreestyleScaleFactory } from "./TranslateItemFactory";
@@ -13,8 +12,8 @@ import { BasicScaleFactory, FreestyleScaleFactory } from "./TranslateItemFactory
  */
 
 export class ProjectCurveFactory extends GeometryFactory {
-    origin!: THREE.Vector3;
-    normal!: THREE.Vector3;
+    origin!: Vec3Like;
+    normal!: Vec3Like;
     private _curves!: gk.Curve3D[];
     private _curveRefs: HandleRef[] = [];
     set curves(curves: visual.SpaceInstance<visual.Curve3D>[]) {
@@ -38,7 +37,7 @@ export class ProjectCurveFactory extends GeometryFactory {
             throw new ValidationError("SMLib curve handles required for ProjectCurveFactory");
         }
 
-        const nUnit = normal.clone().normalize();
+        const nUnit = v3Norm(normal);
         const planeOrigin: Vec3 = [origin.x, origin.y, origin.z];
         const planeNormal: Vec3 = [nUnit.x, nUnit.y, nUnit.z];
         const kernel = getKernel();
@@ -58,6 +57,7 @@ export class ProjectCurveFactory extends GeometryFactory {
         });
     }
 }
+
 function partition(items: visual.Item[]): [visual.SpaceInstance<visual.Curve3D>[], visual.Item[]] {
     const curves = items.filter(i => i instanceof visual.SpaceInstance) as visual.SpaceInstance<visual.Curve3D>[];
     const nonCurves = items.filter(i => !(i instanceof visual.SpaceInstance)) as visual.Item[];
@@ -83,9 +83,9 @@ export class ProjectingBasicScaleFactory extends BasicScaleFactory {
         const z = scale.z === 0;
         if (x || y || z) {
             project.origin = pivot;
-            if (x) project.normal = X;
-            if (y) project.normal = Y;
-            if (z) project.normal = Z;
+            if (x) project.normal = V3_X;
+            if (y) project.normal = V3_Y;
+            if (z) project.normal = V3_Z;
             const promises = [];
             promises.push(project.calculate());
             if (basic.items.length > 0)

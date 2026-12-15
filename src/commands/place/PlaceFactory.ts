@@ -1,40 +1,37 @@
-import * as THREE from "three";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, Mat4 } from '../../kernel/index';
+import { getKernel, getKernelQueue, HandleRef, type Mat4, type QuatLike, type Vec3Like } from '../../kernel/index';
+import { V3_X, V3_Z, degToRad, mat4MakeRotationFromQuat, mat4MakeScale, mat4MakeTranslation, mat4Multiply, quatFromAxisAngle, quatInvert, quatMultiply, radToDeg, v3ApplyQuat } from '../../kernel/math';
 import { GeometryFactory } from "../../command/GeometryFactory";
 import { TemporaryObject } from "../../editor/DatabaseLike";
-import { composeMainName, unit } from "../../util/Conversion";
+import { applyPreviewMatrix } from '../../visual_model/PreviewMaterials';
 import * as visual from '../../visual_model/VisualModel';
 
 export interface PlaceParams {
-    origin: THREE.Vector3;
-    originOrientation: THREE.Quaternion;
+    origin: Vec3Like;
+    originOrientation: QuatLike;
     flip: boolean;
     angle: number;
     degrees: number;
     scale: number;
     offset: number;
 
-    destination: THREE.Vector3;
-    destinationOrientation: THREE.Quaternion;
+    destination: Vec3Like;
+    destinationOrientation: QuatLike;
 }
 
-const X = new THREE.Vector3(1, 0, 0);
-const Z = new THREE.Vector3(0, 0, 1);
-
 export default class PlaceFactory extends GeometryFactory implements PlaceParams {
-    origin!: THREE.Vector3;
-    originOrientation!: THREE.Quaternion;
+    origin!: Vec3Like;
+    originOrientation!: QuatLike;
     angle = 0;
-    get degrees() { return THREE.MathUtils.radToDeg(this.angle) }
+    get degrees() { return radToDeg(this.angle) }
     set degrees(degrees: number) {
-        this.angle = THREE.MathUtils.degToRad(degrees);
+        this.angle = degToRad(degrees);
     }
     scale = 1;
     offset = 0;
 
-    destination!: THREE.Vector3;
-    destinationOrientation!: THREE.Quaternion;
+    destination!: Vec3Like;
+    destinationOrientation!: QuatLike;
     flip = false;
 
     _items!: visual.Item[];
@@ -57,47 +54,37 @@ export default class PlaceFactory extends GeometryFactory implements PlaceParams
         this.models = models;
     }
 
-    private readonly delta = new THREE.Vector3();
-    private readonly voffset = new THREE.Vector3();
-    private readonly qelta = new THREE.Quaternion();
-    private readonly floop = new THREE.Quaternion();
-
-    private readonly toOrigin = new THREE.Matrix4();
-    private readonly rotate = new THREE.Matrix4();
-    private readonly scaleMat = new THREE.Matrix4();
-    private readonly toDestination = new THREE.Matrix4();
-    private readonly _offset = new THREE.Matrix4();
-    private readonly _mat = new THREE.Matrix4();
-
-    mat(factor = unit(1)) {
+    mat(factor = 1): Mat4 {
         const { origin, originOrientation, destination, destinationOrientation, flip, scale, angle, offset } = this;
-        const { delta, qelta, toOrigin, rotate, toDestination, _offset, _mat, scaleMat, floop, voffset } = this;
 
-        delta.subVectors(destination, origin);
-        qelta.copy(originOrientation).invert()
-        if (angle != 0) qelta.premultiply(floop.setFromAxisAngle(Z, angle));
-        if (flip) qelta.premultiply(floop.setFromAxisAngle(X, Math.PI))
-        qelta.premultiply(destinationOrientation);
-        voffset.set(0, 0, offset).applyQuaternion(destinationOrientation);
+        let qelta = quatInvert(originOrientation);
+        if (angle !== 0) qelta = quatMultiply(quatFromAxisAngle(V3_Z, angle), qelta);
+        if (flip) qelta = quatMultiply(quatFromAxisAngle(V3_X, Math.PI), qelta);
+        qelta = quatMultiply(destinationOrientation, qelta);
 
-        scaleMat.makeScale(scale, scale, scale);
-        toOrigin.makeTranslation(factor * -origin.x, factor * -origin.y, factor * -origin.z);
-        toDestination.makeTranslation(factor * destination.x, factor * destination.y, factor * destination.z);
-        rotate.makeRotationFromQuaternion(qelta);
-        _offset.makeTranslation(voffset.x, voffset.y, factor * voffset.z);
-        _mat.copy(toOrigin).premultiply(rotate).premultiply(scaleMat).premultiply(toDestination).premultiply(_offset);
-        return _mat;
+        const voffset = v3ApplyQuat({ x: 0, y: 0, z: offset }, destinationOrientation);
+
+        const toOrigin = mat4MakeTranslation(factor * -origin.x, factor * -origin.y, factor * -origin.z);
+        const rotate = mat4MakeRotationFromQuat(qelta);
+        const scaleMat = mat4MakeScale(scale, scale, scale);
+        const toDestination = mat4MakeTranslation(factor * destination.x, factor * destination.y, factor * destination.z);
+        const offMat = mat4MakeTranslation(voffset.x, voffset.y, factor * voffset.z);
+
+        let m = mat4Multiply(rotate, toOrigin);
+        m = mat4Multiply(scaleMat, m);
+        m = mat4Multiply(toDestination, m);
+        m = mat4Multiply(offMat, m);
+        return m;
     }
 
     async doUpdate(abortEarly: () => boolean) {
         const { db, dups } = this;
         const mat = this.mat(1);
 
-        let result: Promise<TemporaryObject>[] = [];
+        const result: Promise<TemporaryObject>[] = [];
         for (const item of dups) {
             const temps = db.optimization(item, async () => {
-                mat.decompose(item.position, item.quaternion, item.scale);
-                item.updateMatrixWorld(true);
+                applyPreviewMatrix(item, mat, false);
 
                 const temp = {
                     underlying: item,
@@ -114,8 +101,7 @@ export default class PlaceFactory extends GeometryFactory implements PlaceParams
     }
 
     async calculate(): Promise<gk.Item[]> {
-        const { models } = this;
-        const mat = this.mat(1);
+        const { models, origin, originOrientation, destination, destinationOrientation, angle, flip, scale, offset } = this;
         const kernel = getKernel();
         const result: gk.Item[] = [];
         for (const model of models) {
@@ -124,7 +110,23 @@ export default class PlaceFactory extends GeometryFactory implements PlaceParams
             }
             const ref = model as unknown as HandleRef;
             const transformedRef = await getKernelQueue().enqueue(() => {
-                const res = kernel.lifecycle.transformHandle(ref.raw, mat.elements as unknown as Mat4);
+                const fromX = v3ApplyQuat(V3_X, originOrientation);
+                const fromZ = v3ApplyQuat(V3_Z, originOrientation);
+                const toX = v3ApplyQuat(V3_X, destinationOrientation);
+                const toZ = v3ApplyQuat(V3_Z, destinationOrientation);
+                const res = kernel.lifecycle.placeHandle({
+                    handle: ref.raw,
+                    fromOrigin: [origin.x, origin.y, origin.z],
+                    fromX: [fromX.x, fromX.y, fromX.z],
+                    fromZ: [fromZ.x, fromZ.y, fromZ.z],
+                    toOrigin: [destination.x, destination.y, destination.z],
+                    toX: [toX.x, toX.y, toX.z],
+                    toZ: [toZ.x, toZ.y, toZ.z],
+                    angleRad: angle,
+                    flip,
+                    scale,
+                    offset,
+                });
                 if (!res.ok) throw new Error(res.error.message);
                 return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             });

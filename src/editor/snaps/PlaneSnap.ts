@@ -1,5 +1,6 @@
 import { X, Y, Z, origin } from "../../util/Constants";
 import * as THREE from "three";
+import { QuatLike, Vec3Like } from "../../kernel/types";
 import { AxisSnap } from "./AxisSnap";
 import { GridLike, RaycastableSnap, Snap } from "./Snap";
 
@@ -42,8 +43,9 @@ export class PlaneSnap extends RaycastableSnap implements GridLike {
     private readonly basis = new THREE.Matrix4();
     private readonly basisInv = new THREE.Matrix4();
 
-    static from(origin: THREE.Vector3, quaternion: THREE.Quaternion) {
-        const n = new THREE.Vector3(0, 0, 1).applyQuaternion(quaternion);
+    static from(origin: Vec3Like, quaternion: QuatLike) {
+        const q = new THREE.Quaternion(quaternion.x, quaternion.y, quaternion.z, quaternion.w);
+        const n = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
         return new PlaneSnap(n, origin);
     }
 
@@ -66,11 +68,12 @@ export class PlaneSnap extends RaycastableSnap implements GridLike {
     }
 
     private readonly translate = new THREE.Matrix4();
-    constructor(normal = Z, p = new THREE.Vector3(), x?: THREE.Vector3, readonly name?: string) {
+    constructor(normalInput: Vec3Like = Z, pInput: Vec3Like = new THREE.Vector3(), xInput?: Vec3Like, readonly name?: string) {
         super();
 
-        normal = normal.clone();
-        p = p.clone();
+        const normal = new THREE.Vector3(normalInput.x, normalInput.y, normalInput.z);
+        const p = new THREE.Vector3(pInput.x, pInput.y, pInput.z);
+        const x = xInput !== undefined ? new THREE.Vector3(xInput.x, xInput.y, xInput.z) : undefined;
         this.snapper.lookAt(normal);
         this.snapper.position.copy(p);
         this.n = normal;

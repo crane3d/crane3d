@@ -1,13 +1,12 @@
-import * as THREE from "three";
-import { getKernel, HandleRef } from "../../kernel/index";
+import { getKernel, HandleRef, type Vec3Like } from "../../kernel/index";
+import { v3 } from "../../kernel/math";
 import Command from "../../command/Command";
 import { ObjectPicker } from "../../command/ObjectPicker";
 import { Quasimode } from "../../command/Quasimode";
 import { SelectionMode } from "../../selection/SelectionModeSet";
 import * as visual from "../../visual_model/VisualModel";
 import { MoveGizmo } from "../translate/MoveGizmo";
-import { ActionFaceFactory, PurifyFaceFactory } from "./ModifyFaceFactory";
-import { FilletFaceFactory } from "./ModifyFaceFactory";
+import { ActionFaceFactory, FilletFaceFactory, PurifyFaceFactory } from "./ModifyFaceFactory";
 import { OffsetFaceDialog } from "./OffsetFaceDialog";
 import { MultiOffsetFactory } from "./OffsetFaceFactory";
 import { OffsetFaceGizmo } from "./OffsetFaceGizmo";
@@ -15,12 +14,12 @@ import { OffsetFaceKeyboardGizmo } from "./OffsetFaceKeyboardGizmo";
 import { RefilletGizmo } from "./RefilletGizmo";
 
 export class ModifyFaceCommand extends Command {
-    point?: THREE.Vector3;
+    point?: Vec3Like;
 
     async execute(): Promise<void> {
         const faces = [...this.editor.selection.selected.faces];
         const fillet = new FilletFaceFactory(this.editor.db, this.editor.materials, this.editor.signals).resource(this);
-        const shouldRefillet = fillet.areFilletFaces(faces); // TODO: some fillets are missed by this
+        const shouldRefillet = fillet.areFilletFaces(faces);
         const command = shouldRefillet ? new RefilletFaceCommand(this.editor) : new OffsetFaceCommand(this.editor);
         command.point = this.point;
         this.editor.enqueue(command, true);
@@ -28,7 +27,7 @@ export class ModifyFaceCommand extends Command {
 }
 
 export class OffsetFaceCommand extends Command {
-    point?: THREE.Vector3;
+    point?: Vec3Like;
 
     async execute(): Promise<void> {
         const selected = this.editor.selection.selected;
@@ -37,7 +36,7 @@ export class OffsetFaceCommand extends Command {
         const faces = [...selected.faces];
         offset.faces = faces;
 
-        const gizmo = new OffsetFaceGizmo(offset, this.editor, this.point);
+        const gizmo = new OffsetFaceGizmo(offset, this.editor, this.point as any);
         const dialog = new OffsetFaceDialog(offset, this.agent, this.editor.signals);
         const keyboard = new OffsetFaceKeyboardGizmo(this.editor);
 
@@ -76,7 +75,7 @@ export class OffsetFaceCommand extends Command {
 }
 
 export class RefilletFaceCommand extends Command {
-    point?: THREE.Vector3;
+    point?: Vec3Like;
 
     async execute(): Promise<void> {
         const faces = [...this.editor.selection.selected.faces];
@@ -86,7 +85,7 @@ export class RefilletFaceCommand extends Command {
         factory.solid = parent;
         factory.faces = faces;
 
-        const gizmo = new RefilletGizmo(factory, this.editor, this.point);
+        const gizmo = new RefilletGizmo(factory, this.editor, this.point as any);
 
         gizmo.execute(async (params) => {
             await factory.update();
@@ -98,7 +97,6 @@ export class RefilletFaceCommand extends Command {
         this.editor.selection.selected.addSolid(result);
     }
 }
-
 
 export class PurifyFaceCommand extends Command {
     async execute(): Promise<void> {
@@ -123,14 +121,14 @@ export class ActionFaceCommand extends Command {
         actionFace.solid = parent;
         actionFace.faces = faces;
 
-        let point = new THREE.Vector3();
+        let point: Vec3Like = v3();
         const solidRef = this.editor.db.lookupHandle?.(parent) ?? (this.editor.db.lookup(parent) as unknown);
         if (solidRef instanceof HandleRef) {
             const info = getKernel().queries.getFaceInfo(solidRef.raw, face.faceId ?? face.index);
-            if (info.ok) point = new THREE.Vector3(...info.value.centroid);
+            if (info.ok) point = v3(...info.value.centroid);
         }
         const gizmo = new MoveGizmo(actionFace, this.editor);
-        gizmo.position.copy(point);
+        gizmo.setPosition(point);
 
         await gizmo.execute(async (delta) => {
             await actionFace.update();

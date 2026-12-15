@@ -1,10 +1,9 @@
-import * as THREE from "three";
 import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
 import { TemporaryObject } from "../../editor/DatabaseLike";
 import * as gk from '../../kernel/kernel';
-import { getKernel, getKernelQueue, HandleRef, Mat4 } from '../../kernel/index';
-import { identityMatrix, X } from "../../util/Constants";
-import { composeMainName, unit } from "../../util/Conversion";
+import { getKernel, getKernelQueue, HandleRef, type Mat4, type Vec3Like } from '../../kernel/index';
+import { V3_X, degToRad, mat4Identity, mat4IsIdentity, mat4MakeRotationAxis, mat4MakeRotationFromQuat, mat4MakeScale, mat4MakeTranslation, mat4Multiply, mat4Transpose, quatFromUnitVectors, radToDeg, v3, v3Clone, v3Dist, v3Len, v3Manhattan, v3Norm, v3Sub } from '../../kernel/math';
+import { applyPreviewMatrix, applyPreviewRotation, translate_phantom_mesh } from '../../visual_model/PreviewMaterials';
 import * as visual from '../../visual_model/VisualModel';
 
 abstract class TranslateFactory extends GeometryFactory {
@@ -21,23 +20,23 @@ abstract class TranslateFactory extends GeometryFactory {
         this.models = models;
     }
 
-    protected readonly _matrix = new THREE.Matrix4();
-    get matrix(): THREE.Matrix4 {
+    protected _matrix: Mat4 = mat4Identity();
+    get matrix(): Mat4 {
         return this._matrix;
     }
 
-    // SMLib operates in 1:1 world units; return the matrix directly without legacy cm->m scaling.
-    private readonly tmp = new THREE.Matrix4();
-    get deunitMatrix() {
-        return this.tmp.copy(this.matrix);
+    get deunitMatrix(): Mat4 {
+        return [...this.matrix] as Mat4;
     }
 
     async doUpdate(abortEarly: () => boolean) {
         const { db, items, deunitMatrix: mat } = this;
-        let result: Promise<TemporaryObject>[] = [];
+        const result: Promise<TemporaryObject>[] = [];
         for (const item of items) {
             const temps = db.optimization(item, async () => {
-                return translateTemporary(item, mat);
+                applyPreviewMatrix(item, mat, true);
+                const temp = { underlying: item, show() { }, hide() { }, cancel() { } };
+                return [temp] as TemporaryObject[];
             }, () => this.doOriginalUpdate(abortEarly, item));
             const temp = temps.then(t => t[0]);
             result.push(temp);
@@ -53,7 +52,7 @@ abstract class TranslateFactory extends GeometryFactory {
         const { matrix } = this;
         let { models } = this;
 
-        if (matrix.equals(identityMatrix)) throw new NoOpError();
+        if (mat4IsIdentity(matrix)) throw new NoOpError();
         if (only !== undefined) models = [this.db.lookup(only)];
 
         const result = [];
@@ -64,7 +63,7 @@ abstract class TranslateFactory extends GeometryFactory {
             const ref = model as unknown as HandleRef;
             const kernel = getKernel();
             const transformedRef = await getKernelQueue().enqueue(() => {
-                const res = kernel.lifecycle.transformHandle(ref.raw, matrix.elements as unknown as Mat4);
+                const res = kernel.lifecycle.transformHandle(ref.raw, matrix);
                 if (!res.ok) throw new Error(res.error.message);
                 return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
@@ -96,7 +95,7 @@ abstract class TranslateFactory extends GeometryFactory {
     async showPhantoms() {
         const phantoms = [];
         for (const model of this.models) {
-            const phant = this.db.addPhantom(model, { mesh: mesh_blue, line: this.materials.lineDashed() });
+            const phant = this.db.addPhantom(model, { mesh: translate_phantom_mesh, line: this.materials.lineDashed() });
             phantoms.push(phant);
         }
         const finished = await Promise.all(phantoms);
@@ -108,28 +107,27 @@ abstract class TranslateFactory extends GeometryFactory {
 }
 
 export interface MoveParams {
-    move: THREE.Vector3;
+    move: Vec3Like;
 }
 
 export interface MoveFactoryLike extends GeometryFactory, MoveParams {
     showPhantoms(): Promise<void>;
-    get items(): THREE.Object3D[];
+    get items(): visual.Item[];
 }
 
 export class MoveItemFactory extends TranslateFactory implements MoveFactoryLike {
-    move = new THREE.Vector3();
-    pivot!: THREE.Vector3;
+    move: Vec3Like = v3();
+    pivot!: Vec3Like;
 
-    override get matrix(): THREE.Matrix4 {
-        if (this.move.manhattanLength() < 10e-6) throw new NoOpError();
-        return new THREE.Matrix4().makeTranslation(this.move.x, this.move.y, this.move.z);
+    override get matrix(): Mat4 {
+        if (v3Manhattan(this.move) < 10e-6) throw new NoOpError();
+        return mat4MakeTranslation(this.move.x, this.move.y, this.move.z);
     }
-
 }
 
 export interface RotateParams {
-    pivot: THREE.Vector3
-    axis: THREE.Vector3;
+    pivot: Vec3Like;
+    axis: Vec3Like;
     angle: number;
     degrees: number;
 }
@@ -139,159 +137,115 @@ export interface RotateFactoryLike extends GeometryFactory, RotateParams {
 }
 
 export class RotateItemFactory extends TranslateFactory implements RotateFactoryLike {
-    pivot!: THREE.Vector3
-    axis = new THREE.Vector3(1, 0, 0);
+    pivot!: Vec3Like;
+    axis: Vec3Like = v3(1, 0, 0);
     angle = 0;
 
-    override get matrix(): THREE.Matrix4 {
+    override get matrix(): Mat4 {
         if (this.angle === 0) throw new NoOpError();
-        const pv = this.pivot ?? new THREE.Vector3();
-        const t1 = new THREE.Matrix4().makeTranslation(-pv.x, -pv.y, -pv.z);
-        const rot = new THREE.Matrix4().makeRotationAxis(this.axis.clone().normalize(), this.angle);
-        const t2 = new THREE.Matrix4().makeTranslation(pv.x, pv.y, pv.z);
-        return t2.multiply(rot).multiply(t1);
+        const pv = this.pivot ?? v3();
+        const t1 = mat4MakeTranslation(-pv.x, -pv.y, -pv.z);
+        const rot = mat4MakeRotationAxis(v3Norm(this.axis), this.angle);
+        const t2 = mat4MakeTranslation(pv.x, pv.y, pv.z);
+        return mat4Multiply(t2, mat4Multiply(rot, t1));
     }
 
-    get degrees() { return THREE.MathUtils.radToDeg(this.angle) }
+    get degrees() { return radToDeg(this.angle) }
     set degrees(degrees: number) {
-        this.angle = THREE.MathUtils.degToRad(degrees);
+        this.angle = degToRad(degrees);
     }
 
-    // I'm honestly not sure why we can't use apply matrices as in TranslateFactory above,
-    // but this works instead.
     async doUpdate(abortEarly: () => boolean) {
         const { items, pivot: point, axis, angle, db } = this;
-        axis.normalize();
-        let result: Promise<TemporaryObject>[] = [];
+        const normAxis = v3Norm(axis);
+        const result: Promise<TemporaryObject>[] = [];
         for (const item of items) {
             const temps = db.optimization(item, async () => {
-                return rotateTemporary(item, point, axis, angle);
+                applyPreviewRotation(item, point, normAxis, angle);
+                const temp = { underlying: item, show() { }, hide() { }, cancel() { } };
+                return [temp] as TemporaryObject[];
             }, () => this.doOriginalUpdate(abortEarly, item));
             const temp = temps.then(t => t[0]);
             result.push(temp);
         }
         return Promise.all(result);
     }
-
 }
 
 export interface ScaleParams {
-    scale: THREE.Vector3;
-    pivot: THREE.Vector3;
+    scale: Vec3Like;
+    pivot: Vec3Like;
 }
 
 export class BasicScaleFactory extends TranslateFactory implements ScaleParams {
-    pivot = new THREE.Vector3();
-    scale = new THREE.Vector3(1, 1, 1);
+    pivot: Vec3Like = v3();
+    scale: Vec3Like = v3(1, 1, 1);
 
-    override get matrix(): THREE.Matrix4 {
-        const pv = this.pivot ?? new THREE.Vector3();
-        const t1 = new THREE.Matrix4().makeTranslation(-pv.x, -pv.y, -pv.z);
-        const sc = new THREE.Matrix4().makeScale(this.scale.x, this.scale.y, this.scale.z);
-        const t2 = new THREE.Matrix4().makeTranslation(pv.x, pv.y, pv.z);
-        return t2.multiply(sc).multiply(t1);
+    override get matrix(): Mat4 {
+        const pv = this.pivot ?? v3();
+        const t1 = mat4MakeTranslation(-pv.x, -pv.y, -pv.z);
+        const sc = mat4MakeScale(this.scale.x, this.scale.y, this.scale.z);
+        const t2 = mat4MakeTranslation(pv.x, pv.y, pv.z);
+        return mat4Multiply(t2, mat4Multiply(sc, t1));
     }
-
 }
 
 export interface FreestyleScaleFactoryLike extends ScaleParams, GeometryFactory {
-    from(p1: THREE.Vector3, p2: THREE.Vector3): void;
-    to(p1: THREE.Vector3, p2: THREE.Vector3): void;
-    get ref(): THREE.Vector3;
+    from(p1: Vec3Like, p2: Vec3Like): void;
+    to(p1: Vec3Like, p2: Vec3Like): void;
+    get ref(): Vec3Like;
     showPhantoms(): Promise<void>;
 }
 
 export class FreestyleScaleFactory extends TranslateFactory implements FreestyleScaleFactoryLike {
-    get pivot() { return this._pivot }
-    set pivot(pivot: THREE.Vector3) {
-        this._pivot.copy(pivot);
-        const { translateFrom, translateTo } = this;
-        translateFrom.makeTranslation(-unit(pivot.x), -unit(pivot.y), -unit(pivot.z));
-        translateTo.makeTranslation(unit(pivot.x), unit(pivot.y), unit(pivot.z));
+    get pivot(): Vec3Like { return this._pivot }
+    set pivot(pivot: Vec3Like) {
+        this._pivot = v3Clone(pivot);
+        this.translateFrom = mat4MakeTranslation(-pivot.x, -pivot.y, -pivot.z);
+        this.translateTo = mat4MakeTranslation(pivot.x, pivot.y, pivot.z);
     }
 
-    get matrix() { return this._matrix }
-    get scale() {
-        const els = this.scalemat.elements;
-        return new THREE.Vector3(els[0], els[4], els[8]);
+    get matrix(): Mat4 { return this._matrix }
+    get scale(): Vec3Like {
+        const els = this.scalemat;
+        return v3(els[0], els[4], els[8]);
     }
 
-    readonly ref = new THREE.Vector3();
-    private readonly _pivot = new THREE.Vector3();
+    private _ref = v3();
+    get ref(): Vec3Like { return this._ref }
+    private _pivot = v3();
     private refMagnitude = 1;
-    private quat = new THREE.Quaternion();
-    private rotateFrom = new THREE.Matrix4();
-    private rotateTo = new THREE.Matrix4();
-    private translateFrom = new THREE.Matrix4();
-    private translateTo = new THREE.Matrix4();
-    private scalemat = new THREE.Matrix4();
+    private rotateFrom: Mat4 = mat4Identity();
+    private rotateTo: Mat4 = mat4Identity();
+    private translateFrom: Mat4 = mat4Identity();
+    private translateTo: Mat4 = mat4Identity();
+    private scalemat: Mat4 = mat4Identity();
 
-    from(p1: THREE.Vector3, p2: THREE.Vector3) {
-        const { ref, quat, rotateFrom, rotateTo } = this;
+    from(p1: Vec3Like, p2: Vec3Like) {
         this.pivot = p1;
 
-        ref.copy(p2).sub(p1);
-        this.refMagnitude = ref.length();
-        ref.divideScalar(this.refMagnitude);
+        const diff = v3Sub(p2, p1);
+        this.refMagnitude = v3Len(diff);
+        this._ref = this.refMagnitude > 1e-12
+            ? { x: diff.x / this.refMagnitude, y: diff.y / this.refMagnitude, z: diff.z / this.refMagnitude }
+            : v3(1, 0, 0);
 
-        quat.setFromUnitVectors(X, ref);
-
-        rotateTo.makeRotationFromQuaternion(quat);
-        rotateFrom.copy(rotateTo).transpose();
+        const quat = quatFromUnitVectors(V3_X, this._ref);
+        this.rotateTo = mat4MakeRotationFromQuat(quat);
+        this.rotateFrom = mat4Transpose(this.rotateTo);
     }
 
-    to(p1: THREE.Vector3, p3: THREE.Vector3) {
-        const { _matrix, refMagnitude, rotateFrom, rotateTo, scalemat: scale, translateFrom, translateTo } = this;
-        const transMagnitude = p3.distanceTo(p1);
+    to(p1: Vec3Like, p3: Vec3Like) {
+        const transMagnitude = v3Dist(p3, p1);
+        const scaleRatio = transMagnitude / this.refMagnitude;
+        this.scalemat = mat4MakeScale(scaleRatio, 1, 1);
 
-        const scaleRatio = transMagnitude / refMagnitude;
-        scale.makeScale(scaleRatio, 1, 1);
-
-        _matrix.identity();
-        _matrix.premultiply(translateFrom);
-        _matrix.premultiply(rotateFrom);
-        _matrix.premultiply(scale);
-        _matrix.premultiply(rotateTo);
-        _matrix.premultiply(translateTo);
+        let m = mat4Identity();
+        m = mat4Multiply(this.translateFrom, m);
+        m = mat4Multiply(this.rotateFrom, m);
+        m = mat4Multiply(this.scalemat, m);
+        m = mat4Multiply(this.rotateTo, m);
+        m = mat4Multiply(this.translateTo, m);
+        this._matrix = m;
     }
-
 }
-
-function translateTemporary(item: THREE.Object3D, mat: THREE.Matrix4) {
-    item.matrixAutoUpdate = false;
-    item.matrix.copy(mat);
-    item.matrix.decompose(item.position, item.quaternion, item.scale);
-    item.updateMatrixWorld(true);
-
-    const temp = { underlying: item, show() { }, hide() { }, cancel() { } };
-    return [temp] as TemporaryObject[];
-}
-
-function rotateTemporary(item: THREE.Object3D, point: THREE.Vector3, axis: THREE.Vector3, angle: number) {
-    if (angle === 0) {
-        item.position.set(0, 0, 0);
-        item.quaternion.set(0, 0, 0, 1);
-        item.updateMatrixWorld();
-        const temp = { underlying: item, show() { }, hide() { }, cancel() { } };
-        return [temp] as TemporaryObject[];
-    }
-
-    item.position.set(0, 0, 0);
-    item.position.sub(point);
-    item.position.applyAxisAngle(axis, angle);
-    item.position.add(point);
-    item.quaternion.setFromAxisAngle(axis, angle);
-    item.updateMatrixWorld();
-
-    const temp = { underlying: item, show() { }, hide() {}, cancel() { } };
-    return [temp] as TemporaryObject[];
-}
-
-const mesh_blue = new THREE.MeshBasicMaterial();
-mesh_blue.color.setHex(0xff00ff);
-mesh_blue.opacity = 0.01;
-mesh_blue.transparent = true;
-mesh_blue.fog = false;
-mesh_blue.polygonOffset = true;
-mesh_blue.polygonOffsetFactor = 0.1;
-mesh_blue.polygonOffsetUnits = 1;

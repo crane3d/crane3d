@@ -311,4 +311,245 @@ bool TransformBrep(
     return true;
 }
 
+
+namespace {
+
+double VecLen(const Vec3& v) {
+    return std::sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
+}
+
+Vec3 VecSub(const Vec3& a, const Vec3& b) {
+    return {a[0]-b[0], a[1]-b[1], a[2]-b[2]};
+}
+
+Vec3 VecAdd(const Vec3& a, const Vec3& b) {
+    return {a[0]+b[0], a[1]+b[1], a[2]+b[2]};
+}
+
+Vec3 VecScale(const Vec3& v, double s) {
+    return {v[0]*s, v[1]*s, v[2]*s};
+}
+
+double VecDot(const Vec3& a, const Vec3& b) {
+    return a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+}
+
+Vec3 VecCross(const Vec3& a, const Vec3& b) {
+    return {
+        a[1]*b[2] - a[2]*b[1],
+        a[2]*b[0] - a[0]*b[2],
+        a[0]*b[1] - a[1]*b[0]
+    };
+}
+
+Vec3 VecNorm(const Vec3& v, const Vec3& fallback = {0.0, 0.0, 1.0}) {
+    const double l = VecLen(v);
+    if (l < 1.0e-12) return fallback;
+    return {v[0]/l, v[1]/l, v[2]/l};
+}
+
+std::array<double, 16> MulMat4(const std::array<double, 16>& a, const std::array<double, 16>& b) {
+    std::array<double, 16> r{};
+    for (int col = 0; col < 4; ++col) {
+        for (int row = 0; row < 4; ++row) {
+            double s = 0.0;
+            for (int k = 0; k < 4; ++k) {
+                s += a[k * 4 + row] * b[col * 4 + k];
+            }
+            r[col * 4 + row] = s;
+        }
+    }
+    return r;
+}
+
+}  // namespace
+
+std::array<double, 16> MakeTranslationMat4(const Vec3& d) {
+    return {
+        1.0, 0.0, 0.0, 0.0,
+        0.0, 1.0, 0.0, 0.0,
+        0.0, 0.0, 1.0, 0.0,
+        d[0], d[1], d[2], 1.0
+    };
+}
+
+std::array<double, 16> MakeRotationAxisMat4(const Vec3& pivot, const Vec3& axis, double angleRad) {
+    const Vec3 a = VecNorm(axis, {0.0, 0.0, 1.0});
+    const double c = std::cos(angleRad);
+    const double s = std::sin(angleRad);
+    const double t = 1.0 - c;
+    const double x = a[0], y = a[1], z = a[2];
+    const std::array<double, 16> rot = {
+        t*x*x + c,   t*x*y + s*z, t*x*z - s*y, 0.0,
+        t*x*y - s*z, t*y*y + c,   t*y*z + s*x, 0.0,
+        t*x*z + s*y, t*y*z - s*x, t*z*z + c,   0.0,
+        0.0,         0.0,         0.0,         1.0
+    };
+    const auto tNeg = MakeTranslationMat4({-pivot[0], -pivot[1], -pivot[2]});
+    const auto tPos = MakeTranslationMat4(pivot);
+    return MulMat4(MulMat4(tPos, rot), tNeg);
+}
+
+std::array<double, 16> MakeScaleMat4(const Vec3& pivot, const Vec3& scale) {
+    const std::array<double, 16> sc = {
+        scale[0], 0.0,      0.0,      0.0,
+        0.0,      scale[1], 0.0,      0.0,
+        0.0,      0.0,      scale[2], 0.0,
+        0.0,      0.0,      0.0,      1.0
+    };
+    const auto tNeg = MakeTranslationMat4({-pivot[0], -pivot[1], -pivot[2]});
+    const auto tPos = MakeTranslationMat4(pivot);
+    return MulMat4(MulMat4(tPos, sc), tNeg);
+}
+
+std::array<double, 16> MakePlaceMat4(
+    const Vec3& fromOrigin,
+    const Vec3& fromX,
+    const Vec3& fromZ,
+    const Vec3& toOrigin,
+    const Vec3& toX,
+    const Vec3& toZ,
+    double scale,
+    bool flip,
+    double offset,
+    double angleRad
+) {
+    const Vec3 fz = VecNorm(fromZ, {0.0, 0.0, 1.0});
+    Vec3 fx = VecSub(fromX, VecScale(fz, VecDot(fromX, fz)));
+    if (VecLen(fx) < 1.0e-10) {
+        const Vec3 ref = std::abs(fz[0]) < 0.9 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};
+        fx = VecCross(ref, fz);
+    }
+    fx = VecNorm(fx, {1.0, 0.0, 0.0});
+    const Vec3 fy = VecNorm(VecCross(fz, fx), {0.0, 1.0, 0.0});
+
+    const Vec3 tz = VecNorm(toZ, {0.0, 0.0, 1.0});
+    Vec3 tx = VecSub(toX, VecScale(tz, VecDot(toX, tz)));
+    if (VecLen(tx) < 1.0e-10) {
+        const Vec3 ref = std::abs(tz[0]) < 0.9 ? Vec3{1.0, 0.0, 0.0} : Vec3{0.0, 1.0, 0.0};
+        tx = VecCross(ref, tz);
+    }
+    tx = VecNorm(tx, {1.0, 0.0, 0.0});
+    const Vec3 ty = VecNorm(VecCross(tz, tx), {0.0, 1.0, 0.0});
+
+    // Inverse of From basis (transpose since orthonormal)
+    const std::array<double, 16> invFromBasis = {
+        fx[0], fy[0], fz[0], 0.0,
+        fx[1], fy[1], fz[1], 0.0,
+        fx[2], fy[2], fz[2], 0.0,
+        0.0,   0.0,   0.0,   1.0
+    };
+    const std::array<double, 16> toBasis = {
+        tx[0], tx[1], tx[2], 0.0,
+        ty[0], ty[1], ty[2], 0.0,
+        tz[0], tz[1], tz[2], 0.0,
+        0.0,   0.0,   0.0,   1.0
+    };
+
+    auto m = MakeTranslationMat4({-fromOrigin[0], -fromOrigin[1], -fromOrigin[2]});
+    m = MulMat4(invFromBasis, m);
+    if (flip) {
+        // 180 deg around local X
+        const std::array<double, 16> flipM = {
+            1.0,  0.0,  0.0, 0.0,
+            0.0, -1.0,  0.0, 0.0,
+            0.0,  0.0, -1.0, 0.0,
+            0.0,  0.0,  0.0, 1.0
+        };
+        m = MulMat4(flipM, m);
+    }
+    if (std::abs(angleRad) > 1.0e-12) {
+        m = MulMat4(MakeRotationAxisMat4({0.0, 0.0, 0.0}, {0.0, 0.0, 1.0}, angleRad), m);
+    }
+    if (std::abs(scale - 1.0) > 1.0e-12 && scale > 1.0e-6) {
+        m = MulMat4(MakeScaleMat4({0.0, 0.0, 0.0}, {scale, scale, scale}), m);
+    }
+    if (std::abs(offset) > 1.0e-12) {
+        m = MulMat4(MakeTranslationMat4({0.0, 0.0, offset}), m);
+    }
+    m = MulMat4(toBasis, m);
+    m = MulMat4(MakeTranslationMat4(toOrigin), m);
+    return m;
+}
+
+bool CreateBoxFromCornersBrep(
+    const Vec3& p1,
+    const Vec3& p2,
+    const Vec3& p3,
+    const Vec3& p4,
+    SmBrep*& outBrep,
+    MappedError& outError
+) {
+    if (!IsFiniteVec3(p1) || !IsFiniteVec3(p2) || !IsFiniteVec3(p3) || !IsFiniteVec3(p4)) {
+        outError = {"INVALID_INPUT", "createBoxFromCorners: non-finite corner", 0};
+        return false;
+    }
+    const Vec3 u = VecSub(p2, p1);
+    const Vec3 v = VecSub(p3, p2);
+    const Vec3 w = VecSub(p4, p3);
+    const double width = VecLen(u);
+    const double length = VecLen(v);
+    const double height = VecLen(w);
+    if (width < 1.0e-5 || length < 1.0e-5 || height < 1.0e-5) {
+        outError = {"INVALID_INPUT", "createBoxFromCorners: box dimensions must be > 0", 0};
+        return false;
+    }
+    const Vec3 center = VecAdd(p1, VecScale(VecAdd(VecAdd(u, v), w), 0.5));
+    const Vec3 ex = VecScale(u, 1.0 / width);
+    const Vec3 ey = VecScale(v, 1.0 / length);
+    const Vec3 ezRaw = VecScale(w, 1.0 / height);
+
+    auto isAxisAligned = [](const Vec3& a) {
+        const double ax = std::abs(a[0]), ay = std::abs(a[1]), az = std::abs(a[2]);
+        const double eps = 1.0e-6;
+        return (std::abs(ax - 1.0) < eps && ay < eps && az < eps) ||
+               (ax < eps && std::abs(ay - 1.0) < eps && az < eps) ||
+               (ax < eps && ay < eps && std::abs(az - 1.0) < eps);
+    };
+
+    if (isAxisAligned(ex) && isAxisAligned(ey) && isAxisAligned(ezRaw)) {
+        const double sx = std::abs(u[0]) + std::abs(v[0]) + std::abs(w[0]);
+        const double sy = std::abs(u[1]) + std::abs(v[1]) + std::abs(w[1]);
+        const double sz = std::abs(u[2]) + std::abs(v[2]) + std::abs(w[2]);
+        return CreateBoxBrep(center, {sx, sy, sz}, outBrep, outError);
+    }
+
+    SmBrep* rawBox = nullptr;
+    if (!CreateBoxBrep({0.0, 0.0, 0.0}, {width, length, height}, rawBox, outError)) {
+        return false;
+    }
+    ScopedBrep rawGuard(rawBox);
+    const Vec3 rightZ = VecCross(ex, ey);
+    const Vec3 ez = VecDot(rightZ, ezRaw) < 0.0 ? VecScale(ezRaw, -1.0) : ezRaw;
+    const std::array<double, 16> mat = {
+        ex[0], ex[1], ex[2], 0.0,
+        ey[0], ey[1], ey[2], 0.0,
+        ez[0], ez[1], ez[2], 0.0,
+        center[0], center[1], center[2], 1.0
+    };
+    return TransformBrep(rawBox, mat, outBrep, outError);
+}
+
+bool CreateCylinderFromPointsBrep(
+    const Vec3& baseCenter,
+    const Vec3& radiusPoint,
+    const Vec3& heightPoint,
+    SmBrep*& outBrep,
+    MappedError& outError
+) {
+    if (!IsFiniteVec3(baseCenter) || !IsFiniteVec3(radiusPoint) || !IsFiniteVec3(heightPoint)) {
+        outError = {"INVALID_INPUT", "createCylinderFromPoints: non-finite input", 0};
+        return false;
+    }
+    const Vec3 axisVec = VecSub(heightPoint, baseCenter);
+    const double height = VecLen(axisVec);
+    const double radius = VecLen(VecSub(radiusPoint, baseCenter));
+    if (height < 1.0e-6 || radius < 1.0e-6) {
+        outError = {"INVALID_INPUT", "createCylinderFromPoints: radius and height must be > 0", 0};
+        return false;
+    }
+    const Vec3 axis = VecScale(axisVec, 1.0 / height);
+    return CreateCylinderBrep(baseCenter, axis, radius, height, outBrep, outError);
+}
+
 }  // namespace crane::smlib

@@ -215,4 +215,77 @@ bool EvaluateEdgeDerivativesOp(
     MappedError& outError
 );
 
+
+struct LineIntersectionData {
+    Vec3 point = {0.0, 0.0, 0.0};
+    double tA = 0.0;
+    double tB = 0.0;
+};
+
+struct LineCurveIntersectionData {
+    Vec3 point = {0.0, 0.0, 0.0};
+    double tLine = 0.0;
+    double tCurve = 0.0;
+};
+
+struct PlaneIntersectionData {
+    Vec3 origin = {0.0, 0.0, 0.0};
+    Vec3 direction = {1.0, 0.0, 0.0};
+};
+
+bool GetCurveBoundingBox(
+    const SmCurve* curve,
+    BoundingBox3& outBox,
+    MappedError& outError
+);
+
+bool IntersectLinesOp(
+    const Vec3& originA,
+    const Vec3& dirA,
+    const Vec3& originB,
+    const Vec3& dirB,
+    double tolerance,
+    bool& outHasHit,
+    LineIntersectionData& outHit,
+    MappedError& outError
+);
+
+bool IntersectLineCurveOp(
+    const Vec3& origin,
+    const Vec3& direction,
+    SmCurve* curve,
+    double tolerance,
+    std::vector<LineCurveIntersectionData>& outHits,
+    MappedError& outError
+);
+
+bool IntersectPlanesOp(
+    const Vec3& originA,
+    const Vec3& normalA,
+    const Vec3& originB,
+    const Vec3& normalB,
+    double tolerance,
+    bool& outHasHit,
+    PlaneIntersectionData& outLine,
+    MappedError& outError
+);
+
+bool ClassifyBrepAgainstPlaneOp(
+    const SmBrep* brep,
+    const Vec3& planeOrigin,
+    const Vec3& planeNormal,
+    double tolerance,
+    std::string& outClass,
+    MappedError& outError
+);
+
+bool GetCombinedBoundingBoxOp(
+    const std::vector<const SmBrep*>& breps,
+    const std::vector<const SmCurve*>& curves,
+    BoundingBox3& outBox,
+    Vec3& outCenter,
+    Vec3& outSize,
+    MappedError& outError
+);
+
 }  // namespace crane::smlib

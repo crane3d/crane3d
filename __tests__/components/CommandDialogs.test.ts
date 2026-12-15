@@ -256,6 +256,14 @@ const ALL_COMMAND_DIALOGS: DialogCase[] = [
 ];
 
 describe('All Command Dialogs UI & Event Handling Suite (29/29 Coverage)', () => {
+    test('command dialogs stay outside the scrolling Snaps and Planes panel', () => {
+        const html = fs.readFileSync(path.resolve(__dirname, '../../src/index.html'), 'utf8');
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const host = doc.querySelector('crane3d-dialog');
+        expect(host).not.toBeNull();
+        expect(host!.closest('.gui-right-dock-card')).toBeNull();
+    });
+
     afterEach(() => {
         document.body.innerHTML = '';
     });

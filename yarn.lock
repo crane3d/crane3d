@@ -3555,13 +3555,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/stats.js@npm:^0.17.0":
-  version: 0.17.0
-  resolution: "@types/stats.js@npm:0.17.0"
-  checksum: ac8dc5e622fa3b7cc37b9e21663193a2f171a4f5896285e4dfc04f2874acbb75edc958f077bffbd85b0ae358daa5bf4ecbc71210386a4300bff05d09435e35f9
-  languageName: node
-  linkType: hard
-
 "@types/three@npm:0.139.0":
   version: 0.139.0
   resolution: "@types/three@npm:0.139.0"
@@ -5877,6 +5870,83 @@ __metadata:
   checksum: 52238a94de80e870610532402f46aa2e690f86b103255557257afa9651f11182e78b1dac6e38f7eff31f1b323ab029c3af4694fdf7e6d8e51698f5533f19ac94
   languageName: node
   linkType: hard
+
+"crane3d@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "crane3d@workspace:."
+  dependencies:
+    "@babel/core": ^7.15.0
+    "@babel/preset-env": ^7.15.0
+    "@crane3d/cad-keymap": "github:crane3d/cad-keymap#main"
+    "@electron-forge/cli": ^7.11.2
+    "@electron-forge/maker-deb": ^7.11.2
+    "@electron-forge/maker-flatpak": ^7.11.2
+    "@electron-forge/maker-rpm": ^7.11.2
+    "@electron-forge/maker-snap": ^7.11.2
+    "@electron-forge/maker-squirrel": ^7.11.2
+    "@electron-forge/maker-zip": ^7.11.2
+    "@electron-forge/plugin-auto-unpack-natives": ^7.11.2
+    "@electron-forge/plugin-webpack": ^7.11.2
+    "@electron-forge/publisher-github": ^7.11.2
+    "@electron/rebuild": ^3.7.2
+    "@electron/remote": ^2.1.4
+    "@types/event-kit": ^2.4.0
+    "@types/jest": ^29.5.14
+    "@types/node": ^22.7.7
+    "@types/signals": ^1.0.1
+    "@types/three": 0.139.0
+    "@types/webpack-env": ^1.16.2
+    "@typescript-eslint/eslint-plugin": ^8.74.0
+    "@typescript-eslint/parser": ^8.74.0
+    autoprefixer: ^10.7.1
+    babel-loader: ^10.1.1
+    canvas: ^3.2.3
+    child_process: ^1.0.2
+    clear-cut: ^2.0.2
+    copy-webpack-plugin: ^14.0.0
+    crypto-browserify: ^3.12.0
+    css-loader: ^7.1.5
+    ejs: ^3.1.6
+    electron: ^35.7.5
+    electron-squirrel-startup: ^1.0.0
+    electron-window-state: ^5.0.3
+    eslint: ^9.39.5
+    eslint-plugin-import: ^2.32.0
+    event-kit: ^2.5.3
+    file-loader: ^6.2.0
+    fork-ts-checker-webpack-plugin: ^9.2.4
+    fs-extra: ^11.4.1
+    jest: ^29.7.0
+    jest-environment-jsdom: ^29.7.0
+    js-beautify: ^1.13.5
+    json5: ^2.2.0
+    less: ^4.1.1
+    less-loader: ^13.1.1
+    node-addon-api: ^8.9.2
+    node-gyp: ^11.5.0
+    node-loader: ^2.0.0
+    path-browserify: ^1.0.1
+    postcss: ^8.5.34
+    postcss-loader: ^8.2.2
+    preact: ^10.29.8
+    signals: ^1.0.0
+    style-loader: ^4.0.0
+    svg-inline-loader: ^0.8.2
+    tailwindcss: ^3.4.19
+    terser-webpack-plugin: ^5.6.1
+    three: ^0.140.0
+    ts-jest: ^29.4.15
+    ts-loader: ^9.6.2
+    ts-node: ^10.9.2
+    typescript: ^5.9.3
+    underscore: ^1.12.1
+    underscore-plus: ^1.7.0
+    walk: ^2.3.14
+    webpack: ^5.113.0
+    webpack-cli: ^5.1.4
+    webpack-dev-server: ^4.15.2
+  languageName: unknown
+  linkType: soft
 
 "create-ecdh@npm:^4.0.0":
   version: 4.0.4
@@ -12339,85 +12409,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"plasticity@workspace:.":
-  version: 0.0.0-use.local
-  resolution: "plasticity@workspace:."
-  dependencies:
-    "@babel/core": ^7.15.0
-    "@babel/preset-env": ^7.15.0
-    "@crane3d/cad-keymap": "github:crane3d/cad-keymap#main"
-    "@electron-forge/cli": ^7.11.2
-    "@electron-forge/maker-deb": ^7.11.2
-    "@electron-forge/maker-flatpak": ^7.11.2
-    "@electron-forge/maker-rpm": ^7.11.2
-    "@electron-forge/maker-snap": ^7.11.2
-    "@electron-forge/maker-squirrel": ^7.11.2
-    "@electron-forge/maker-zip": ^7.11.2
-    "@electron-forge/plugin-auto-unpack-natives": ^7.11.2
-    "@electron-forge/plugin-webpack": ^7.11.2
-    "@electron-forge/publisher-github": ^7.11.2
-    "@electron/rebuild": ^3.7.2
-    "@electron/remote": ^2.1.4
-    "@types/event-kit": ^2.4.0
-    "@types/jest": ^29.5.14
-    "@types/node": ^22.7.7
-    "@types/signals": ^1.0.1
-    "@types/stats.js": ^0.17.0
-    "@types/three": 0.139.0
-    "@types/webpack-env": ^1.16.2
-    "@typescript-eslint/eslint-plugin": ^8.74.0
-    "@typescript-eslint/parser": ^8.74.0
-    autoprefixer: ^10.7.1
-    babel-loader: ^10.1.1
-    canvas: ^3.2.3
-    child_process: ^1.0.2
-    clear-cut: ^2.0.2
-    copy-webpack-plugin: ^14.0.0
-    crypto-browserify: ^3.12.0
-    css-loader: ^7.1.5
-    ejs: ^3.1.6
-    electron: ^35.7.5
-    electron-squirrel-startup: ^1.0.0
-    electron-window-state: ^5.0.3
-    eslint: ^9.39.5
-    eslint-plugin-import: ^2.32.0
-    event-kit: ^2.5.3
-    file-loader: ^6.2.0
-    fork-ts-checker-webpack-plugin: ^9.2.4
-    fs-extra: ^11.4.1
-    jest: ^29.7.0
-    jest-environment-jsdom: ^29.7.0
-    js-beautify: ^1.13.5
-    json5: ^2.2.0
-    less: ^4.1.1
-    less-loader: ^13.1.1
-    node-addon-api: ^8.9.2
-    node-gyp: ^11.5.0
-    node-loader: ^2.0.0
-    path-browserify: ^1.0.1
-    postcss: ^8.5.34
-    postcss-loader: ^8.2.2
-    preact: ^10.29.8
-    signals: ^1.0.0
-    stats.js: ^0.17.0
-    style-loader: ^4.0.0
-    svg-inline-loader: ^0.8.2
-    tailwindcss: ^3.4.19
-    terser-webpack-plugin: ^5.6.1
-    three: ^0.140.0
-    ts-jest: ^29.4.15
-    ts-loader: ^9.6.2
-    ts-node: ^10.9.2
-    typescript: ^5.9.3
-    underscore: ^1.12.1
-    underscore-plus: ^1.7.0
-    walk: ^2.3.14
-    webpack: ^5.113.0
-    webpack-cli: ^5.1.4
-    webpack-dev-server: ^4.15.2
-  languageName: unknown
-  linkType: soft
-
 "plist@npm:^3.0.0":
   version: 3.0.4
   resolution: "plist@npm:3.0.4"
@@ -14210,13 +14201,6 @@ __metadata:
   dependencies:
     escape-string-regexp: ^2.0.0
   checksum: 76b69da0f5b48a34a0f93c98ee2a96544d2c4ca2557f7eef5ddb961d3bdc33870b46f498a84a7c4f4ffb781df639840e7ebf6639164ed4da5e1aeb659615b9c7
-  languageName: node
-  linkType: hard
-
-"stats.js@npm:^0.17.0":
-  version: 0.17.0
-  resolution: "stats.js@npm:0.17.0"
-  checksum: 62d55d9e28e701f5638eac312ab45f66da8cc14b43d4eba4d3ab5a26f444a91d3e0dd1f52e8fc182b03cae955dae4af471d54f1975525cc1e47dfa89a54a47c6
   languageName: node
   linkType: hard
 

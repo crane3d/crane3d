@@ -20,6 +20,12 @@
 
 ## Detailed Development Log
 
+### 2026-12-15 — Keep the last Snaps row visible above the Planes heading
+
+- Removed percentage height limits and independent scrolling from the right dock sections. Both sections now use their content height, and the card scrolls when space runs out.
+- Verified with the Snaps and Planes components in an isolated Electron window at four available dock heights from 292 to 872 px. Snaps showed its full 200 px of content and Planes retained about 10 px of bottom padding.
+- All 61 tests across the three GUI suites and Crane3DDocument passed. TypeScript passed with no errors.
+
 ### 2026-12-15 — Label the Planes panel and verify the merged HUD
 
 - Added a Planes heading above the construction planes and aligned the list spacing with Snaps.

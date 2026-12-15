@@ -46,6 +46,8 @@ jobs:
 
       - name: Build SMLib native addon
         shell: bash
+        env:
+            CMAKE_BUILD_PARALLEL_LEVEL: '2'
         run: yarn build:smlib
 
       - name: Run SMLib C++ smoke & unit tests

@@ -14,13 +14,13 @@ export class ViewportNavigatorGizmo extends THREE.Object3D {
     readonly camera = new THREE.OrthographicCamera(- frustrum, frustrum, frustrum, - frustrum, 0, 4);
     private readonly interactiveObjects: THREE.Object3D[];
 
-    constructor(private readonly viewport: Viewport, readonly dim: number, readonly padding: number) {
+    constructor(private readonly viewport: Viewport, readonly dim: number, readonly padding: number, readonly paddingTop: number = 44) {
         super();
 
         this.camera.position.set(0, 0, 2);
 
         const panel = document.createElement('div');
-        panel.setAttribute('style', `position: absolute; right: ${padding}; top: ${padding}; height: ${dim}px; width: ${dim}px; z-index: 40`);
+        panel.setAttribute('style', `position: absolute; right: ${padding}px; top: ${paddingTop}px; height: ${dim}px; width: ${dim}px; z-index: 40`);
         panel.setAttribute('class', 'no-drag');
         panel.addEventListener('pointerup', e => this.onMouseUp(e));
         panel.addEventListener('pointerdown', e => e.stopPropagation());
@@ -119,10 +119,10 @@ export class ViewportNavigatorGizmo extends THREE.Object3D {
     private onMouseUp(event: PointerEvent) {
         event.stopPropagation();
 
-        const { mouse, dim, padding, raycaster, camera, interactiveObjects, viewport } = this;
+        const { mouse, dim, padding, paddingTop, raycaster, camera, interactiveObjects, viewport } = this;
         const rect = viewport.domElement.getBoundingClientRect();
         const offsetX = rect.left + (viewport.domElement.offsetWidth - dim - padding);
-        const offsetY = rect.top + padding;
+        const offsetY = rect.top + paddingTop;
 
         mouse.x = ((event.clientX - offsetX) / dim) * 2 - 1;
         mouse.y = - ((event.clientY - offsetY) / dim) * 2 + 1;
@@ -253,7 +253,7 @@ export class ViewportNavigatorPass extends Pass {
         maskActive: boolean,
     ) {
         const { scene, viewportCamera, viewportHelper, oldViewport } = this;
-        const { dim, padding, camera } = viewportHelper;
+        const { dim, padding, paddingTop, camera } = viewportHelper;
 
         let { width, height } = this;
         width /= renderer.getPixelRatio();
@@ -267,7 +267,7 @@ export class ViewportNavigatorPass extends Pass {
         renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
         renderer.clearDepth();
         renderer.autoClear = false;
-        renderer.setViewport(width - dim - padding, height - dim - padding, dim, dim);
+        renderer.setViewport(width - dim - padding, height - dim - paddingTop, dim, dim);
 
         try {
             renderer.render(scene, camera);

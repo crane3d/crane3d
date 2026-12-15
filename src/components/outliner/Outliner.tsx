@@ -193,7 +193,7 @@ export default (editor: Editor) => {
                 }
             });
             render(<>
-                <div class="flex justify-between pl-4 pt-4 pb-3 pr-5">
+                <div class="gui-outliner-header flex justify-between pl-3 pt-2 pb-2 pr-4">
                     <h1 class="text-xs font-bold text-neutral-100">Scene</h1>
                     <button
                         class="py-0.5 rounded group text-neutral-300 hover:text-neutral-100"
@@ -203,7 +203,7 @@ export default (editor: Editor) => {
                         <crane3d-tooltip placement="top" command="command:group-selected">Create group (of selected items)</crane3d-tooltip>
                     </button>
                 </div>
-                <div class="pl-3 pr-3">
+                <div class="gui-outliner-list pl-2 pr-2 pb-2">
                     {result}
                 </div>
             </>, this);

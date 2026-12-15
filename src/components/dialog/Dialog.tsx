@@ -29,7 +29,7 @@ export default (editor: Editor) => {
         render = (dialog?: AbstractDialog<any>) => {
             if (dialog !== undefined) {
                 const ref = createRef();
-                const form = <div class="absolute bottom-2 left-2 w-96 rounded shadow-lg opacity-90 bg-dialog overflow-clip shadow-neutral-900/95">
+                const form = <div class="gui-dialog-container rounded shadow-lg opacity-95 bg-dialog overflow-clip shadow-neutral-900/95">
                     <div class="my-1 border-b border-neutral-900 m">
                         <div class="flex justify-between items-center px-2">
                             <div class="flex items-center m-3 space-x-4 text-xs font-bold text-neutral-100">

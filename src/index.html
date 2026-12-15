@@ -12,45 +12,34 @@
     </style>
 </head>
 
-<body class="flex flex-col h-screen bg-neutral-900">
+<body class="h-screen w-screen overflow-hidden bg-neutral-900">
     <crane3d-titlebar></crane3d-titlebar>
-    <div class="absolute top-0 h-full w-full py-2 px-2">
-        <crane3d-pane-axis class="horizontal">
+    <div class="gui-stage">
+        <crane3d-viewport view="3d">
+            <div class="gui-top-stack">
+                <crane3d-palette></crane3d-palette>
+                <crane3d-viewport-header></crane3d-viewport-header>
+            </div>
+            <crane3d-toolbar></crane3d-toolbar>
+            <crane3d-keybindings></crane3d-keybindings>
+            <crane3d-dialog></crane3d-dialog>
+            <crane3d-snap-overlay></crane3d-snap-overlay>
+        </crane3d-viewport>
 
-            <crane3d-pane class="py-[42px]">
-                <crane3d-outliner></crane3d-outliner>
-            </crane3d-pane>
+        <aside class="gui-outliner-dock">
+            <crane3d-outliner></crane3d-outliner>
+        </aside>
 
-            <crane3d-pane-resize-handle></crane3d-pane-resize-handle>
-
-            <crane3d-pane style="flex-grow: 4">
-                <crane3d-viewport view="3d">
-                    <crane3d-viewport-header></crane3d-viewport-header>
-                    <crane3d-palette></crane3d-palette>
-                    <crane3d-toolbar></crane3d-toolbar>
-                    <crane3d-keybindings></crane3d-keybindings>
-                    <crane3d-dialog></crane3d-dialog>
-                    <crane3d-snap-overlay></crane3d-snap-overlay>
-                </crane3d-viewport>
-            </crane3d-pane>
-
-            <crane3d-pane-resize-handle></crane3d-pane-resize-handle>
-
-            <crane3d-pane-axis class="vertical py-[42px] w-5 max-w-5" style="flex-grow: 0.5;">
-
-                <crane3d-pane>
+        <aside class="gui-right-dock">
+            <div class="gui-right-dock-card">
+                <div class="gui-snaps-section">
                     <crane3d-snaps></crane3d-snaps>
-                </crane3d-pane>
-
-                <crane3d-pane-resize-handle></crane3d-pane-resize-handle> 
-
-                <crane3d-pane>
+                </div>
+                <div class="gui-planes-section">
                     <crane3d-planes></crane3d-planes>
-                </crane3d-pane>
-
-            </crane3d-pane-axis>
-
-        </crane3d-pane-axis>
+                </div>
+            </div>
+        </aside>
     </div>
 </body>
 

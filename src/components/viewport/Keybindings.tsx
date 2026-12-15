@@ -49,7 +49,7 @@ export default (editor: Editor) => {
                     })}
                 </dl>
             );
-            render(<div class="flex absolute right-3 bottom-3 space-x-2 pointer-events-none">
+            render(<div class="gui-keybindings-container">
                 {result}
             </div>, this);
         }

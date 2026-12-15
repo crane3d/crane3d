@@ -19,7 +19,7 @@ export default (editor: Editor) => {
         private command!: GConstructor<Command> & { identifier: string };
         private tooltip?: string;
 
-        private _tooltipPlacement: TooltipPlacement = "left";
+        private _tooltipPlacement: TooltipPlacement = "bottom";
         get tooltipPlacement() { return this._tooltipPlacement }
         set tooltipPlacement(placement: TooltipPlacement) { this._tooltipPlacement = placement }
 
@@ -88,21 +88,19 @@ export default (editor: Editor) => {
                     const { disposable } = this.state;
                     const pos = this.getBoundingClientRect();
                     const submenu = document.createElement('section');
-                    submenu.className = 'flex absolute flex-col p-1 space-y-0.5';
+                    submenu.className = 'flex fixed z-50 flex-col p-1 space-y-0.5 rounded bg-neutral-900/90 backdrop-blur-md shadow-xl';
                     submenu.innerHTML = this.original;
                     document.body.appendChild(submenu);
                     disposable.add(new Disposable(() => submenu.remove()));
 
                     const actualWidth = submenu.offsetWidth;
-                    const actualHeight = submenu.offsetHeight;
                     const offset = {
-                        top: pos.top + pos.height / 2 - actualHeight / 2,
-                        left: pos.left - actualWidth
+                        top: pos.bottom + 4,
+                        left: Math.max(8, Math.min(pos.left + pos.width / 2 - actualWidth / 2, window.innerWidth - actualWidth - 8))
                     };
 
                     submenu.style.top = offset.top + 'px';
                     submenu.style.left = offset.left + 'px';
-                    document.body.appendChild(submenu);
                     break;
                 }
             }
@@ -183,45 +181,45 @@ export default (editor: Editor) => {
 
         render() {
             return render(
-                <div class="flex absolute right-2 top-1/2 z-40 flex-col space-y-2 -translate-y-1/2">
-                    <section class="flex flex-col space-y-0.5">
-                        <crane3d-command name="line" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
-                        <crane3d-command name="curve" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
-                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                <div class="gui-palette-bar no-drag">
+                    <section class="flex flex-row space-x-0.5">
+                        <crane3d-command name="line" class="shadow-lg first:rounded-l last:rounded-r overflow-clip"></crane3d-command>
+                        <crane3d-command name="curve" class="shadow-lg first:rounded-l last:rounded-r overflow-clip"></crane3d-command>
+                        <crane3d-button-group class="shadow-lg first:rounded-l last:rounded-r overflow-clip">
                             <crane3d-command name="center-circle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                             <crane3d-command name="two-point-circle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                             <crane3d-command name="three-point-circle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                         </crane3d-button-group>
                         <crane3d-command name="polygon"></crane3d-command>
-                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                        <crane3d-button-group class="shadow-lg first:rounded-l last:rounded-r overflow-clip">
                             <crane3d-command name="corner-rectangle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                             <crane3d-command name="center-rectangle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                             <crane3d-command name="three-point-rectangle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                         </crane3d-button-group>
-                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                        <crane3d-button-group class="shadow-lg first:rounded-l last:rounded-r overflow-clip">
                             <crane3d-command name="three-point-arc" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                             <crane3d-command name="center-point-arc" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                         </crane3d-button-group>
-                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                        <crane3d-button-group class="shadow-lg first:rounded-l last:rounded-r overflow-clip">
                             <crane3d-command name="center-ellipse" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                             <crane3d-command name="three-point-ellipse" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                         </crane3d-button-group>
-                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                        <crane3d-button-group class="shadow-lg first:rounded-l last:rounded-r overflow-clip">
                             <crane3d-command name="spiral" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                             <crane3d-command name="character-curve" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                         </crane3d-button-group>
-                        <crane3d-command name="trim" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
-                        <crane3d-command name="bridge-curves" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        <crane3d-command name="trim" class="shadow-lg first:rounded-l last:rounded-r overflow-clip"></crane3d-command>
+                        <crane3d-command name="bridge-curves" class="shadow-lg first:rounded-l last:rounded-r overflow-clip"></crane3d-command>
                     </section>
-                    <section class="flex flex-col space-y-0.5">
-                        <crane3d-command name="sphere" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
-                        <crane3d-command name="cylinder" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
-                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                    <section class="flex flex-row space-x-0.5">
+                        <crane3d-command name="sphere" class="shadow-lg first:rounded-l last:rounded-r overflow-clip"></crane3d-command>
+                        <crane3d-command name="cylinder" class="shadow-lg first:rounded-l last:rounded-r overflow-clip"></crane3d-command>
+                        <crane3d-button-group class="shadow-lg first:rounded-l last:rounded-r overflow-clip">
                             <crane3d-command name="corner-box"></crane3d-command>
                             <crane3d-command name="center-box"></crane3d-command>
                             <crane3d-command name="three-point-box"></crane3d-command>
                         </crane3d-button-group>
-                        <crane3d-command name="slot" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        <crane3d-command name="slot" class="shadow-lg first:rounded-l last:rounded-r overflow-clip"></crane3d-command>
                     </section>
                 </div>, this);
         }

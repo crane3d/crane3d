@@ -38,8 +38,8 @@ export default (editor: Editor) => {
             const layers = visual.Layers;
             const ll = new THREE.Layers();
             render(
-                <div class="p-4">
-                    <h1 class="flex justify-between items-center py-0.5 px-2 mb-4 space-x-2 text-xs font-bold rounded text-neutral-100 hover:bg-neutral-700">
+                <div class="p-2.5" onPointerDown={e => e.stopPropagation()}>
+                    <h1 class="flex justify-between items-center py-0.5 px-2 mb-2 space-x-2 text-xs font-bold rounded text-neutral-100 hover:bg-neutral-700">
                         <div>Snaps</div>
                         <div class="flex">
                             <div class="p-1 rounded group text-neutral-300" onClick={e => this.toggleAllSnaps(e)}>

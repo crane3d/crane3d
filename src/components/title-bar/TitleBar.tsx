@@ -111,7 +111,7 @@ export default (editor: Editor) => {
             </div>;
 
             render(
-                <div class="z-30 w-full absolute h-10 top-0 flex justify-between drag" onDblClick={e => ipcRenderer.send('window-event', 'window-maximize')}>
+                <div class="z-40 w-full fixed h-10 top-0 left-0 flex justify-between drag" onDblClick={e => ipcRenderer.send('window-event', 'window-maximize')}>
                     {tools}
                     {!isMac && windowButtons}
                 </div>, this);

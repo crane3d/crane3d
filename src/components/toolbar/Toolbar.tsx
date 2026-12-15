@@ -117,7 +117,7 @@ export default (editor: Editor) => {
             // So, force things to be cleared first.
             render('', this);
             const result = (
-                <div class="flex absolute bottom-2 left-1/2 flex-row space-x-2 -translate-x-1/2">
+                <div class="gui-toolbar-container">
                     {
                         sections.map(section =>
                             <section class="flex flex-row space-x-0.5">

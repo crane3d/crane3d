@@ -22,7 +22,7 @@ export default (editor: Editor) => {
 
         render = (temp?: ConstructionPlane) => {
             render(
-                <div class="p-4">
+                <div class="p-2.5" onPointerDown={e => e.stopPropagation()}>
                     <ul class="space-y-1">
                         {[...editor.planes.all].map(plane =>
                             <li

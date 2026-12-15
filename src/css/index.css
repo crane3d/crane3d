@@ -2,6 +2,33 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+    --gui-edge: 8px;
+    --gui-gap: 8px;
+
+    /* 顶部区域 */
+    --gui-titlebar-h: 40px;
+    --gui-content-top: 48px;
+
+    /* 左侧 Outliner */
+    --gui-outliner-w: 224px;
+
+    /* 右侧 ViewCube + Snaps/Planes Dock */
+    --gui-right-w: 220px;
+    --gui-viewcube-size: 100px;
+    --gui-viewcube-top: 44px;
+    --gui-right-panel-top: 156px;
+
+    /* 底部 Toolbar & Keybindings */
+    --gui-toolbar-h: 40px;
+    --gui-dialog-bottom: 58px;
+    --gui-keybindings-clear: 52px;
+
+    /* 中央悬浮安全区左右边界 */
+    --gui-center-left: calc(var(--gui-edge) + var(--gui-outliner-w) + var(--gui-gap));
+    --gui-center-right: calc(var(--gui-edge) + var(--gui-right-w) + var(--gui-gap));
+}
+
 @layer components {
 
     crane3d-pane-axis,
@@ -29,14 +56,212 @@
         @apply w-full h-2 cursor-row-resize;
     }
 
+    /* 1. 全画幅 3D 视口容器 */
+    .gui-stage {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+    }
+
     crane3d-viewport {
+        position: absolute;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
         @apply overflow-clip bg-viewport;
     }
 
-    crane3d-viewport,
-    crane3d-outliner,
     crane3d-undo-history {
         @apply block w-full h-full;
+    }
+
+    /* 2. 左侧透明 Outliner（占满左侧到底，空白区鼠标透传） */
+    .gui-outliner-dock {
+        position: fixed;
+        top: var(--gui-content-top);
+        left: var(--gui-edge);
+        bottom: var(--gui-edge);
+        width: var(--gui-outliner-w);
+        z-index: 20;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+    }
+
+    .gui-outliner-dock crane3d-outliner {
+        display: flex;
+        flex-direction: column;
+        max-height: 100%;
+        width: 100%;
+        background: transparent;
+        pointer-events: none;
+    }
+
+    .gui-outliner-header,
+    .gui-outliner-list {
+        pointer-events: auto;
+    }
+
+    .gui-outliner-list {
+        overflow-y: auto;
+        min-height: 0;
+        border-radius: 8px;
+        transition: background-color 150ms ease;
+    }
+
+    .gui-outliner-list:hover {
+        background-color: rgba(23, 23, 23, 0.32);
+    }
+
+    .gui-outliner-dock h1,
+    .gui-outliner-dock crane3d-outliner-item {
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+    }
+
+    /* 3. 顶部中央双层悬浮栈（Row 2: Palette -> Row 3: ViewportHeader） */
+    .gui-top-stack {
+        position: fixed;
+        top: var(--gui-content-top);
+        left: var(--gui-center-left);
+        right: calc(var(--gui-edge) + var(--gui-viewcube-size) + 24px);
+        z-index: 30;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--gui-gap);
+    }
+
+    .gui-top-stack crane3d-palette {
+        display: flex;
+        justify-content: center;
+        max-width: 100%;
+        pointer-events: none;
+    }
+
+    .gui-top-stack crane3d-viewport-header {
+        position: relative;
+        display: block;
+        width: 100%;
+        pointer-events: none;
+    }
+
+    .gui-palette-bar {
+        pointer-events: auto;
+        display: flex;
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: center;
+        gap: 8px;
+        max-width: 100%;
+        overflow-x: auto;
+        padding: 2px;
+    }
+
+    .gui-viewport-header-row {
+        width: 100%;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        pointer-events: none;
+        position: relative;
+    }
+
+    .gui-viewport-header-row > * {
+        pointer-events: auto;
+    }
+
+    .gui-cplane-pill {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        pointer-events: auto;
+    }
+
+    /* 4. 右侧固定半透明 Snaps + Planes 组合窗口（位于 ViewCube 正下方） */
+    .gui-right-dock {
+        position: fixed;
+        top: var(--gui-right-panel-top);
+        right: var(--gui-edge);
+        bottom: var(--gui-keybindings-clear);
+        width: var(--gui-right-w);
+        z-index: 20;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+    }
+
+    .gui-right-dock-card {
+        pointer-events: auto;
+        display: flex;
+        flex-direction: column;
+        max-height: 100%;
+        width: 100%;
+        border-radius: 10px;
+        background-color: rgba(24, 24, 27, 0.72);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid rgba(115, 115, 115, 0.28);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        overflow: hidden;
+    }
+
+    .gui-snaps-section {
+        flex: 0 1 auto;
+        max-height: 52%;
+        overflow-y: auto;
+        border-bottom: 1px solid rgba(115, 115, 115, 0.22);
+    }
+
+    .gui-planes-section {
+        flex: 1 1 auto;
+        min-height: 72px;
+        overflow-y: auto;
+    }
+
+    /* 5. 左下偏右可变宽命令参数对话框（避让 Outliner 且高于 Toolbar） */
+    .gui-dialog-container {
+        position: fixed;
+        left: var(--gui-center-left);
+        bottom: var(--gui-dialog-bottom);
+        z-index: 40;
+        width: auto;
+        min-width: 260px;
+        max-width: calc(100vw - var(--gui-center-left) - var(--gui-center-right) - 8px);
+        max-height: calc(100vh - 160px - var(--gui-dialog-bottom));
+        overflow-y: auto;
+    }
+
+    /* 6. 底部居中可变长 Toolbar */
+    .gui-toolbar-container {
+        position: fixed;
+        bottom: var(--gui-edge);
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 30;
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 8px;
+        max-width: calc(100vw - var(--gui-center-left) - 16px);
+        overflow-x: auto;
+    }
+
+    /* 7. 右下角 Keybindings */
+    .gui-keybindings-container {
+        position: fixed;
+        right: 12px;
+        bottom: 10px;
+        z-index: 20;
+        pointer-events: none;
+        display: flex;
+        gap: 8px;
     }
 
     .axis-helper {
@@ -86,7 +311,15 @@
 
     crane3d-button-group::before {
         content: "";
-        @apply absolute bottom-0 left-0 w-full h-1 rotate-45 -translate-x-4 bg-neutral-500;
+        position: absolute;
+        bottom: 2px;
+        right: 2px;
+        width: 0;
+        height: 0;
+        border-style: solid;
+        border-width: 0 0 6px 6px;
+        border-color: transparent transparent rgba(163, 163, 163, 0.85) transparent;
+        pointer-events: none;
     }
 
     crane3d-dialog>div {
@@ -177,6 +410,84 @@
     }
 }
 
+/* ==========================================================================
+ * Responsive Breakpoints for Window Resizing
+ * ========================================================================== */
+
+@media (max-width: 1279px) {
+    :root {
+        --gui-outliner-w: 196px;
+        --gui-right-w: 196px;
+    }
+
+    .gui-palette-bar crane3d-command > div {
+        padding: 6px;
+    }
+}
+
+@media (max-width: 959px) {
+    :root {
+        --gui-outliner-w: 172px;
+        --gui-right-w: 176px;
+        --gui-keybindings-clear: 12px;
+    }
+
+    .gui-palette-bar {
+        flex-wrap: wrap;
+        justify-content: center;
+        overflow-x: visible;
+    }
+
+    .gui-keybindings-container {
+        display: none;
+    }
+}
+
+@media (max-width: 759px) {
+    :root {
+        --gui-outliner-w: 152px;
+        --gui-right-w: 160px;
+    }
+
+    .gui-toolbar-container {
+        left: var(--gui-center-left);
+        transform: none;
+        max-width: calc(100vw - var(--gui-center-left) - var(--gui-edge));
+    }
+
+    .gui-dialog-container {
+        min-width: 220px;
+        max-width: calc(100vw - var(--gui-center-left) - var(--gui-edge));
+    }
+}
+
+@media (max-height: 639px) {
+    :root {
+        --gui-gap: 4px;
+        --gui-viewcube-size: 84px;
+        --gui-right-panel-top: 136px;
+        --gui-dialog-bottom: 50px;
+    }
+
+    .gui-snaps-section {
+        max-height: 46%;
+    }
+
+    .gui-dialog-container {
+        max-height: calc(100vh - 132px - var(--gui-dialog-bottom));
+    }
+}
+
+@media (max-height: 479px) {
+    :root {
+        --gui-keybindings-clear: 8px;
+    }
+
+    .gui-keybindings-container {
+        display: none;
+    }
+}
+
 .drag {
     -webkit-app-region: drag;
 }
@@ -198,5 +509,5 @@ body {
 }
 
 crane3d-command > div.active {
-    @apply bg-accent-500 !important 
+    @apply bg-accent-500 !important
 }

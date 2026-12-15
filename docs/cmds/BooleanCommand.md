@@ -6,7 +6,37 @@
 - **工具栏提示**：Boolean
 - **源文件路径**：`src/commands/boolean/BooleanCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+对实体执行布尔运算，支持**并集（Union）**、**差集（Difference）**与**交集（Intersect）**三种模式，将目标实体（Target）与工具实体（Tool）合并、相减或求交。
+
+### 适用对象与入口
+
+- **适用对象**：两个或多个实体（Solid）。
+- **默认快捷键**：`Q`（在非 Gizmo 状态下）。
+
+### 操作步骤
+
+1. 选中目标实体（Target Bodies），按 `Q` 启动布尔命令（若未预先选择，可通过拾取器依次选择目标体与工具体）。
+2. 选择一个或多个工具实体（Tool Bodies），视口会实时预览布尔结果。
+3. 按 `Q`（并集）、`W`（差集）或 `E`（交集）切换运算类型；同时可通过内嵌的平移 Gizmo 实时微调工具体位置。
+4. 在右侧对话框中按需勾选共面合并、相切边合并或保留工具体，按 `Enter` 或右键确认。
+
+### 当前支持的参数与快捷键
+
+- **对话框选项**：
+  - `Select target bodies` / `Select tool bodies`：重新拾取目标实体或工具实体。
+  - `Merge Coplanar faces`：合并结果中的共平面。
+  - `Merge Tangent edges`：合并结果中的相切边。
+  - `Keep Tools`：布尔完成后保留原始工具实体。
+- **命令内快捷键**：
+  - `Q`：并集（Union）；`W`：差集（Difference）；`E`：交集（Intersect）。
+  - `X` / `Y` / `Z`、`Shift + X/Y/Z`、`G`：在布尔预览过程中实时移动工具体。
+- **说明**：当前版本支持实体与实体间的布尔运算，不包含高级片体（Sheet）裁剪/保留双向结果的扩展模式。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

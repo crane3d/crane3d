@@ -5,7 +5,29 @@
 - **命令类名**：`ScaleControlPointCommand`
 - **源文件路径**：`src/commands/modify_contour/ModifyContourCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+使用三维缩放 Gizmo 或比例输入框，对曲线上选中的多个控制点执行等比或分轴缩放。
+
+### 适用对象与入口
+
+- **适用对象**：曲线上的控制点（ControlPoint）。
+- **触发方式**：选中控制点后按 `S`（通过 `ScaleCommand` 自动调用）。
+
+### 操作步骤
+
+1. 选中曲线上的多个控制点，按 `S` 启动缩放。
+2. 拖动缩放手柄或在 `ScaleDialog` 中输入 XYZ 缩放系数。
+3. 按 `Enter` 或右键确认提交。
+
+### 当前支持的参数与快捷键
+
+- **对话框参数**：`XYZ`（`scale.x`、`scale.y`、`scale.z`）。
+- **命令内快捷键**：`X` / `Y` / `Z` 单轴，`Shift + Z/X/Y` 平面，`S` 等比缩放，`F` 自由模式，`V` 重设基准点。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

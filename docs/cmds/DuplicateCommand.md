@@ -6,7 +6,28 @@
 - **工具栏提示**：Duplicate object
 - **源文件路径**：`src/commands/duplicate/DuplicateCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+复制当前选中的实体、曲线、边、面或参考图对象，并在复制完成后自动将选中切换至新副本并进入移动状态（`MoveCommand`），方便立即摆放副本位置。
+
+### 适用对象与入口
+
+- **适用对象**：实体（Solid）、曲线（Curve）、边（Edge，复制为独立曲线）、面（Face，提取复制为独立面片/实体）、参考图/空对象（Empty）。
+- **默认快捷键**：`Shift + D`。
+
+### 操作步骤
+
+1. 选中一个或多个实体、曲线、边、面或参考图。
+2. 按 `Shift + D` 执行复制：系统原地生成副本、自动选中新对象并立刻激活移动 Gizmo。
+3. 拖动 Gizmo 将副本移至目标位置（或直接按 `Esc` 取消移动以保留原地副本），按 `Enter` 或右键确认。
+
+### 当前支持的说明
+
+- **与 Plasticity 的差异**：当前版本仅生成独立几何副本，不支持关联实例（Instance / `Alt + D`）或“复制到面（Alternative Duplicate）”功能。
+
+## 3. 命令源代码
 
 ```ts
 import Command from "../../command/Command";

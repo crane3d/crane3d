@@ -5,7 +5,29 @@
 - **命令类名**：`MoveControlPointCommand`
 - **源文件路径**：`src/commands/modify_contour/ModifyContourCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+使用三维平移 Gizmo 或坐标输入框，平移曲线上选中的一个或多个控制点，实时编辑曲线形态。
+
+### 适用对象与入口
+
+- **适用对象**：曲线上的一个或多个控制点（ControlPoint）。
+- **触发方式**：选中控制点后按 `G`（通过 `MoveCommand` 自动调用）。
+
+### 操作步骤
+
+1. 在控制点选择模式下选中曲线上的一个或多个控制点，按 `G`。
+2. 拖动平移 Gizmo 箭头/平面，或在 `MoveDialog` 中输入精确的 XYZ 位移分量。
+3. 按 `Enter` 或右键确认提交，曲线将按新控制点位置重建。
+
+### 当前支持的参数与快捷键
+
+- **对话框参数**：`XYZ`（`move.x`、`move.y`、`move.z`）。
+- **命令内快捷键**：`X` / `Y` / `Z` 锁轴，`Shift + Z/X/Y` 锁平面，`G` 屏幕平面移动，`F` 切换至 `FreestyleMoveControlPointCommand`，`V` 重设基准点。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

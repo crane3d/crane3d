@@ -5,7 +5,31 @@
 - **命令类名**：`MoveItemCommand`
 - **源文件路径**：`src/commands/translate/TranslateCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+使用三维平移 Gizmo 或精确坐标输入，平移场景中选中的一个或多个实体或曲线。
+
+### 适用对象与入口
+
+- **适用对象**：实体（Solid）或曲线（Curve）。
+- **触发方式**：选中实体或曲线后按 `G`（通过 `MoveCommand` 自动调用）。
+
+### 操作步骤
+
+1. 选中一个或多个实体或曲线，按 `G` 启动移动命令。
+2. 拖动平移 Gizmo 手柄、使用轴向约束快捷键，或在 `MoveDialog` 中输入精确 XYZ 位移。
+3. 按 `Enter` 或右键确认提交。
+
+### 当前支持的参数与快捷键
+
+- **对话框参数**：`XYZ`（`move.x`、`move.y`、`move.z`）。
+- **命令内快捷键**：
+  - `X` / `Y` / `Z`：锁定单轴；`Shift + Z` / `Shift + X` / `Shift + Y`：锁定 XY / YZ / XZ 平面；`G`：沿屏幕平面移动。
+  - `F`：切换至自由两点对齐移动（`FreestyleMoveItemCommand`）；`V`：重新设定基准点（Pivot）。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

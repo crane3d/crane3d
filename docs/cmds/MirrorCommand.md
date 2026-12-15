@@ -6,7 +6,35 @@
 - **工具栏提示**：Mirror
 - **源文件路径**：`src/commands/mirror/MirrorCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+沿世界坐标平面（X/Y/Z 及其负方向）或自定义基准平面镜像复制选中的实体或曲线，支持沿镜像面先切割再对称合并（类似对称建模工作流）。
+
+### 适用对象与入口
+
+- **适用对象**：实体（Solid）或曲线（Curve）。
+- **默认快捷键**：`Alt + X`。
+
+### 操作步骤
+
+1. 选中一个或多个实体或曲线，按 `Alt + X` 启动镜像命令。
+2. 通过视口中的镜像 Gizmo 或按 `X` / `Y` / `Z`（及 `Shift + X/Y/Z`）选择镜像平面；按 `V` 可重设镜像平面基准点，按 `F` 切换至自由镜像（`FreestyleMirrorCommand`）。
+3. 在对话框中按需勾选 `Cut`（沿镜像面裁切）与 `Union`（将两半布尔合并）。
+4. 按 `Enter` 或右键确认提交。
+
+### 当前支持的参数与快捷键
+
+- **对话框选项**：
+  - `Cut (Slice down mirror plane)`：沿镜像平面切割原实体。
+  - `Union (Merge halves together)`：自动合并原实体与镜像体。
+  - `Select curves or solids`：重新选择参与镜像的对象。
+- **命令内快捷键**：
+  - `X` / `Y` / `Z`：沿正方向平面镜像；`Shift + X` / `Shift + Y` / `Shift + Z`：沿负方向平面镜像。
+  - `F`：自由镜像模式；`V`：重设基准点（Pivot）。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

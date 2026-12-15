@@ -5,7 +5,29 @@
 - **命令类名**：`RotateControlPointCommand`
 - **源文件路径**：`src/commands/modify_contour/ModifyContourCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+使用三维旋转 Gizmo 或角度输入框，将曲线上选中的多个控制点绕旋转中心和指定轴旋转。
+
+### 适用对象与入口
+
+- **适用对象**：曲线上的控制点（ControlPoint）。
+- **触发方式**：选中控制点后按 `R`（通过 `RotateCommand` 自动调用）。
+
+### 操作步骤
+
+1. 选中曲线上的控制点，按 `R` 启动旋转。
+2. 拖动旋转环或在 `RotateDialog` 中输入旋转角度与轴向量。
+3. 按 `Enter` 或右键确认提交。
+
+### 当前支持的参数与快捷键
+
+- **对话框参数**：`Angle`（`degrees`）、`Axis`（`axis.x / y / z`）。
+- **命令内快捷键**：`X` / `Y` / `Z` 锁轴，`R` 屏幕视向轴，`F` 切换自由模式，`V` 重设基准点。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

@@ -6,7 +6,35 @@
 - **工具栏提示**：Radial array
 - **源文件路径**：`src/commands/array/RadialArrayCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+绕指定旋转中心与轴向，将选中的实体或曲线按环形（极坐标）阵列复制为多份，支持设置总夹角、份数以及沿轴向的二次重复阵列。
+
+### 适用对象与入口
+
+- **适用对象**：实体（Solid）或曲线（Curve）。
+- **触发方式**：选中对象后从命令栏或命令面板启动。
+
+### 操作步骤
+
+1. 选中需要环形阵列的对象并启动命令。
+2. 在视口中点击确定旋转中心点（Center Point），视口实时预览环形阵列结果。
+3. 使用 `Shift + 滚轮` 增减副本数量，或在 `RadialArrayDialog` 中精确设置角度、数量及轴向重复参数。
+4. 按 `Enter` 或右键确认提交。
+
+### 当前支持的参数与快捷键
+
+- **对话框参数**：
+  - `Select solids or curves` / `Select center point`：重新拾取对象或中心点。
+  - `Degrees`：环形分布角度（如 `360°` 为整圆分布）。
+  - `Number`（`num1`）：环形副本数量。
+  - `Repeat`（`num2`）与 `Repeat distance`（`step1`）：沿第二方向的重复次数与间距。
+  - `Is along axis`：是否沿轴向排布；`Add tangent edges`：相切边选项。
+- **命令内快捷键**：`Shift + 滚轮上/下` 增加或减少阵列数量。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

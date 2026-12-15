@@ -6,7 +6,39 @@
 - **工具栏提示**：Fillet
 - **源文件路径**：`src/commands/fillet/FilletCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+对实体的一条或多条边创建**圆角（Fillet）**或**倒角（Chamfer）**，支持双向不对称距离、圆锥截面系数（Conic）、变截面/拐角处理及相切链自动扩展。
+
+### 适用对象与入口
+
+- **适用对象**：实体（Solid）上的一条或多条边（Edge）。
+- **默认快捷键**：`B`。
+
+### 操作步骤
+
+1. 在边选择模式下选中实体的一条或多条边，按 `B` 启动圆角/倒角命令。
+2. 拖动视口中的黄色手柄调节圆角半径（向内/外拖动或按 `C` 切换为倒角模式，按 `D` 切回圆角模式）。
+3. 如需在命令中继续增选边，按 `V` 或点击对话框中的 `Select edges`。
+4. 按需调整对话框中的截面形状与拐角参数，按 `Enter` 或右键确认。
+
+### 当前支持的参数与快捷键
+
+- **对话框参数**：
+  - `Distance`（`distance1` / `distance2`）：对称或不对称圆角/倒角距离。
+  - `Conic`：圆锥曲线系数（控制圆角截面饱满度）。
+  - `Length`（`begLength` / `endLength`）：起止端长度控制。
+  - `Form`（截面形态）：`Fillet`（标准圆角）或 `Span`（弦宽控制）。
+  - `Corner`（拐角处理）：`Pointed`、`Uniform`、`Sharp`。
+  - `Selection`：`Add tangent edges`（自动串联相切边）、`Select edges`（增选边）。
+  - `Boundary`（边界延展策略）：`Neutral`、`Negative`、`Positive`。
+- **命令内快捷键**：
+  - `D`：圆角距离；`C`：切换倒角（Chamfer）；`A`：角度；`V`：继续拾取边。
+- **说明**：当前版本不支持 Plasticity 的“变半径圆角控制点（Variable Fillet）”和“G2 曲率连续曲线圆角（Fillet Curve，曲线顶点圆角请使用 `ModifyContourCommand`）”。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

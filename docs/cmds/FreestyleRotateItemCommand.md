@@ -5,7 +5,29 @@
 - **命令类名**：`FreestyleRotateItemCommand`
 - **源文件路径**：`src/commands/translate/FreestyleTranslateCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+自由模式对象旋转命令：通过点选旋转中心、起始参考点与目标对齐点，将实体或曲线绕自定义轴精准旋转对齐。
+
+### 适用对象与入口
+
+- **适用对象**：实体（Solid）或曲线（Curve）。
+- **触发方式**：在 `RotateItemCommand`（按 `R`）执行期间按 `F` 切换，或从命令面板启动。
+
+### 操作步骤
+
+1. 选中实体或曲线，按 `R` 后按 `F` 进入自由旋转模式。
+2. 点击确定旋转中心（Pivot），再点击确定起始参考方向点。
+3. 移动光标至目标方向点并点击，或通过 `RotateGizmo` / `RotateDialog` 精确输入旋转角度。
+4. 按 `Enter` 或右键确认提交。
+
+### 当前支持的参数与选项
+
+- **对话框参数**：`Angle`（角度 `degrees`）、`Axis`（旋转轴 `axis.x / y / z`）。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

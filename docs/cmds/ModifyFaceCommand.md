@@ -5,7 +5,30 @@
 - **命令类名**：`ModifyFaceCommand`
 - **源文件路径**：`src/commands/modifyface/ModifyFaceCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+智能面修改分发命令：检查当前选中的实体面类型——若为圆角面，则自动调用 `RefilletFaceCommand` 实时修改既有圆角半径；否则自动调用 `OffsetFaceCommand` 执行推拉/偏移面操作。
+
+### 适用对象与入口
+
+- **适用对象**：实体上的一个或多个面（Face）。
+- **触发方式**：在视口中直接拖动/修改选中面或通过命令面板调用。
+
+### 操作步骤
+
+1. 选中实体上的一个或多个面。
+2. 启动命令后，系统自动判断所选面是否为圆角面：
+   - **圆角面** → 调度 `RefilletFaceCommand` 调整圆角半径；
+   - **普通面** → 调度 `OffsetFaceCommand` 沿法向偏移/推拉面。
+3. 在对应子命令中拖动 Gizmo 或输入数值，按 `Enter` 确认。
+
+### 当前支持的说明
+
+- 本命令为路由分发命令，具体参数与快捷键请分别参见 `OffsetFaceCommand` 与 `RefilletFaceCommand`。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

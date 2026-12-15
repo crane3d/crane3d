@@ -6,7 +6,34 @@
 - **工具栏提示**：Curve
 - **源文件路径**：`src/commands/curve/CurveCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+通过连续放置控制点或插值点绘制自由曲线，支持在绘制过程中实时切换曲线数学类型（Hermite、Bezier、NURBS、Cubic Spline）。
+
+### 适用对象与入口
+
+- **适用对象**：无需预先选择对象，绘制于当前构造平面或三维捕捉点上。
+- **默认快捷键**：`Shift + S`。
+
+### 操作步骤
+
+1. 按 `Shift + S` 启动曲线绘制命令。
+2. 在视口中依次点击放置曲线控制点（可使用捕捉系统精确定位）。
+3. 绘制过程中可按数字键 `1`–`4` 切换曲线类型，按 `Ctrl + Z` / `Cmd + Z` 撤销上一个控制点。
+4. 按 `Enter` 或右键完成曲线绘制；点击首点可闭合曲线。
+
+### 当前支持的曲线类型与快捷键
+
+- `1`：Hermite 样条（`gizmo:curve:hermite`）。
+- `2`：Bezier 曲线（`gizmo:curve:bezier`）。
+- `3`：NURBS 控制点曲线（`gizmo:curve:nurbs`）。
+- `4`：三次样条（Cubic Spline，`gizmo:curve:cubic-spline`）。
+- `Ctrl + Z` / `Cmd + Z`：撤销上一个放置的点。
+- **说明**：当前版本将控制点曲线（Control Point Curve）与样条曲线（Spline Curve）统一集成在此命令中通过快捷键切换。
+
+## 3. 命令源代码
 
 ```ts
 import Command from "../../command/Command";

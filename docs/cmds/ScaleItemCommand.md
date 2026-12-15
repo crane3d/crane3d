@@ -5,7 +5,31 @@
 - **命令类名**：`ScaleItemCommand`
 - **源文件路径**：`src/commands/translate/TranslateCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+使用三维缩放 Gizmo 或精确比例输入，对选中的一个或多个实体或曲线执行等比或分轴缩放。
+
+### 适用对象与入口
+
+- **适用对象**：实体（Solid）或曲线（Curve）。
+- **触发方式**：选中实体或曲线后按 `S`（通过 `ScaleCommand` 自动调用）。
+
+### 操作步骤
+
+1. 选中实体或曲线，按 `S` 启动缩放命令。
+2. 拖动单轴手柄、平面手柄或中心等比缩放柄，或在 `ScaleDialog` 中输入精确 XYZ 比例。
+3. 按 `Enter` 或右键确认提交。
+
+### 当前支持的参数与快捷键
+
+- **对话框参数**：`XYZ`（`scale.x`、`scale.y`、`scale.z`）。
+- **命令内快捷键**：
+  - `X` / `Y` / `Z`：单轴缩放；`Shift + Z` / `Shift + X` / `Shift + Y`：XY / YZ / XZ 平面缩放；`S`：三轴等比缩放。
+  - `F`：自由对齐缩放（`FreestyleItemScaleCommand`）；`V`：重设缩放中心（Pivot）。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

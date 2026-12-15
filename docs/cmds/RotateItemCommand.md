@@ -5,7 +5,31 @@
 - **命令类名**：`RotateItemCommand`
 - **源文件路径**：`src/commands/translate/TranslateCommand.ts`
 
-## 2. 命令源代码
+## 2. 命令说明
+
+### 功能概述
+
+使用三维旋转 Gizmo 或精确角度输入，旋转场景中选中的一个或多个实体或曲线。
+
+### 适用对象与入口
+
+- **适用对象**：实体（Solid）或曲线（Curve）。
+- **触发方式**：选中实体或曲线后按 `R`（通过 `RotateCommand` 自动调用）。
+
+### 操作步骤
+
+1. 选中一个或多个实体或曲线，按 `R` 启动旋转命令。
+2. 拖动旋转 Gizmo 圆环、使用轴向快捷键，或在 `RotateDialog` 中输入精确角度与旋转轴。
+3. 按 `Enter` 或右键确认提交。
+
+### 当前支持的参数与快捷键
+
+- **对话框参数**：`Angle`（角度 `degrees`）、`Axis`（旋转轴 `axis.x / y / z`）。
+- **命令内快捷键**：
+  - `X` / `Y` / `Z`：锁定世界坐标轴；`R`：绕当前视图方向旋转。
+  - `F`：切换自由三点旋转（`FreestyleRotateItemCommand`）；`V`：重新设定旋转中心（Pivot）。
+
+## 3. 命令源代码
 
 ```ts
 import * as THREE from "three";

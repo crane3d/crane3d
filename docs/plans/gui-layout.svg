@@ -1,0 +1,201 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 740" width="1200" height="740">
+  <defs>
+    <linearGradient id="vpGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1b1e24"/>
+      <stop offset="100%" stop-color="#14171c"/>
+    </linearGradient>
+    <clipPath id="vpClip">
+      <rect x="30" y="30" width="1140" height="640" rx="14"/>
+    </clipPath>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8 5 L 1 8.5" fill="none" stroke="#60a5fa" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8 5 L 1 8.5" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Canvas Background -->
+  <rect x="0" y="0" width="1200" height="740" fill="#0d0f13"/>
+
+  <!-- Main Window Frame (Full-Bleed 3D Viewport 100% x 100%) -->
+  <rect x="30" y="30" width="1140" height="640" rx="14" fill="url(#vpGrad)" stroke="#3f4654" stroke-width="2"/>
+
+  <!-- 3D Viewport Perspective Grid & Sample CAD Solid -->
+  <g clip-path="url(#vpClip)">
+    <g stroke="#262b35" stroke-width="1" fill="none">
+      <line x1="30" y1="410" x2="1170" y2="410"/>
+      <line x1="30" y1="455" x2="1170" y2="455"/>
+      <line x1="30" y1="510" x2="1170" y2="510"/>
+      <line x1="30" y1="575" x2="1170" y2="575"/>
+      <line x1="30" y1="645" x2="1170" y2="645"/>
+      <line x1="320" y1="360" x2="110" y2="670"/>
+      <line x1="460" y1="360" x2="350" y2="670"/>
+      <line x1="600" y1="360" x2="600" y2="670"/>
+      <line x1="740" y1="360" x2="850" y2="670"/>
+      <line x1="880" y1="360" x2="1090" y2="670"/>
+    </g>
+    <!-- Center 3D Model Silhouette -->
+    <g transform="translate(650, 325)">
+      <polygon points="0,-58 76,-24 0,10 -76,-24" fill="#3a4559" stroke="#8092b0" stroke-width="1.4" stroke-linejoin="round"/>
+      <polygon points="-76,-24 0,10 0,84 -76,50" fill="#2c3545" stroke="#8092b0" stroke-width="1.4" stroke-linejoin="round"/>
+      <polygon points="76,-24 0,10 0,84 76,50" fill="#212836" stroke="#8092b0" stroke-width="1.4" stroke-linejoin="round"/>
+      <text x="0" y="-74" text-anchor="middle" fill="#64748b" font-family="system-ui, -apple-system, sans-serif" font-size="13">100% 全画幅 3D Viewport (inset: 0)</text>
+    </g>
+  </g>
+
+  <!-- ==================== LAYER 1: TITLEBAR (z-40, h=40px) ==================== -->
+  <rect x="30" y="30" width="1140" height="40" rx="14" fill="#181b21" fill-opacity="0.78" stroke="#333946" stroke-width="1"/>
+  <rect x="44" y="38" width="118" height="24" rx="6" fill="#272c36" stroke="#475163" stroke-width="1"/>
+  <text x="103" y="54" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="12">文件 / 设置菜单</text>
+  <text x="600" y="54" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="12">TitleBar 原样保留（h=40px · z-40 · 中间空白区为 Electron 窗口拖拽区 drag）</text>
+  <rect x="1056" y="38" width="100" height="24" rx="6" fill="#272c36" stroke="#475163" stroke-width="1"/>
+  <text x="1106" y="54" text-anchor="middle" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="12">—   □   ×</text>
+
+  <!-- ==================== TOP-CENTER STACK (Row 2 Palette + Row 3 ViewportHeader) ==================== -->
+  <!-- Row 2: Horizontal Palette -->
+  <rect x="282" y="80" width="600" height="36" rx="10" fill="#1d2d4a" fill-opacity="0.92" stroke="#60a5fa" stroke-width="1.5"/>
+  <!-- Curve buttons preview -->
+  <g fill="#2b4570" stroke="#60a5fa" stroke-width="0.9">
+    <rect x="294" y="88" width="22" height="20" rx="4"/>
+    <rect x="320" y="88" width="22" height="20" rx="4"/>
+    <rect x="346" y="88" width="22" height="20" rx="4"/>
+    <rect x="372" y="88" width="22" height="20" rx="4"/>
+  </g>
+  <text x="562" y="102" text-anchor="middle" fill="#bfdbfe" font-family="system-ui, sans-serif" font-size="13">Palette 横向悬浮工具栏（10 曲线 + 4 实体 · 子菜单向下展开）</text>
+  <line x1="748" y1="87" x2="748" y2="109" stroke="#60a5fa" stroke-opacity="0.5" stroke-width="1"/>
+  <g fill="#2b4570" stroke="#60a5fa" stroke-width="0.9">
+    <rect x="758" y="88" width="22" height="20" rx="4"/>
+    <rect x="784" y="88" width="22" height="20" rx="4"/>
+    <rect x="810" y="88" width="22" height="20" rx="4"/>
+    <rect x="836" y="88" width="22" height="20" rx="4"/>
+  </g>
+
+  <!-- Row 3: ViewportHeader (shifted below Palette via flex-col flow!) -->
+  <!-- Left: Selection Modes -->
+  <rect x="266" y="126" width="166" height="32" rx="8" fill="#232832" fill-opacity="0.92" stroke="#475163" stroke-width="1"/>
+  <text x="349" y="146" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="12">选择模式（点/边/面/体）</text>
+
+  <!-- Center: Construction Plane / View Status -->
+  <rect x="502" y="126" width="160" height="32" rx="16" fill="#232832" fill-opacity="0.92" stroke="#475163" stroke-width="1"/>
+  <text x="582" y="146" text-anchor="middle" fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="12">施工平面 / 视图状态</text>
+
+  <!-- Right: Ortho / Render / X-Ray / Overlays -->
+  <rect x="728" y="126" width="170" height="32" rx="8" fill="#232832" fill-opacity="0.92" stroke="#475163" stroke-width="1"/>
+  <text x="813" y="146" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="12">透视正交 / 渲染 / 显隐</text>
+
+  <!-- ==================== LEFT: FULL-HEIGHT TRANSPARENT OUTLINER ==================== -->
+  <rect x="42" y="80" width="210" height="578" rx="10" fill="#1e222b" fill-opacity="0.34" stroke="#64748b" stroke-width="1.2" stroke-dasharray="6 4"/>
+  <text x="56" y="106" fill="#f1f5f9" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Outliner（透明占满左侧到底）</text>
+  <g fill="#2b313e" fill-opacity="0.82">
+    <rect x="54" y="122" width="186" height="24" rx="5"/>
+    <rect x="68" y="152" width="172" height="22" rx="5"/>
+    <rect x="68" y="180" width="172" height="22" rx="5"/>
+    <rect x="54" y="208" width="186" height="24" rx="5"/>
+    <rect x="68" y="238" width="172" height="22" rx="5"/>
+  </g>
+  <g fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="12">
+    <text x="64" y="138">▾ Solids (实体)</text>
+    <text x="78" y="167">Body 01</text>
+    <text x="78" y="195">Body 02</text>
+    <text x="64" y="224">▾ Curves (曲线)</text>
+    <text x="78" y="253">Sketch 01</text>
+  </g>
+  <text x="147" y="420" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="12">外壳 pointer-events: none</text>
+  <text x="147" y="440" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="12">下方空白区直接透传 3D 视口</text>
+  <text x="147" y="616" text-anchor="middle" fill="#64748b" font-family="system-ui, sans-serif" font-size="11">固定宽度 --gui-outliner-w (224px)</text>
+  <text x="147" y="634" text-anchor="middle" fill="#64748b" font-family="system-ui, sans-serif" font-size="11">不可拖拽缩放 · 内部纵向滚动</text>
+
+  <!-- ==================== LOWER-LEFT (RIGHT OF OUTLINER, ABOVE TOOLBAR): DIALOG ==================== -->
+  <rect x="266" y="424" width="276" height="162" rx="10" fill="#232833" fill-opacity="0.93" stroke="#60a5fa" stroke-width="1.3"/>
+  <text x="282" y="450" fill="#f8fafc" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Dialog 命令参数对话框 (z-40)</text>
+  <text x="282" y="470" fill="#93c5fd" font-family="system-ui, sans-serif" font-size="11">避让 Outliner 右侧 · 高于底部 Toolbar</text>
+  <rect x="282" y="484" width="244" height="22" rx="5" fill="#2f3644"/>
+  <rect x="282" y="512" width="244" height="22" rx="5" fill="#2f3644"/>
+  <rect x="436" y="546" width="42" height="24" rx="5" fill="#374151"/>
+  <rect x="484" y="546" width="42" height="24" rx="5" fill="#2563eb"/>
+  <text x="457" y="562" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="11">Cancel</text>
+  <text x="505" y="562" text-anchor="middle" fill="#ffffff" font-family="system-ui, sans-serif" font-size="11">OK</text>
+  <!-- Variable Width Callout -->
+  <line x1="546" y1="505" x2="586" y2="505" stroke="#60a5fa" stroke-width="1.4" marker-start="url(#arrowBlue)" marker-end="url(#arrowBlue)"/>
+  <text x="566" y="495" text-anchor="middle" fill="#93c5fd" font-family="system-ui, sans-serif" font-size="11">宽度可变</text>
+
+  <!-- Vertical Separation Guide between Dialog & Toolbar -->
+  <line x1="266" y1="598" x2="770" y2="598" stroke="#f59e0b" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text x="778" y="602" fill="#fbbf24" font-family="system-ui, sans-serif" font-size="11">垂直错层防碰撞线（bottom: 60px）</text>
+
+  <!-- ==================== BOTTOM-CENTER: VARIABLE-WIDTH TOOLBAR ==================== -->
+  <rect x="415" y="614" width="370" height="42" rx="21" fill="#232833" fill-opacity="0.94" stroke="#475163" stroke-width="1.2"/>
+  <g fill="#323947">
+    <rect x="432" y="623" width="24" height="24" rx="6"/>
+    <rect x="462" y="623" width="24" height="24" rx="6"/>
+    <rect x="492" y="623" width="24" height="24" rx="6"/>
+    <rect x="522" y="623" width="24" height="24" rx="6"/>
+  </g>
+  <text x="660" y="639" text-anchor="middle" fill="#e2e8f0" font-family="system-ui, sans-serif" font-size="12">Toolbar 底部居中可变长 (z-30)</text>
+
+  <!-- ==================== RIGHT SIDE: VIEWCUBE + FIXED TRANSLUCENT SNAPS & PLANES + KEYBINDINGS ==================== -->
+  <!-- ViewCube (WebGL OrientationGizmo, shifted down below TitleBar!) -->
+  <rect x="1044" y="80" width="114" height="106" rx="10" fill="#1e222b" fill-opacity="0.4" stroke="#f59e0b" stroke-width="1.1" stroke-dasharray="4 3"/>
+  <g transform="translate(1101, 128)">
+    <polygon points="0,-24 28,-11 0,2 -28,-11" fill="#64748b" stroke="#cbd5e1" stroke-width="1.1" stroke-linejoin="round"/>
+    <polygon points="-28,-11 0,2 0,30 -28,17" fill="#475569" stroke="#cbd5e1" stroke-width="1.1" stroke-linejoin="round"/>
+    <polygon points="28,-11 0,2 0,30 28,17" fill="#334155" stroke="#cbd5e1" stroke-width="1.1" stroke-linejoin="round"/>
+  </g>
+  <text x="1101" y="176" text-anchor="middle" fill="#fbbf24" font-family="system-ui, sans-serif" font-size="11">ViewCube (避开 TitleBar)</text>
+
+  <!-- Fixed Translucent Snaps + Planes Dock -->
+  <rect x="938" y="198" width="220" height="404" rx="10" fill="#1e222b" fill-opacity="0.72" stroke="#64748b" stroke-width="1.3"/>
+  <!-- Snaps Section -->
+  <text x="954" y="222" fill="#f1f5f9" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Snaps 吸附（上半区）</text>
+  <g fill="#2c3342">
+    <rect x="954" y="236" width="188" height="22" rx="5"/>
+    <rect x="954" y="264" width="188" height="22" rx="5"/>
+    <rect x="954" y="292" width="188" height="22" rx="5"/>
+    <rect x="954" y="320" width="188" height="22" rx="5"/>
+    <rect x="954" y="348" width="188" height="22" rx="5"/>
+  </g>
+  <g fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11">
+    <text x="966" y="251">Face / Curve / CurveEdge</text>
+    <text x="966" y="279">Basic / Crosses</text>
+    <text x="966" y="307">动态 PointPicker 吸附项</text>
+    <text x="966" y="335">max-height: 50% 内部滚动</text>
+    <text x="966" y="363">全局开关 + 网格锁定</text>
+  </g>
+  <line x1="950" y1="386" x2="1146" y2="386" stroke="#475163" stroke-width="1"/>
+
+  <!-- Planes Section -->
+  <text x="954" y="410" fill="#f1f5f9" font-family="system-ui, sans-serif" font-size="13" font-weight="600">Planes 施工平面（下半区）</text>
+  <g fill="#2c3342">
+    <rect x="954" y="424" width="188" height="22" rx="5"/>
+    <rect x="954" y="452" width="188" height="22" rx="5"/>
+    <rect x="954" y="480" width="188" height="22" rx="5"/>
+    <rect x="954" y="508" width="188" height="22" rx="5"/>
+  </g>
+  <g fill="#cbd5e1" font-family="system-ui, sans-serif" font-size="11">
+    <text x="966" y="439">XY / XZ / YZ 默认平面</text>
+    <text x="966" y="467">Custom Plane 01</text>
+    <text x="966" y="495">Custom Plane 02</text>
+    <text x="966" y="523">flex: 1; min-height: 0 滚动</text>
+  </g>
+  <text x="1048" y="584" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="11">固定宽度 220px · 半透明毛玻璃</text>
+
+  <!-- Bottom-Right: Keybindings -->
+  <rect x="956" y="618" width="202" height="36" rx="8" fill="#1e222b" fill-opacity="0.55" stroke="#475163" stroke-width="1"/>
+  <text x="1057" y="640" text-anchor="middle" fill="#94a3b8" font-family="system-ui, sans-serif" font-size="12">Keybindings 快捷键提示</text>
+
+  <!-- ==================== FOOTER LEGEND ==================== -->
+  <g transform="translate(30, 692)" font-family="system-ui, sans-serif" font-size="12">
+    <rect x="0" y="0" width="16" height="12" rx="3" fill="#1e222b" stroke="#64748b" stroke-dasharray="3 2"/>
+    <text x="24" y="10" fill="#94a3b8">透明悬浮（空白区透传鼠标）</text>
+
+    <rect x="215" y="0" width="16" height="12" rx="3" fill="#1e222b" fill-opacity="0.72" stroke="#64748b"/>
+    <text x="239" y="10" fill="#94a3b8">半透明固定毛玻璃面板</text>
+
+    <rect x="405" y="0" width="16" height="12" rx="3" fill="#1d2d4a" stroke="#60a5fa"/>
+    <text x="429" y="10" fill="#93c5fd">核心重构区（Palette / Dialog）</text>
+
+    <line x1="635" y1="6" x2="665" y2="6" stroke="#f59e0b" stroke-width="1.5" stroke-dasharray="4 3"/>
+    <text x="673" y="10" fill="#fbbf24">关键避让边界（防遮挡 / 响应式缩放）</text>
+  </g>
+</svg>

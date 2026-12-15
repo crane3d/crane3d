@@ -1,45 +1,60 @@
-# 01. 系统架构总览 (Architecture Overview)
+# 01. 系统总览与整体架构 (Architecture Overview)
 
-> 对齐 DeepWiki 章节：`Architecture Overview`  
-> 核心源码：`src/index.ts`, `src/renderer.ts`, `src/editor/Editor.ts`, `src/editor/GeometryDatabase.ts`, `src/components/viewport/Viewport.tsx`
+> 核心源码：`src/index.ts`, `src/Menu.ts`, `src/renderer.ts`, `src/editor/Editor.ts`, `src/editor/GeometryDatabase.ts`, `src/components/viewport/Viewport.tsx`
 
----
+## 1. 项目定位与技术选型
 
-## 1. 应用框架与双进程模型
+**Crane3D** 是一款面向工业设计与硬表面建模的开源 NURBS / B-Rep 桌面 CAD 软件（LGPL-3.0），核心设计理念是**以艺术家友好的直接建模交互驱动开源 C++ 实体几何内核 SMLib**。
 
-Crane3D（及衍生项目 Crane3D）基于 Electron 构建，利用 Web 技术栈与原生 C++ 能力实现跨平台桌面端 NURBS/B-Rep CAD 建模：
+| 架构层次 | 核心技术 | 职责边界 |
+| :--- | :--- | :--- |
+| **桌面宿主层** | Electron `35.x` LTS (`^35.7.5`) + `@electron/remote` | 原生窗口管理（无边框自定义标题栏）、原生菜单 (`Menu.ts`)、文件对话框、崩溃上报 |
+| **几何内核层** | 开源 SMLib (`external/usd-brep`) + C++17 N-API (`build/Release/smlib.node`) | 精确 NURBS 曲线/曲面、B-Rep 实体布尔、圆角/倒角、放样/扫掠、直接建模、网格细分与 `.smb` 序列化 |
+| **状态与模型层** | TypeScript `5.9` + `signals` | `Editor` 中央协调器、`GeometryDatabase`、`Scene`、`SelectionDatabase`、Memento `History` 撤销栈 |
+| **交互与命令层** | `CancellablePromise` 协程 + `GeometryFactory` | 多步骤拾取状态机、实时非破坏性预览、3D Gizmo 操纵器 |
+| **三维渲染层** | Three.js `0.140.0` | `VisualModel` 拓扑代理、纯 Three.js 屏幕容差射线与框选、MatCap/HDRI 材质与轮廓描边后处理 |
+| **界面与快捷键层** | Preact `10` Web Components (`<crane3d-*>`) + Tailwind CSS + `atom-keymap-crane3d` | 全画幅 3D 视口 + 悬浮 HUD 面板、动态上下文工具栏、CSS 选择器级快捷键映射 |
+
+## 2. Electron 双进程模型与启动时序
 
 ```mermaid
 graph TD
     subgraph "Main Process (主进程)"
         main["Main Process (src/index.ts)"]
         menu["Menu System (src/Menu.ts)"]
-        dialog["File Dialogs"]
+        dialog["File Dialogs & IPC"]
     end
-    
+
     subgraph "Renderer Process (渲染进程)"
         renderer["Renderer (src/renderer.ts)"]
+        kernel["SMLib Kernel (build/Release/smlib.node)"]
         editor["Editor (src/editor/Editor.ts)"]
-        ui["UI Components (Web Components)"]
+        ui["HUD Web Components (crane3d-*)"]
     end
-    
+
     main --> |"creates"| renderer
     main --> |"manages"| menu
     main --> |"provides"| dialog
+    renderer --> |"init"| kernel
     renderer --> |"initializes"| editor
-    renderer --> |"initializes"| ui
+    renderer --> |"registers"| ui
     editor <--> ui
+    editor --> |"IKernel"| kernel
 ```
 
-* **主进程 (`src/index.ts`)**：负责应用生命周期、浏览器窗口创建（隐藏原生标题栏）、原生菜单栏（`Menu.ts`）、系统文件对话框与崩溃上报（`crashReporter`）。
-* **渲染进程 (`src/renderer.ts`)**：承载核心几何编辑器（`Editor`）、Three.js 渲染视口与 Preact 自定义元素界面，直接加载原生模块 `c3d.node`。
-* **进程间通信（IPC）**：通过 Electron IPC 与 `@electron/remote` 请求文件读写、窗口状态切换（最小化/最大化/关闭）及应用重启。
+### 2.1 主进程 (`src/index.ts`)
+1. 初始化 `crashReporter` 与 `@electron/remote/main`，创建无边框主窗口（配合自定义 `<crane3d-titlebar>`）。
+2. 通过 `buildMenu(mainWindow)` (`src/Menu.ts`) 注册原生菜单（支持切换 `Default` / `Blender` / `Maya` / `Moi3D` / `3ds Max` / `Touchpad` 导航预设）。
+3. 通过 Electron IPC 处理窗口控制（最小化/最大化/关闭）、文件读写对话框与配置重置。
 
----
+### 2.2 渲染进程装配 (`src/renderer.ts`)
+1. 调用 `getKernel().lifecycle.init()` 初始化 SMLib 原生内核。
+2. 通过 `ConfigFiles` 加载 `~/.crane3d/` 下的用户主题（`theme.json`）、快捷键（`keymap.json`）与偏好配置（`settings.json`）。
+3. 实例化中央协调器 `Editor`，装配全部核心与支撑子系统。
+4. 注册全部几何建模命令与默认快捷键。
+5. 按依赖顺序注册全部 `<crane3d-*>` 自定义元素（`TitleBar`、`Viewport`、`Palette`、`ViewportHeader`、`Outliner`、`Dialog`、`Toolbar`、`Snaps`、`Planes`、`Keybindings`、`Menu` 等）。
 
-## 2. 核心子系统依赖架构
-
-`Editor` 类是整个应用的中央协调枢纽，在初始化时实例化并连接所有核心子系统与辅助子系统：
+## 3. 核心子系统依赖架构
 
 ```mermaid
 graph TD
@@ -52,7 +67,7 @@ graph TD
         EditorSignals["EditorSignals"]
         CommandExecutor["CommandExecutor"]
     end
-    
+
     subgraph "Support Systems (支撑系统)"
         Materials["MaterialDatabase"]
         Snaps["SnapManager"]
@@ -60,7 +75,7 @@ graph TD
         Planes["PlaneDatabase"]
         Visual["RenderedSceneBuilder"]
     end
-    
+
     Editor --> GeometryDB
     Editor --> Scene
     Editor --> SelectionDB
@@ -72,47 +87,36 @@ graph TD
     Editor --> Layers
     Editor --> Planes
     Editor --> Visual
-    
-    GeometryDB --> |"uses"| C3D["C3D Kernel (c3d.node)"]
+
+    GeometryDB --> |"IKernel / HandleRef"| SMLib["SMLib Kernel (smlib.node)"]
 ```
 
 | 子系统 | 职责说明 |
 | :--- | :--- |
-| **`Editor`** | 中央枢纽，初始化并连接各子系统，管理活跃视口（`activeViewport`）与文件打开/保存入口 |
-| **`GeometryDatabase`** | 维护 C3D 内核数学对象与 Three.js 可视化代理的双向映射及生命周期 |
+| **`Editor`** | 中央枢纽，连接所有子系统，管理活跃视口、`currentFilePath`/`isDirty` 文档状态与文件打开/保存入口 |
+| **`GeometryDatabase`** | 维护 SMLib `HandleRef` 数学对象与 Three.js `VisualModel` 代理的双向映射及生命周期 |
 | **`Scene`** | 管理对象层级树（`Groups`、`Nodes`、`Empties`）、可见性、可选性与材质分配 |
-| **`SelectionDatabase`** | 维护当前选中（`selected`）与悬停（`hovered`）的多粒度拓扑集合及选择模式（`SelectionModeSet`） |
-| **`History`** | 基于 Memento（备忘录）模式实现多子系统协同的 Undo/Redo 撤销栈 |
-| **`EditorSignals`** | 基于信号（Signals）的强类型事件总线，实现组件间低耦合响应式通信 |
-| **`CommandExecutor`** | 调度建模命令与选择命令的入队、中断、取消与历史记录提交 |
+| **`SelectionDatabase`** | 维护 `selected` 与 `hovered` 的 8 类拓扑集合及选择模式（`SelectionModeSet`） |
+| **`History`** | 基于 Memento 模式实现多子系统协同的 Undo/Redo 撤销栈 |
+| **`EditorSignals`** | 强类型信号事件总线，驱动视口重绘、大纲刷新、标题栏文档状态同步与面板更新 |
+| **`CommandExecutor`** | 调度建模与选择命令的入队、中断、取消与历史快照提交 |
 
----
+## 4. 单向闭环建模数据流
 
-## 3. 几何管理与命令数据流
-
-### 3.1 几何管理 (`GeometryDatabase`)
-`GeometryDatabase` 作为底层 C3D 几何内核与上层 Three.js 渲染场景之间的桥梁：
-* 管理三类核心几何容器：**`Solid`**（实体/片体）、**`SpaceInstance`**（3D 空间曲线/曲面）与 **`PlaneInstance`**（2D 平面区域）。
-* 所有几何变更操作通过内部串行队列（`SequentialExecutor`）按序处理，并在增删改时派发信号通知视口与大纲视图。
-* 支持命令执行期间的**临时对象（Temporary Objects）**与**幻影预览（Phantom Objects）**，实现非破坏性实时交互预览。
-
-### 3.2 命令系统执行流
-命令系统严格分离**用户交互控制**与**底层几何计算**：
-1. **Commands（命令层）**：负责收集参数、启动 3D Gizmo 与浮动对话框、处理取消/确认生命周期。
-2. **Factories（工厂层，继承 `GeometryFactory`）**：封装纯几何计算逻辑，异步调用 C3D 内核生成预览或最终几何体。
-3. **Executors（执行器）**：维护命令队列、中断处理与执行前后的 `Memento` 状态快照保存。
-
----
-
-## 4. 视口、可视化表示与事件通信
-
-* **视口系统 (`Viewport`)**：封装 `THREE.Scene`、`ProxyCamera`（透视/正交切换）、`WebGLRenderer`、`EffectComposer`（轮廓描边与 Gamma 校正后处理）以及输入多路复用器（`ViewportControlMultiplexer`）。
-* **可视化表示 (`VisualModel` & `RenderedSceneBuilder`)**：维护与 C3D 实体平行的 Three.js 场景图节点（支持多级细节 `SolidLOD`、独立面/边高亮与材质模式切换）。
-* **事件信号流 (`EditorSignals`)**：通过 `objectAdded`、`objectRemoved`、`objectReplaced`、`selectionChanged`、`historyChanged`、`commandEnded` 等信号驱动视口重绘与 UI 面板刷新。
-
----
-
-## 5. C3D 内核集成与跨平台支持
-
-* **C3D 几何内核**：通过 N-API 原生扩展 `build/Release/c3d.node` 提供精确 NURBS 曲线曲面求交、实体布尔、倒角圆角、放样扫掠及拓扑关系管理。
-* **跨平台构建**：支持 Windows、macOS（Intel & Apple Silicon）与 Linux；平台相关窗口控制与菜单隔离在主进程中，渲染进程核心建模逻辑保持平台无关。
+```text
+[用户输入: 快捷键 / HUD 按钮 / 拖拽 3D Gizmo]
+        │
+        ▼
+[CommandExecutor] ──► 启动 Command 协程 (CancellablePromise)
+        │
+        ├──► [ViewportSelector / PointPicker] ──► 借助 SnapManager & GeometryPicker 拾取拓扑/点
+        │
+        ▼
+[GeometryFactory] ──► 实时参数变更 ──► 通过 IKernel / KernelExecutionQueue 调用 SMLib (smlib.node)
+        │
+        ▼
+[GeometryDatabase (临时/幻影预览)] ──► [CachedSerialMeshCreator] ──► [RenderedSceneBuilder] ──► Three.js 视口实时预览
+        │
+        ▼ (用户确认提交)
+[GeometryDatabase.commit()] ──► 写入正式 HandleRef + [History.add(Memento)] ──► 派发 EditorSignals 刷新 UI 与脏标记
+```

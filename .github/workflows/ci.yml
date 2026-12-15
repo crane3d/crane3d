@@ -31,8 +31,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'yarn'
+          node-version: '26.15.0'
+
+      - name: Enable Corepack
+        shell: bash
+        run: corepack enable
 
       - name: Install dependencies
         shell: bash

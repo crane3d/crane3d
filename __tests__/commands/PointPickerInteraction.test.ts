@@ -53,7 +53,7 @@ test('execute with callback and preresult', async () => {
     const preresult: PointResult = { point: new THREE.Vector3(), info: { orientation: new THREE.Quaternion(), snap: new PointSnap() } };
     const cb = jest.fn();
     const promise = pointPicker.execute(cb, { result: preresult });
-    expect(cb).toBeCalledWith(preresult);
+    expect(cb).toHaveBeenCalledWith(preresult);
 
     const move = new MouseEvent('pointermove', { clientX: 50, clientY: 50 });
     domElement.dispatchEvent(move);

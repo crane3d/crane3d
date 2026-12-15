@@ -13,11 +13,11 @@ describe('SMLib exact geometric queries (T2.4 analytical)', () => {
 
     test('infinite snap axes intersect beyond their direction vectors and reject skew or parallel lines', () => {
         const { queries } = kernel;
-        expect(queries.intersectAxes([0, 2, 0], [1, 0, 0], [-3, 0, 0], [0, 1, 0]))
-            .toEqual({ ok: true, value: { point: [-3, 2, 0], paramA: -3, paramB: 2 } });
-        expect(queries.intersectAxes([0, 0, 0], [1, 0, 0], [0, 0, 1], [0, 1, 0]))
+        expect(queries.intersectLines({ originA: [0, 2, 0], dirA: [1, 0, 0], originB: [-3, 0, 0], dirB: [0, 1, 0] }))
+            .toEqual({ ok: true, value: { point: [-3, 2, 0], tA: -3, tB: 2 } });
+        expect(queries.intersectLines({ originA: [0, 0, 0], dirA: [1, 0, 0], originB: [0, 0, 1], dirB: [0, 1, 0] }))
             .toEqual({ ok: true, value: null });
-        expect(queries.intersectAxes([0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 0, 0]))
+        expect(queries.intersectLines({ originA: [0, 0, 0], dirA: [1, 0, 0], originB: [0, 1, 0], dirB: [1, 0, 0] }))
             .toEqual({ ok: true, value: null });
     });
 

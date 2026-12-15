@@ -1,4 +1,4 @@
-// Pre-seed an empty cache entry for optional native `canvas` so jsdom cleanly
+// Pre-seed a null cache entry for optional native `canvas` so jsdom cleanly
 // falls back to `exports.Canvas = null` even when `canvas.node` is not compiled.
 try {
     const canvasPath = require.resolve('canvas');
@@ -7,7 +7,7 @@ try {
             id: canvasPath,
             filename: canvasPath,
             loaded: true,
-            exports: {},
+            exports: null,
         };
     }
 } catch (_) {

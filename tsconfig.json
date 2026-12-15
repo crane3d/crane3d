@@ -11,22 +11,24 @@
         "alwaysStrict": true,
         "noImplicitThis": true,
         "sourceMap": true,
-        "baseUrl": ".",
         "outDir": "dist",
-        "moduleResolution": "node",
+        "moduleResolution": "bundler",
         "resolveJsonModule": true,
-        "target": "es6",
+        "target": "es2022",
+        "useDefineForClassFields": false,
         "lib": [
-            "ESNext"
+            "ESNext",
+            "DOM"
+        ],
+        "types": [
+            "node",
+            "jest",
+            "webpack-env"
         ],
         "experimentalDecorators": true,
         "jsx": "react-jsx",
         "jsxImportSource": "preact",
-        "paths": {
-            "*": [
-                "node_modules/*"
-            ]
-        },
+        "rootDir": "."
     },
     "include": [
         "src/**/*"

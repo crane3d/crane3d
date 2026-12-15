@@ -6,7 +6,7 @@
 
 ![Crane3D 界面预览](./img/crane3d-2026-12-15.png)
 
-**Crane3D** 是一款基于 [Plasticity](https://github.com/nkallen/plasticity) 持续演进的开源 3D NURBS/B-Rep CAD 建模软件，采用 **Electron 35 LTS + TypeScript 5.9 + Preact 10 + Three.js r140 + 开源 SMLib C++ 几何内核 (`external/usd-brep`)**。
+**Crane3D** 是一款基于 [Plasticity](https://github.com/nkallen/plasticity) 持续演进的开源 3D NURBS/B-Rep CAD 建模软件，采用 **Electron 45 + TypeScript 6.0 + Preact 10 + Three.js r140 + 开源 SMLib C++ 几何内核 (`external/usd-brep`)**。
 
 - 官网：[crane3d.com](https://crane3d.com/)
 - 架构与设计文档：[docs/deisgn/README.md](./docs/deisgn/README.md)
@@ -17,8 +17,8 @@
 | 工具 / 组件 | 版本要求 | 说明 |
 | :--- | :--- | :--- |
 | **Git** | `2.30+` | 需支持 `--recursive` 拉取 `external/usd-brep` 子模块 |
-| **Node.js** | `22.x` LTS | 与 CI 及 Electron 35 工具链保持一致 |
-| **Yarn** | `3.1.1`（仓库内置） | 位于 `.yarn/releases/yarn-3.1.1.cjs`（`nodeLinker: node-modules`），请统一使用 `yarn`，勿混用 `npm` / `pnpm` |
+| **Node.js** | `26.15` LTS | 与 CI 及 Electron 45 工具链保持一致 |
+| **Yarn** | `4.19.0`（仓库内置） | 位于 `.yarn/releases/yarn-4.19.0.cjs`（`nodeLinker: node-modules`），请统一使用 `yarn`，勿混用 `npm` / `pnpm` |
 | **CMake** | `3.20+` | 用于编译 `backends/smlib` 原生 N-API 模块与 C++ 单元测试 |
 | **C++17 编译器** | 平台原生工具链 | 见下方分平台说明 |
 
@@ -69,11 +69,11 @@ Crane3D 已完全移除旧版 `binding.gyp` 与 `@electron/rebuild` 流程，改
 | `yarn clean:smlib` | 删除 `backends/smlib/build` 与 `build/Release/smlib.node` |
 | `yarn test:smlib:cpp` | 编译并运行纯 C++ 冒烟与单元测试（`smlib_smoke` + `smlib_unit_tests`，348 项断言） |
 | `yarn start` | `ensure:smlib` + 启动 Electron Forge 开发模式（Webpack Main/Renderer 热构建） |
-| `yarn typecheck` | 执行 TypeScript `5.9.3` 严格类型检查（`tsc --noEmit`） |
-| `yarn lint` | 运行 ESLint v9 flat config 代码规范检查 |
+| `yarn typecheck` | 执行 TypeScript `6.0.3` 严格类型检查（`tsc --noEmit`） |
+| `yarn lint` | 运行 ESLint v10 flat config 代码规范检查 |
 | `yarn ci` | `ensure:smlib` + 运行全量 CI Jest 套件（69 个套件，含内核分析、内存压测与 UI 回归测试） |
 | `yarn bench` | 运行性能基准测试（`__tests__/Performance.test.ts`） |
-| `yarn package` | `ensure:smlib` + 打包独立 Electron 35 桌面应用至 `out/`（自动内嵌 `smlib.node`） |
+| `yarn package` | `ensure:smlib` + 打包独立 Electron 45 桌面应用至 `out/`（自动内嵌 `smlib.node`） |
 | `yarn make` | `ensure:smlib` + 生成平台安装包（Windows Squirrel、macOS ZIP、Linux DEB/RPM 等） |
 
 ## 常见问题排查

@@ -6,7 +6,7 @@
 
 ![Crane3D preview](./img/crane3d-2026-12-15.png)
 
-**Crane3D** is an actively maintained open-source 3D NURBS/B-Rep CAD modeling application forked from [Plasticity](https://github.com/nkallen/plasticity), powered by **Electron 35 LTS + TypeScript 5.9 + Preact 10 + Three.js r140 + the open-source SMLib C++ geometric kernel (`external/usd-brep`)**.
+**Crane3D** is an actively maintained open-source 3D NURBS/B-Rep CAD modeling application forked from [Plasticity](https://github.com/nkallen/plasticity), powered by **Electron 45 + TypeScript 6.0 + Preact 10 + Three.js r140 + the open-source SMLib C++ geometric kernel (`external/usd-brep`)**.
 
 - Website: [crane3d.com](https://crane3d.com/)
 - Architecture & Design Docs: [docs/deisgn/README.md](./docs/deisgn/README.md)
@@ -17,8 +17,8 @@
 | Tool / Dependency | Required Version | Notes |
 | :--- | :--- | :--- |
 | **Git** | `2.30+` | Required for `--recursive` cloning of the `external/usd-brep` submodule |
-| **Node.js** | `22.x` LTS | Matches CI and Electron 35 build toolchain |
-| **Yarn** | `3.1.1` (bundled) | Located in `.yarn/releases/yarn-3.1.1.cjs` (`nodeLinker: node-modules`); always use `yarn` instead of `npm` or `pnpm` |
+| **Node.js** | `26.15` LTS | Matches CI and Electron 45 build toolchain |
+| **Yarn** | `4.19.0` (bundled) | Located in `.yarn/releases/yarn-4.19.0.cjs` (`nodeLinker: node-modules`); always use `yarn` instead of `npm` or `pnpm` |
 | **CMake** | `3.20+` | Builds the `backends/smlib` native N-API addon and C++ unit tests |
 | **C++17 Compiler** | Native platform toolchain | See platform-specific instructions below |
 
@@ -69,11 +69,11 @@ Crane3D replaced the legacy `binding.gyp` / `@electron/rebuild` flow with a CMak
 | `yarn clean:smlib` | Remove `backends/smlib/build` and `build/Release/smlib.node` |
 | `yarn test:smlib:cpp` | Build and run pure C++ smoke & unit tests (`smlib_smoke` + `smlib_unit_tests`, 348 checks) |
 | `yarn start` | `ensure:smlib` + launch Electron Forge dev server (Webpack Main/Renderer) |
-| `yarn typecheck` | Run TypeScript `5.9.3` strict typecheck (`tsc --noEmit`) |
-| `yarn lint` | Run ESLint v9 flat config checks |
+| `yarn typecheck` | Run TypeScript `6.0.3` strict typecheck (`tsc --noEmit`) |
+| `yarn lint` | Run ESLint v10 flat config checks |
 | `yarn ci` | `ensure:smlib` + run the full CI Jest suite (69 suites: kernel, memory stress, commands & UI) |
 | `yarn bench` | Run performance benchmarks (`__tests__/Performance.test.ts`) |
-| `yarn package` | `ensure:smlib` + bundle standalone Electron 35 app into `out/` (embedding `smlib.node`) |
+| `yarn package` | `ensure:smlib` + bundle standalone Electron 45 app into `out/` (embedding `smlib.node`) |
 | `yarn make` | `ensure:smlib` + build platform installers (Windows Squirrel, macOS ZIP, Linux DEB/RPM, etc.) |
 
 ## Troubleshooting

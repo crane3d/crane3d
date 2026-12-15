@@ -33,38 +33,38 @@ describe(CancellablePromise, () => {
     test('cancel', async () => {
         c1.cancel();
         await expect(c1).rejects.toBeInstanceOf(Cancel);
-        expect(dispose1).toBeCalledTimes(1);
-        expect(finish1).toBeCalledTimes(0);
+        expect(dispose1).toHaveBeenCalledTimes(1);
+        expect(finish1).toHaveBeenCalledTimes(0);
     });
 
     test('finish', async () => {
         c1.finish();
         await c1;
-        expect(dispose1).toBeCalledTimes(1);
-        expect(finish1).toBeCalledTimes(1);
+        expect(dispose1).toHaveBeenCalledTimes(1);
+        expect(finish1).toHaveBeenCalledTimes(1);
     });
 
     test('interrupt', async () => {
         c1.interrupt();
         await c1;
-        expect(dispose1).toBeCalledTimes(1);
-        expect(finish1).toBeCalledTimes(1);
+        expect(dispose1).toHaveBeenCalledTimes(1);
+        expect(finish1).toHaveBeenCalledTimes(1);
     });
 
     test('rejectOnInterrupt', async () => {
         c1.rejectOnInterrupt();
         c1.interrupt();
         await expect(c1).rejects.toBeInstanceOf(Interrupt);
-        expect(dispose1).toBeCalledTimes(1);
-        expect(finish1).toBeCalledTimes(0);
+        expect(dispose1).toHaveBeenCalledTimes(1);
+        expect(finish1).toHaveBeenCalledTimes(0);
     });
 
     test('rejectOnFinish', async () => {
         c1.rejectOnFinish();
         c1.finish();
         await expect(c1).rejects.toBeInstanceOf(Finish);
-        expect(dispose1).toBeCalledTimes(1);
-        expect(finish1).toBeCalledTimes(0);
+        expect(dispose1).toHaveBeenCalledTimes(1);
+        expect(finish1).toHaveBeenCalledTimes(0);
     });
 
     describe('all', () => {
@@ -99,9 +99,9 @@ describe(CancellablePromise, () => {
             await expect(c1).rejects.toBeInstanceOf(Cancel);
             await expect(c2).rejects.toBeInstanceOf(Cancel);
             await expect(c3).rejects.toBeInstanceOf(Cancel);
-            expect(dispose1).toBeCalledTimes(1);
-            expect(dispose2).toBeCalledTimes(1);
-            expect(dispose3).toBeCalledTimes(1);
+            expect(dispose1).toHaveBeenCalledTimes(1);
+            expect(dispose2).toHaveBeenCalledTimes(1);
+            expect(dispose3).toHaveBeenCalledTimes(1);
         });
 
         test('Finishing a child resolves the top promises', async () => {
@@ -110,9 +110,9 @@ describe(CancellablePromise, () => {
             await all;
             await expect(c2).rejects.toBeInstanceOf(Cancel);
             await expect(c3).rejects.toBeInstanceOf(Cancel);
-            expect(dispose1).toBeCalledTimes(1);
-            expect(dispose2).toBeCalledTimes(1);
-            expect(dispose3).toBeCalledTimes(1);
+            expect(dispose1).toHaveBeenCalledTimes(1);
+            expect(dispose2).toHaveBeenCalledTimes(1);
+            expect(dispose3).toHaveBeenCalledTimes(1);
         });
 
         test('Cancelling a child rejects the top promises', async () => {
@@ -121,9 +121,9 @@ describe(CancellablePromise, () => {
             await expect(all).rejects.toBeInstanceOf(Cancel);
             await expect(c2).rejects.toBeInstanceOf(Cancel);
             await expect(c3).rejects.toBeInstanceOf(Cancel);
-            expect(dispose1).toBeCalledTimes(1);
-            expect(dispose2).toBeCalledTimes(1);
-            expect(dispose3).toBeCalledTimes(1);
+            expect(dispose1).toHaveBeenCalledTimes(1);
+            expect(dispose2).toHaveBeenCalledTimes(1);
+            expect(dispose3).toHaveBeenCalledTimes(1);
             await expect(all).rejects.toBeInstanceOf(Cancel);
         });
 

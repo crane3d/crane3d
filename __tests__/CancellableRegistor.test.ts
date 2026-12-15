@@ -55,7 +55,7 @@ describe(CancellableRegistor, () => {
         const registerable = new MyCancellableRegisterable();
         command.resource(registerable);
         command.finish();
-        expect(registerable.finished).toBeCalledTimes(1);
+        expect(registerable.finished).toHaveBeenCalledTimes(1);
         await finished;
     })
 
@@ -64,7 +64,7 @@ describe(CancellableRegistor, () => {
         const registerable = new MyCancellableRegisterable();
         command.resource(registerable);
         command.finish();
-        expect(registerable.finished).toBeCalledTimes(1);
+        expect(registerable.finished).toHaveBeenCalledTimes(1);
     })
 
     test('resource when cancel', async () => {
@@ -72,7 +72,7 @@ describe(CancellableRegistor, () => {
         const registerable = new MyCancellableRegisterable();
         command.resource(registerable);
         command.cancel();
-        expect(registerable.cancelled).toBeCalledTimes(1);
+        expect(registerable.cancelled).toHaveBeenCalledTimes(1);
     })
 
     test('resource when resolved not called multiple times', async () => {
@@ -82,6 +82,6 @@ describe(CancellableRegistor, () => {
         command.cancel();
         command.cancel();
         command.cancel();
-        expect(registerable.cancelled).toBeCalledTimes(1);
+        expect(registerable.cancelled).toHaveBeenCalledTimes(1);
     })
 });

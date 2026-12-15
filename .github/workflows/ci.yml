@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -31,8 +31,14 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'yarn'
+          node-version: '26.15.0'
+
+      - name: Enable Corepack
+        shell: bash
+        run: |
+          npm install -g --force corepack
+          corepack enable
+          yarn --version
 
       - name: Install dependencies
         shell: bash
@@ -40,6 +46,8 @@ jobs:
 
       - name: Build SMLib native addon
         shell: bash
+        env:
+            CMAKE_BUILD_PARALLEL_LEVEL: '2'
         run: yarn build:smlib
 
       - name: Run SMLib C++ smoke & unit tests

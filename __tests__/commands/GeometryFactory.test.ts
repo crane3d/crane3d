@@ -438,8 +438,8 @@ describe(GeometryFactory, () => {
         await second;
         await third;
 
-        expect(show).toBeCalledTimes(4);
-        expect(cancel).toBeCalledTimes(2);
+        expect(show).toHaveBeenCalledTimes(4);
+        expect(cancel).toHaveBeenCalledTimes(2);
     });
 
     test("in case of long update and cancel", async () => {
@@ -509,8 +509,8 @@ describe(GeometryFactory, () => {
         } as unknown as TemporaryObject);
         await second;
 
-        expect(show).toBeCalledTimes(0);
-        expect(cancel).toBeCalledTimes(1);
+        expect(show).toHaveBeenCalledTimes(0);
+        expect(cancel).toHaveBeenCalledTimes(1);
     });
 
     test("in case of long update that errors and commit", async () => {

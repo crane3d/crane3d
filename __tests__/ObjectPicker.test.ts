@@ -94,7 +94,7 @@ describe(ObjectPicker, () => {
 
         const useTemporary = jest.spyOn(editor.highlighter, 'useTemporary');
         const promise = objectPicker.execute(() => { });
-        expect(useTemporary).toBeCalledTimes(1);
+        expect(useTemporary).toHaveBeenCalledTimes(1);
 
         promise.finish();
         await promise;

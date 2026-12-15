@@ -61,7 +61,7 @@ describe(ViewportControlMultiplexer, () => {
 
         const startHover = jest.spyOn(only, 'startHover');
         multiplexer.startHover([], moveEvent);
-        expect(startHover).toBeCalledTimes(1);
+        expect(startHover).toHaveBeenCalledTimes(1);
 
         dispose.dispose();
         expect(selector.enabled).toBe(true);
@@ -81,16 +81,16 @@ describe(ViewportControlMultiplexer, () => {
         const endHover2 = jest.spyOn(pointControl, 'endHover');
 
         multiplexer.startHover([], moveEvent);
-        expect(startHover1).toBeCalledTimes(1);
-        expect(startHover2).toBeCalledTimes(1);
+        expect(startHover1).toHaveBeenCalledTimes(1);
+        expect(startHover2).toHaveBeenCalledTimes(1);
 
         multiplexer.continueHover([], moveEvent);
-        expect(continueHover1).toBeCalledTimes(1);
-        expect(continueHover2).toBeCalledTimes(1);
+        expect(continueHover1).toHaveBeenCalledTimes(1);
+        expect(continueHover2).toHaveBeenCalledTimes(1);
 
         multiplexer.endHover();
-        expect(endHover1).toBeCalledTimes(1);
-        expect(endHover2).toBeCalledTimes(1);
+        expect(endHover1).toHaveBeenCalledTimes(1);
+        expect(endHover2).toHaveBeenCalledTimes(1);
     });
 
     test('hover respects enabled', () => {
@@ -108,16 +108,16 @@ describe(ViewportControlMultiplexer, () => {
         pointControl.enable(false);
 
         multiplexer.startHover([], moveEvent);
-        expect(startHover1).toBeCalledTimes(1);
-        expect(startHover2).toBeCalledTimes(0);
+        expect(startHover1).toHaveBeenCalledTimes(1);
+        expect(startHover2).toHaveBeenCalledTimes(0);
 
         multiplexer.continueHover([], moveEvent);
-        expect(continueHover1).toBeCalledTimes(1);
-        expect(continueHover2).toBeCalledTimes(0);
+        expect(continueHover1).toHaveBeenCalledTimes(1);
+        expect(continueHover2).toHaveBeenCalledTimes(0);
 
         multiplexer.endHover();
-        expect(endHover1).toBeCalledTimes(1);
-        expect(endHover2).toBeCalledTimes(0);
+        expect(endHover1).toHaveBeenCalledTimes(1);
+        expect(endHover2).toHaveBeenCalledTimes(0);
     })
 
     describe('click picks a winner and delegates all subsequent commands', () => {

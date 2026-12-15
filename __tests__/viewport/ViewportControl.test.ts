@@ -114,67 +114,67 @@ test('enable & reenable with race', () => {
 test('click', () => {
     const startClick = jest.spyOn(control, 'startClick').mockImplementation(() => true);
     control.onPointerDown(new MouseEvent('pointerdown'));
-    expect(startClick).toBeCalledTimes(1);
+    expect(startClick).toHaveBeenCalledTimes(1);
 
     const endClick = jest.spyOn(control, 'endClick').mockImplementation(() => { });
     control.onPointerUp(new MouseEvent('pointerup'));
-    expect(endClick).toBeCalledTimes(1);
+    expect(endClick).toHaveBeenCalledTimes(1);
 });
 
 test('dblclick', () => {
     const startClick = jest.spyOn(control, 'startClick').mockImplementation(() => true);
     control.onPointerDown(new MouseEvent('pointerdown'));
-    expect(startClick).toBeCalledTimes(1);
+    expect(startClick).toHaveBeenCalledTimes(1);
 
     const endClick = jest.spyOn(control, 'endClick').mockImplementation(() => { });
     control.onPointerUp(new MouseEvent('pointerup'));
-    expect(endClick).toBeCalledTimes(1);
+    expect(endClick).toHaveBeenCalledTimes(1);
 
     control.onPointerDown(new MouseEvent('pointerdown'));
-    expect(startClick).toBeCalledTimes(2);
+    expect(startClick).toHaveBeenCalledTimes(2);
 
     const dblClick = jest.spyOn(control, 'dblClick').mockImplementation(() => { });
     control.onPointerUp(new MouseEvent('pointerup'));
-    expect(startClick).toBeCalledTimes(2);
-    expect(endClick).toBeCalledTimes(1);
-    expect(dblClick).toBeCalledTimes(1);
+    expect(startClick).toHaveBeenCalledTimes(2);
+    expect(endClick).toHaveBeenCalledTimes(1);
+    expect(dblClick).toHaveBeenCalledTimes(1);
 })
 
 test('dblclick when mouse moves dramatically', () => {
     const startClick = jest.spyOn(control, 'startClick').mockImplementation(() => true);
     control.onPointerDown(new MouseEvent('pointerdown'));
-    expect(startClick).toBeCalledTimes(1);
+    expect(startClick).toHaveBeenCalledTimes(1);
 
     const endClick = jest.spyOn(control, 'endClick').mockImplementation(() => { });
     control.onPointerUp(new MouseEvent('pointerup', { clientX: 0, clientY: 0 }));
-    expect(endClick).toBeCalledTimes(1);
+    expect(endClick).toHaveBeenCalledTimes(1);
 
     control.onPointerDown(new MouseEvent('pointerdown'));
-    expect(startClick).toBeCalledTimes(2);
+    expect(startClick).toHaveBeenCalledTimes(2);
 
     const dblClick = jest.spyOn(control, 'dblClick').mockImplementation(() => { });
     control.onPointerUp(new MouseEvent('pointerup', { clientX: 100, clientY: 100 }));
-    expect(startClick).toBeCalledTimes(2);
-    expect(endClick).toBeCalledTimes(1);
-    expect(dblClick).toBeCalledTimes(0);
+    expect(startClick).toHaveBeenCalledTimes(2);
+    expect(endClick).toHaveBeenCalledTimes(1);
+    expect(dblClick).toHaveBeenCalledTimes(0);
 })
 
 test('wheel', () => {
     const startClick = jest.spyOn(control, 'startClick').mockImplementation(() => true);
     control.onPointerDown(new MouseEvent('pointerdown', { button: 0, clientX: 50, clientY: 50 }));
-    expect(startClick).toBeCalledTimes(1);
+    expect(startClick).toHaveBeenCalledTimes(1);
 
     const startHover = jest.spyOn(control, 'startHover').mockImplementation(() => true);
     control.onWheel(new WheelEvent('wheel', { deltaY: 10 }));
-    expect(startHover).toBeCalledTimes(1);
+    expect(startHover).toHaveBeenCalledTimes(1);
 
     const continueHover = jest.spyOn(control, 'continueHover').mockImplementation(() => true);
     control.onWheel(new WheelEvent('wheel', { deltaY: 10 }));
-    expect(continueHover).toBeCalledTimes(1);
+    expect(continueHover).toHaveBeenCalledTimes(1);
 
     const endClick = jest.spyOn(control, 'endClick').mockImplementation(() => { });
     control.onPointerUp(new MouseEvent('pointerup'));
-    expect(endClick).toBeCalledTimes(1);
+    expect(endClick).toHaveBeenCalledTimes(1);
 })
 
 test('selectModeChanged', () => {
@@ -189,45 +189,45 @@ test('selectModeChanged', () => {
 test('drag not meeting threshold', () => {
     const startClick = jest.spyOn(control, 'startClick').mockImplementation(() => true);
     control.onPointerDown(new MouseEvent('pointerdown', { clientX: 0, clientY: 0 }));
-    expect(startClick).toBeCalledTimes(1);
+    expect(startClick).toHaveBeenCalledTimes(1);
 
     const startDrag = jest.spyOn(control, 'startDrag').mockImplementation(() => { return true });
     control.onPointerMove(new MouseEvent('pointermove', { clientX: 0, clientY: 0 }));
-    expect(startDrag).toBeCalledTimes(0);
+    expect(startDrag).toHaveBeenCalledTimes(0);
 
     const endClick = jest.spyOn(control, 'endClick').mockImplementation(() => { });
     control.onPointerUp(new MouseEvent('pointerup'));
-    expect(endClick).toBeCalledTimes(1);
+    expect(endClick).toHaveBeenCalledTimes(1);
 })
 
 test('drag meeting threshold', () => {
     const startClick = jest.spyOn(control, 'startClick').mockImplementation(() => true);
     control.onPointerDown(new MouseEvent('pointerdown', { clientX: 0, clientY: 0 }));
-    expect(startClick).toBeCalledTimes(1);
+    expect(startClick).toHaveBeenCalledTimes(1);
 
     const startDrag = jest.spyOn(control, 'startDrag').mockImplementation(() => { return true });
     control.onPointerMove(new MouseEvent('pointermove', { clientX: 100, clientY: 100 }));
-    expect(startDrag).toBeCalledTimes(1);
+    expect(startDrag).toHaveBeenCalledTimes(1);
 
     const endClick = jest.spyOn(control, 'endClick').mockImplementation(() => { });
     const endDrag = jest.spyOn(control, 'endDrag').mockImplementation(() => { });
     control.onPointerUp(new MouseEvent('pointerup'));
-    expect(endClick).toBeCalledTimes(0);
-    expect(endDrag).toBeCalledTimes(1);
+    expect(endClick).toHaveBeenCalledTimes(0);
+    expect(endDrag).toHaveBeenCalledTimes(1);
 })
 
 test('drag meeting threshold, but startdrag returns false', () => {
     const startClick = jest.spyOn(control, 'startClick').mockImplementation(() => true);
     control.onPointerDown(new MouseEvent('pointerdown', { clientX: 0, clientY: 0 }));
-    expect(startClick).toBeCalledTimes(1);
+    expect(startClick).toHaveBeenCalledTimes(1);
 
     const startDrag = jest.spyOn(control, 'startDrag').mockImplementation(() => { return false });
     control.onPointerMove(new MouseEvent('pointermove', { clientX: 100, clientY: 100 }));
-    expect(startDrag).toBeCalledTimes(1);
+    expect(startDrag).toHaveBeenCalledTimes(1);
 
     const endClick = jest.spyOn(control, 'endClick').mockImplementation(() => { });
     const endDrag = jest.spyOn(control, 'endDrag').mockImplementation(() => { });
     expect(() => control.onPointerUp(new MouseEvent('pointerup'))).toThrow();
-    expect(endClick).toBeCalledTimes(0);
-    expect(endDrag).toBeCalledTimes(0);
+    expect(endClick).toHaveBeenCalledTimes(0);
+    expect(endDrag).toHaveBeenCalledTimes(0);
 })

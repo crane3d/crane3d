@@ -23,5 +23,5 @@ test("temp when plane doesn't exist", () => {
     signals.temporaryConstructionPlaneAdded.add(tempAdded);
     const plane = new ConstructionPlaneSnap(new THREE.Vector3(1, 1, 1));
     expect(planes.temp(plane)).toBe(plane);
-    expect(tempAdded).toBeCalledTimes(1);
+    expect(tempAdded).toHaveBeenCalledTimes(1);
 })

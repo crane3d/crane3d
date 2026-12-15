@@ -622,16 +622,16 @@ describe('Outliner', () => {
         signals.selectionDelta.add(delta);
 
         expect(selectionDb.selected.groups.size).toBe(0);
-        expect(selected).toBeCalledTimes(0);
-        expect(deselected).toBeCalledTimes(0);
-        expect(delta).toBeCalledTimes(0);
+        expect(selected).toHaveBeenCalledTimes(0);
+        expect(deselected).toHaveBeenCalledTimes(0);
+        expect(delta).toHaveBeenCalledTimes(0);
 
         changeSelection.onOutlinerSelect([group], ChangeSelectionModifier.Add, ChangeSelectionOption.None);
 
         expect(selectionDb.selected.groups.size).toBe(1);
-        expect(selected).toBeCalledTimes(1);
-        expect(deselected).toBeCalledTimes(0);
-        expect(delta).toBeCalledTimes(1);
+        expect(selected).toHaveBeenCalledTimes(1);
+        expect(deselected).toHaveBeenCalledTimes(0);
+        expect(delta).toHaveBeenCalledTimes(1);
     })
 
     test('onOutlinerHover', () => {
@@ -639,14 +639,14 @@ describe('Outliner', () => {
         signals.hoverDelta.add(delta);
 
         expect(selectionDb.hovered.groups.size).toBe(0);
-        expect(selected).toBeCalledTimes(0);
-        expect(deselected).toBeCalledTimes(0);
-        expect(delta).toBeCalledTimes(0);
+        expect(selected).toHaveBeenCalledTimes(0);
+        expect(deselected).toHaveBeenCalledTimes(0);
+        expect(delta).toHaveBeenCalledTimes(0);
 
         changeSelection.onOutlinerHover([group], ChangeSelectionModifier.Add, ChangeSelectionOption.None);
 
         expect(selectionDb.hovered.groups.size).toBe(1);
-        expect(delta).toBeCalledTimes(1);
+        expect(delta).toHaveBeenCalledTimes(1);
     })
 });
 

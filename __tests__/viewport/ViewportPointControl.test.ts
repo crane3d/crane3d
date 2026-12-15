@@ -55,7 +55,7 @@ describe(ViewportPointControl, () => {
         expect(points.startClick([{ object: item.underlying.points.get(0), point: new THREE.Vector3() }], downEvent)).toBe(true);
         const enqueue = jest.spyOn(editor, 'enqueue');
         points.endClick([{ object: item.underlying.points.get(0), point: new THREE.Vector3() }], upEvent);
-        expect(enqueue).toBeCalledTimes(1);
+        expect(enqueue).toHaveBeenCalledTimes(1);
     })
 
     // NOTE: the next couple methods use complicated mocking to test. With profound regret!
@@ -71,15 +71,15 @@ describe(ViewportPointControl, () => {
             return Promise.resolve();
         })
         points.startDrag(new MouseEvent('move'), new THREE.Vector2());
-        expect(enqueue).toBeCalledTimes(1);
+        expect(enqueue).toHaveBeenCalledTimes(1);
         expect(command).toBeInstanceOf(MoveControlPointCommand);
 
         const cb = jest.fn();
         const promise = points.execute(cb);
 
-        expect(cb).toBeCalledTimes(0);
+        expect(cb).toHaveBeenCalledTimes(0);
         points.continueDrag(new MouseEvent('move'), new THREE.Vector2());
-        expect(cb).toBeCalledTimes(1);
+        expect(cb).toHaveBeenCalledTimes(1);
 
         points.endDrag(new THREE.Vector2());
 
@@ -102,15 +102,15 @@ describe(ViewportPointControl, () => {
                 return Promise.resolve();
             })
             points.startDrag(new MouseEvent('move'), new THREE.Vector2());
-            expect(enqueue).toBeCalledTimes(1);
+            expect(enqueue).toHaveBeenCalledTimes(1);
 
             let result;
             const cb = jest.fn().mockImplementation(value => result = value);
             const promise = points.execute(cb);
 
-            expect(cb).toBeCalledTimes(0);
+            expect(cb).toHaveBeenCalledTimes(0);
             points.continueDrag(new MouseEvent('move'), new THREE.Vector2(1, 1));
-            expect(cb).toBeCalledTimes(1);
+            expect(cb).toHaveBeenCalledTimes(1);
 
             expect(result).toApproximatelyEqual(new THREE.Vector3(-4, 3, 0));
 

@@ -99,6 +99,6 @@ describe("when no values given it doesn't fail", () => {
 
     test('commit', async () => {
         move.items = [empty];
-        await expect(move.commit()).rejects.toThrowError(/no effect/);
+        await expect(move.commit()).rejects.toThrow(/no effect/);
     })
 })

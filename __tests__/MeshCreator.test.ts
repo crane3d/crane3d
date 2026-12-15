@@ -112,11 +112,11 @@ describe(ObjectCacheMeshCreator, () => {
 
     test('with cache, object hit', async () => {
         const { edges: edges1, faces: faces1 } = await cache.create(item, stepData, formNote, true, true);
-        expect(calculateGrid).toBeCalledTimes(6);
+        expect(calculateGrid).toHaveBeenCalledTimes(6);
         calculateGrid.mockClear();
 
         const { edges: edges2, faces: faces2 } = await cache.create(item, stepData, formNote, true, true);
-        expect(calculateGrid).toBeCalledTimes(0);
+        expect(calculateGrid).toHaveBeenCalledTimes(0);
 
         expect(faces1).toBe(faces2);
         expect(edges1).toBe(edges2);
@@ -124,12 +124,12 @@ describe(ObjectCacheMeshCreator, () => {
 
     test('with cache, object hit but different precisions', async () => {
         const { edges: edges1, faces: faces1 } = await cache.create(item, stepData, formNote, true, true);
-        expect(calculateGrid).toBeCalledTimes(6);
+        expect(calculateGrid).toHaveBeenCalledTimes(6);
         calculateGrid.mockClear();
 
         const stepData2 = new gk.StepData(gk.StepType.SpaceStep, 0.5);
         const { edges: edges2, faces: faces2 } = await cache.create(item, stepData2, formNote, true, true);
-        expect(calculateGrid).toBeCalledTimes(6);
+        expect(calculateGrid).toHaveBeenCalledTimes(6);
 
         expect(faces1).not.toBe(faces2);
         expect(edges1).not.toBe(edges2);
@@ -175,11 +175,11 @@ describe(FaceCacheMeshCreator, () => {
             item2 = await makeFillet.calculate();
 
             await cache.create(item1, stepData, formNote, true, false);
-            expect(calculateGrid).toBeCalledTimes(7);
+            expect(calculateGrid).toHaveBeenCalledTimes(7);
             calculateGrid.mockClear();
 
             await cache.create(item2, stepData, formNote, true, false);
-            expect(calculateGrid).toBeCalledTimes(5);
+            expect(calculateGrid).toHaveBeenCalledTimes(5);
         });
     });
 
@@ -195,11 +195,11 @@ describe(FaceCacheMeshCreator, () => {
         item2 = await makeFillet.calculate();
 
         await cache.create(item1, stepData, formNote, true, false);
-        expect(calculateGrid).toBeCalledTimes(7);
+        expect(calculateGrid).toHaveBeenCalledTimes(7);
         calculateGrid.mockClear();
 
         await cache.create(item2, stepData, formNote, true, false);
-        expect(calculateGrid).toBeCalledTimes(7);
+        expect(calculateGrid).toHaveBeenCalledTimes(7);
     });
 
     test('when includemetdata=true, indices are correct', async () => {
@@ -262,11 +262,11 @@ describe(DoCacheMeshCreator, () => {
         item2 = await makeFillet.calculate();
 
         await cache.create(item1, stepData, formNote, true, false);
-        expect(calculateGrid).toBeCalledTimes(7);
+        expect(calculateGrid).toHaveBeenCalledTimes(7);
         calculateGrid.mockClear();
 
         await cache.create(item2, stepData, formNote, true, false);
-        expect(calculateGrid).toBeCalledTimes(7);
+        expect(calculateGrid).toHaveBeenCalledTimes(7);
     });
 
     test('with cache turned on', async () => {
@@ -283,11 +283,11 @@ describe(DoCacheMeshCreator, () => {
                 item2 = await makeFillet.calculate();
 
                 await cache.create(item1, stepData, formNote, true, false);
-                expect(calculateGrid).toBeCalledTimes(7);
+                expect(calculateGrid).toHaveBeenCalledTimes(7);
                 calculateGrid.mockClear();
 
                 await cache.create(item2, stepData, formNote, true, false);
-                expect(calculateGrid).toBeCalledTimes(5);
+                expect(calculateGrid).toHaveBeenCalledTimes(5);
             });
         })
     })

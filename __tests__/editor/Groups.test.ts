@@ -68,7 +68,7 @@ test("add item to group & delete", () => {
     expect(groups.groupForNode(nodes.item2key(box))).toEqual(g1);
     groups.delete(g1);
     expect(groups.groupForNode(nodes.item2key(box))).toEqual(groups.root);
-    expect(deleted).toBeCalledTimes(1);
+    expect(deleted).toHaveBeenCalledTimes(1);
     groups.validate();
 })
 
@@ -77,13 +77,13 @@ test("add item to group & move", () => {
     signals.groupChanged.add(changed);
     signals.groupCreated.add(created);
     const g1 = groups.create(), g2 = groups.create();
-    expect(created).toBeCalledTimes(2);
+    expect(created).toHaveBeenCalledTimes(2);
     groups.moveNodeToGroup(nodes.item2key(box), g1);
     expect(groups.groupForNode(nodes.item2key(box))).toEqual(g1);
-    expect(changed).toBeCalledTimes(3);
+    expect(changed).toHaveBeenCalledTimes(3);
     groups.moveNodeToGroup(nodes.item2key(box), g2);
     expect(groups.groupForNode(nodes.item2key(box))).toEqual(g2);
-    expect(changed).toBeCalledTimes(6);
+    expect(changed).toHaveBeenCalledTimes(6);
 })
 
 test("list", () => {

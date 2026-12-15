@@ -75,95 +75,95 @@ beforeEach(async () => {
     expect(scene.visibleObjects.length).toBe(1);
     expect(scene.selectableObjects.length).toBe(1);
 
-    expect(objectHidden).toBeCalledTimes(0);
-    expect(objectUnhidden).toBeCalledTimes(0);
-    expect(sceneGraphChanged).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(0);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
+    expect(sceneGraphChanged).toHaveBeenCalledTimes(0);
 })
 
 test("hide & unhide", async () => {
-    expect(sceneGraphChanged).toBeCalledTimes(0);
+    expect(sceneGraphChanged).toHaveBeenCalledTimes(0);
     scene.makeHidden(v, true);
     expect(scene.selectableObjects.length).toBe(0);
     expect(scene.visibleObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(0);
-    expect(sceneGraphChanged).toBeCalledTimes(1);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
+    expect(sceneGraphChanged).toHaveBeenCalledTimes(1);
 
     scene.makeHidden(v, false);
     expect(scene.visibleObjects.length).toBe(1);
     expect(scene.selectableObjects.length).toBe(1);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(1);
-    expect(sceneGraphChanged).toBeCalledTimes(2);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(1);
+    expect(sceneGraphChanged).toHaveBeenCalledTimes(2);
 })
 
 test("hide twice doesn't send the same signal twice", async () => {
     scene.makeHidden(v, true);
     expect(scene.visibleObjects.length).toBe(0);
     expect(scene.selectableObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     scene.makeHidden(v, true);
     expect(scene.visibleObjects.length).toBe(0);
     expect(scene.selectableObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 })
 
 test("toggle visibility", async () => {
     scene.makeVisible(v, false);
     expect(scene.selectableObjects.length).toBe(0);
     expect(scene.visibleObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(0);
-    expect(sceneGraphChanged).toBeCalledTimes(1);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
+    expect(sceneGraphChanged).toHaveBeenCalledTimes(1);
 
     scene.makeVisible(v, true);
     expect(scene.selectableObjects.length).toBe(1);
     expect(scene.visibleObjects.length).toBe(1);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(1);
-    expect(sceneGraphChanged).toBeCalledTimes(2);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(1);
+    expect(sceneGraphChanged).toHaveBeenCalledTimes(2);
 })
 
 test("toggle visibility twice doesn't send the same signal twice", async () => {
     scene.makeVisible(v, false);
     expect(scene.visibleObjects.length).toBe(0);
     expect(scene.selectableObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     scene.makeVisible(v, false);
     expect(scene.visibleObjects.length).toBe(0);
     expect(scene.selectableObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 })
 
 test("hide & makeVisible(false) doesn't send the same signal twice", async () => {
     scene.makeHidden(v, true);
     expect(scene.visibleObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     scene.makeVisible(v, false);
     expect(scene.visibleObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 })
 
 test("unhideAll doesn't send the signal if the item is still invisible", async () => {
     scene.makeHidden(v, true);
     scene.makeVisible(v, false);
     expect(scene.visibleObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     await scene.unhideAll();
     expect(scene.visibleObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 })
 
 test("hiding a transitively invisible item doesn't send a signal; unhiding it neither", async () => {
@@ -175,20 +175,20 @@ test("hiding a transitively invisible item doesn't send a signal; unhiding it ne
     scene.makeHidden(group, true);
     expect(scene.selectableObjects.length).toBe(0);
     expect(scene.visibleObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     scene.makeHidden(v, true);
     expect(scene.selectableObjects.length).toBe(0);
     expect(scene.visibleObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     scene.makeHidden(v, false);
     expect(scene.selectableObjects.length).toBe(0);
     expect(scene.visibleObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 })
 
 test("hiding a transitively invisible item doesn't send a signal; unhideAll neither", async () => {
@@ -200,20 +200,20 @@ test("hiding a transitively invisible item doesn't send a signal; unhideAll neit
     scene.makeHidden(group, true);
     expect(scene.visibleObjects.length).toBe(0);
     expect(scene.selectableObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     scene.makeHidden(v, true);
     expect(scene.visibleObjects.length).toBe(0);
     expect(scene.selectableObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     await scene.unhideAll();
     expect(scene.selectableObjects.length).toBe(1);
     expect(scene.visibleObjects.length).toBe(1);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(2);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(2);
 })
 
 test("hiding a transitively invisible item doesn't send a signal; unhideAll neither", async () => {
@@ -225,26 +225,26 @@ test("hiding a transitively invisible item doesn't send a signal; unhideAll neit
     scene.makeHidden(group, true);
     expect(scene.visibleObjects.length).toBe(0);
     expect(scene.selectableObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     scene.makeHidden(v, true);
     expect(scene.visibleObjects.length).toBe(0);
     expect(scene.selectableObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     scene.makeVisible(v, false);
     expect(scene.visibleObjects.length).toBe(0);
     expect(scene.selectableObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     await scene.unhideAll();
     expect(scene.selectableObjects.length).toBe(0);
     expect(scene.visibleObjects.length).toBe(0);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(1);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(1);
 })
 
 test("toggle selectable", async () => {
@@ -288,12 +288,12 @@ test("makeSelectable descent dispatch of signal", async () => {
     scene.moveToGroup(v, group);
 
     scene.makeSelectable(group, false);
-    expect(objectUnselectable).toBeCalledTimes(2);
-    expect(objectSeletable).toBeCalledTimes(0);
+    expect(objectUnselectable).toHaveBeenCalledTimes(2);
+    expect(objectSeletable).toHaveBeenCalledTimes(0);
 
     scene.makeSelectable(group, true);
-    expect(objectUnselectable).toBeCalledTimes(2);
-    expect(objectSeletable).toBeCalledTimes(2);
+    expect(objectUnselectable).toHaveBeenCalledTimes(2);
+    expect(objectSeletable).toHaveBeenCalledTimes(2);
 })
 
 test("makeVisible descent dispatch of signal", async () => {
@@ -302,12 +302,12 @@ test("makeVisible descent dispatch of signal", async () => {
     scene.moveToGroup(v, group);
 
     scene.makeVisible(group, false);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     scene.makeVisible(group, true);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(2);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(2);
 })
 
 test("makeHidden descent dispatch of signal", async () => {
@@ -316,12 +316,12 @@ test("makeHidden descent dispatch of signal", async () => {
     scene.moveToGroup(v, group);
 
     scene.makeHidden(group, true);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     scene.makeHidden(group, false);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(2);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(2);
 })
 
 test("makeHidden & unhideAll descent dispatch of signal", async () => {
@@ -330,26 +330,26 @@ test("makeHidden & unhideAll descent dispatch of signal", async () => {
     scene.moveToGroup(v, group);
 
     scene.makeHidden(group, true);
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
 
     await scene.unhideAll();
-    expect(objectHidden).toBeCalledTimes(2);
-    expect(objectUnhidden).toBeCalledTimes(2);
+    expect(objectHidden).toHaveBeenCalledTimes(2);
+    expect(objectUnhidden).toHaveBeenCalledTimes(2);
 })
 
 test("makeVisible Virtual Groups", () => {
     const group = scene.createGroup();
     expect(scene.selectableObjects.length).toBe(1);
     scene.moveToGroup(v, group);
-    expect(objectHidden).toBeCalledTimes(0);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(0);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
     expect(scene.visibleObjects.length).toBe(1);
     expect(scene.selectableObjects.length).toBe(1);
 
     scene.makeVisible(group.solids, false);
-    expect(objectHidden).toBeCalledTimes(1);
-    expect(objectUnhidden).toBeCalledTimes(0);
+    expect(objectHidden).toHaveBeenCalledTimes(1);
+    expect(objectUnhidden).toHaveBeenCalledTimes(0);
     expect(scene.visibleObjects.length).toBe(0);
     expect(scene.selectableObjects.length).toBe(0);
 })

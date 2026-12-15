@@ -4,7 +4,7 @@
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-![Crane3D preview](./img/Screen%20Shot%202022-02-04.png)
+![Crane3D preview](./img/crane3d-2026-12-15.png)
 
 **Crane3D** is an actively maintained open-source 3D NURBS/B-Rep CAD modeling application forked from [Plasticity](https://github.com/nkallen/plasticity), powered by **Electron 35 LTS + TypeScript 5.9 + Preact 10 + Three.js r140 + the open-source SMLib C++ geometric kernel (`external/usd-brep`)**.
 

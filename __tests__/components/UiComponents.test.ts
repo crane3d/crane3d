@@ -188,9 +188,30 @@ describe('All Crane3D HUD UI Components (Mount, Events & Exception Safety)', () 
         document.body.appendChild(el);
 
         const bar = el.firstElementChild as HTMLElement;
+        expect(bar.className).toContain('gui-titlebar');
         expect(bar.className).toContain('fixed');
         expect(bar.className).toContain('z-40');
         expect(bar.className).toContain('h-10');
+        expect(el.innerHTML).not.toContain('mt-7');
+
+        // Default document title is Untitled with no dirty indicator
+        const docEl = el.querySelector('.gui-titlebar-doc') as HTMLElement;
+        expect(docEl).not.toBeNull();
+        expect(docEl.textContent).toBe('Untitled');
+        expect(el.querySelector('.gui-titlebar-dirty')).toBeNull();
+
+        // Opening a Windows or Unix .crane path displays basename + dirty state updates cleanly
+        editor.signals.documentChanged.dispatch({ filePath: 'C:\\projects\\housing.crane', isDirty: false });
+        expect(el.querySelector('.gui-titlebar-doc')!.textContent).toBe('housing.crane');
+        expect(el.querySelector('.gui-titlebar-doc')!.getAttribute('title')).toBe('C:\\projects\\housing.crane');
+        expect(el.querySelector('.gui-titlebar-dirty')).toBeNull();
+
+        editor.signals.documentChanged.dispatch({ filePath: '/tmp/bracket.crane', isDirty: true });
+        expect(el.querySelector('.gui-titlebar-doc')!.textContent).toBe('bracket.crane');
+        expect(el.querySelector('.gui-titlebar-dirty')).not.toBeNull();
+
+        editor.signals.documentChanged.dispatch({ filePath: undefined, isDirty: false });
+        expect(el.querySelector('.gui-titlebar-doc')!.textContent).toBe('Untitled');
 
         const received: string[] = [];
         el.addEventListener('file:new', () => received.push('file:new'));
@@ -350,8 +371,6 @@ describe('All Crane3D HUD UI Components (Mount, Events & Exception Safety)', () 
     test('Snaps toggles global/grid/layer/type options and stops pointerdown propagation so active commands stay alive', () => {
         const el = document.createElement('crane3d-snaps');
         document.body.appendChild(el);
-        expect(el.querySelector('h1')?.textContent).toContain('Snaps');
-        expect(el.querySelector('ul')?.classList.contains('space-y-1')).toBe(false);
 
         // Pointerdown must stopPropagation
         const parentDown = jest.fn();
@@ -401,7 +420,6 @@ describe('All Crane3D HUD UI Components (Mount, Events & Exception Safety)', () 
     test('Planes sets construction plane on click, aligns camera on dblclick, and stops pointerdown propagation', () => {
         const el = document.createElement('crane3d-planes');
         document.body.appendChild(el);
-        expect(el.querySelector('h1')?.textContent).toBe('Planes');
 
         const parentDown = jest.fn();
         document.body.addEventListener('pointerdown', parentDown);

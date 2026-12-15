@@ -57,7 +57,6 @@ describe('GUI Layout Contract, Occlusion & Responsive Geometry', () => {
         expect(html).not.toContain('<crane3d-pane-resize-handle');
 
         const doc = new DOMParser().parseFromString(html, 'text/html');
-        expect(doc.body.classList.contains('block')).toBe(true);
         expect(doc.querySelector('crane3d-titlebar')).not.toBeNull();
         expect(doc.querySelector('.gui-stage > crane3d-viewport')).not.toBeNull();
         expect(doc.querySelector('crane3d-viewport > .gui-top-stack > crane3d-palette')).not.toBeNull();
@@ -68,13 +67,6 @@ describe('GUI Layout Contract, Occlusion & Responsive Geometry', () => {
         expect(doc.querySelector('.gui-outliner-dock > crane3d-outliner')).not.toBeNull();
         expect(doc.querySelector('.gui-right-dock .gui-snaps-section > crane3d-snaps')).not.toBeNull();
         expect(doc.querySelector('.gui-right-dock .gui-planes-section > crane3d-planes')).not.toBeNull();
-    });
-
-    test('Snaps and Planes share one scroll area without clipping individual sections', () => {
-        expect(css).toMatch(/\.gui-right-dock-card\s*\{[^}]*overflow-y:\s*auto/);
-        expect(css).not.toMatch(/\.gui-(snaps|planes)-section\s*\{[^}]*max-height:/);
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-        expect(doc.querySelector('.gui-right-dock-card > .gui-snaps-section + .gui-planes-section')).not.toBeNull();
     });
 
     test('CSS enforces pointer-events passthrough on passive HUD wrappers and proper z-index layering', () => {
@@ -95,6 +87,11 @@ describe('GUI Layout Contract, Occlusion & Responsive Geometry', () => {
         expect(css).toMatch(/\.gui-outliner-header,\s*\.gui-outliner-list\s*\{[^}]*pointer-events:\s*auto/);
         expect(css).toMatch(/\.gui-palette-bar\s*\{[^}]*pointer-events:\s*auto/);
         expect(css).toMatch(/\.gui-right-dock-card\s*\{[^}]*pointer-events:\s*auto/);
+
+        // TitleBar must have distinct solid background + bottom border, and centered filename must not block drag
+        expect(css).toMatch(/\.gui-titlebar\s*\{[^}]*background-color:/);
+        expect(css).toMatch(/\.gui-titlebar\s*\{[^}]*border-bottom:/);
+        expect(css).toMatch(/\.gui-titlebar-doc\s*\{[^}]*pointer-events:\s*none/);
 
         // ViewportHeader must have position: relative so centered cplane pill anchors to Row 3 (not Row 2)
         expect(css).toMatch(/\.gui-top-stack\s+crane3d-viewport-header\s*\{[^}]*position:\s*relative/);

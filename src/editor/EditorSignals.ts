@@ -79,4 +79,5 @@ export class EditorSignals {
     typeEnabled: signals.Signal<DisablableType> = new signals.Signal();
     visibleLayersChanged: signals.Signal = new signals.Signal();
     itemMaterialChanged: signals.Signal<NodeItem> = new signals.Signal();
+    documentChanged: signals.Signal<{ filePath?: string; isDirty: boolean }> = new signals.Signal();
 }

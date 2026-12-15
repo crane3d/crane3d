@@ -92,15 +92,21 @@ export class Editor {
     readonly clipboard = new Clipboard(this);
 
     windowLoaded = false;
+    private _currentFilePath?: string;
+    private _isDirty = false;
+    get currentFilePath() { return this._currentFilePath; }
+    get isDirty() { return this._isDirty; }
 
     constructor(readonly settings = defaultSettings, readonly styles = defaultTheme) {
         window.addEventListener('resize', this.onWindowResize, false);
         window.addEventListener('load', this.onWindowLoad, false);
 
         this.signals.viewportActivated.add(this.onViewportActivated);
+        this.signals.historyAdded.add(this.markDirty);
 
         this.disposable.add(new Disposable(() => window.removeEventListener('resize', this.onWindowResize)));
         this.disposable.add(new Disposable(() => window.removeEventListener('load', this.onWindowLoad)));
+        this.disposable.add(new Disposable(() => this.signals.historyAdded.remove(this.markDirty)));
 
         this.registry.attach(window);
         this.keymaps.defaultTarget = document.body;
@@ -127,7 +133,24 @@ export class Editor {
         this._activeViewport = v;
     }
 
+    setCurrentDocument(filePath: string | undefined, isDirty = false) {
+        this._currentFilePath = filePath;
+        this._isDirty = isDirty;
+        if (typeof document !== 'undefined') {
+            const name = filePath ? filePath.split(/[\\/]/).pop() ?? filePath : 'Untitled';
+            document.title = `${isDirty ? '● ' : ''}${name} — Crane3D`;
+        }
+        this.signals.documentChanged.dispatch({ filePath: this._currentFilePath, isDirty: this._isDirty });
+    }
+
+    private markDirty = () => {
+        if (!this._isDirty) {
+            this.setCurrentDocument(this._currentFilePath, true);
+        }
+    }
+
     clear = async () => {
+        this.setCurrentDocument(undefined, false);
         await this.backup.clear();
         ipcRenderer.invoke('reload');
     }
@@ -139,9 +162,11 @@ export class Editor {
                 { name: 'Crane3D files', extensions: ['crane'] },
             ]
         });
-        const filePath = filePaths[0];
+        const filePath = filePaths?.[0];
+        if (!filePath) return;
         this.executor.cancelActiveCommand();
         await this.importer.open(filePath);
+        this.setCurrentDocument(filePath, false);
     }
 
     async import(files?: string[]) {
@@ -183,7 +208,10 @@ export class Editor {
             command.filePath = filePath!;
             this.enqueue(command);
         } else {
-            this.importer.export(filePath!);
+            await this.importer.export(filePath!);
+            if (/\.crane$/i.test(filePath!)) {
+                this.setCurrentDocument(filePath!, false);
+            }
         }
     }
 

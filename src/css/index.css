@@ -56,6 +56,37 @@
         @apply w-full h-2 cursor-row-resize;
     }
 
+    /* 0. 顶部独立实色 TitleBar（与 3D 视口显著区分） */
+    .gui-titlebar {
+        background-color: #121418;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        box-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .gui-titlebar-doc {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        max-width: 40vw;
+        font-size: 12px;
+        line-height: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        pointer-events: none;
+    }
+
+    .gui-titlebar-dirty {
+        width: 6px;
+        height: 6px;
+        border-radius: 9999px;
+        background-color: #60a5fa;
+        flex-shrink: 0;
+    }
+
     /* 1. 全画幅 3D 视口容器 */
     .gui-stage {
         position: fixed;
@@ -209,16 +240,20 @@
         -webkit-backdrop-filter: blur(12px);
         border: 1px solid rgba(115, 115, 115, 0.28);
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-        overflow-y: auto;
-    }
-
-    .gui-snaps-section,
-    .gui-planes-section {
-        flex: none;
+        overflow: hidden;
     }
 
     .gui-snaps-section {
+        flex: 0 1 auto;
+        max-height: 52%;
+        overflow-y: auto;
         border-bottom: 1px solid rgba(115, 115, 115, 0.22);
+    }
+
+    .gui-planes-section {
+        flex: 1 1 auto;
+        min-height: 72px;
+        overflow-y: auto;
     }
 
     /* 5. 左下偏右可变宽命令参数对话框（避让 Outliner 且高于 Toolbar） */
@@ -463,6 +498,10 @@
         --gui-viewcube-size: 84px;
         --gui-right-panel-top: 136px;
         --gui-dialog-bottom: 50px;
+    }
+
+    .gui-snaps-section {
+        max-height: 46%;
     }
 
     .gui-dialog-container {

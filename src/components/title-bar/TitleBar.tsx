@@ -13,11 +13,27 @@ export default (editor: Editor) => {
             this.render = this.render.bind(this);
         }
 
-        connectedCallback() { this.render() }
-        disconnectedCallback() { }
+        private filePath?: string = editor.currentFilePath;
+        private isDirty: boolean = editor.isDirty ?? false;
+
+        connectedCallback() {
+            editor.signals.documentChanged?.add(this.onDocumentChanged);
+            this.render();
+        }
+
+        disconnectedCallback() {
+            editor.signals.documentChanged?.remove(this.onDocumentChanged);
+        }
+
+        private onDocumentChanged = (info: { filePath?: string; isDirty: boolean }) => {
+            this.filePath = info.filePath;
+            this.isDirty = info.isDirty;
+            this.render();
+        }
 
         render() {
-            const tools = <div class={`flex items-center justify-start space-x-1 mt-7 z-40 ${isMac ? 'ml-[96px]' : 'ml-4'}`}>
+            const fileName = this.filePath ? (this.filePath.split(/[\\/]/).pop() || this.filePath) : 'Untitled';
+            const tools = <div class={`flex items-center justify-start space-x-1 z-40 ${isMac ? 'ml-[96px]' : 'ml-3'}`}>
                 <button class="no-drag p-1 rounded stroke-1 group text-neutral-300 hover:bg-neutral-700 hover:text-neutral-50 ring-1 ring-neutral-600 ring-opacity-5">
                     <crane3d-icon name="file-menu"> </crane3d-icon>
                     <crane3d-menu placement="bottom" trigger="onclick">
@@ -110,9 +126,15 @@ export default (editor: Editor) => {
                 </button>
             </div>;
 
+            const documentTitle = <div class="gui-titlebar-doc" title={this.filePath ?? 'Untitled'}>
+                <span class={this.filePath ? 'text-neutral-200 font-medium' : 'text-neutral-400'}>{fileName}</span>
+                {this.isDirty && <span class="gui-titlebar-dirty" aria-label="Unsaved changes"></span>}
+            </div>;
+
             render(
-                <div class="z-40 w-full fixed h-10 top-0 left-0 flex justify-between drag" onDblClick={e => ipcRenderer.send('window-event', 'window-maximize')}>
+                <div class="gui-titlebar z-40 w-full fixed h-10 top-0 left-0 flex items-center justify-between drag" onDblClick={e => ipcRenderer.send('window-event', 'window-maximize')}>
                     {tools}
+                    {documentTitle}
                     {!isMac && windowButtons}
                 </div>, this);
         }

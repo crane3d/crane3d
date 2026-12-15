@@ -17,6 +17,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <cstdint>
+#include <queue>
 #include <unordered_map>
 
 namespace crane::smlib {
@@ -74,10 +76,54 @@ bool ComputeAnalyticOutwardNormal(
     return NormalizeVec(nx, ny, nz);
 }
 
+struct QuantizedVertexKey {
+    int64_t x, y, z;
+    bool operator==(const QuantizedVertexKey& o) const {
+        return x == o.x && y == o.y && z == o.z;
+    }
+    bool operator<(const QuantizedVertexKey& o) const {
+        if (x != o.x) return x < o.x;
+        if (y != o.y) return y < o.y;
+        return z < o.z;
+    }
+};
+
+inline QuantizedVertexKey QuantizePoint(const SmPoint3d& p) {
+    constexpr double kScale = 1.0e5;
+    return {
+        static_cast<int64_t>(std::llround(p[0] * kScale)),
+        static_cast<int64_t>(std::llround(p[1] * kScale)),
+        static_cast<int64_t>(std::llround(p[2] * kScale)),
+    };
+}
+
+struct UndirectedEdgeKey {
+    QuantizedVertexKey a, b;
+    bool operator==(const UndirectedEdgeKey& o) const {
+        return a == o.a && b == o.b;
+    }
+};
+
+struct UndirectedEdgeKeyHash {
+    size_t operator()(const UndirectedEdgeKey& k) const noexcept {
+        auto h1 = std::hash<int64_t>{}(k.a.x) ^ (std::hash<int64_t>{}(k.a.y) * 2654435761u) ^ (std::hash<int64_t>{}(k.a.z) * 40503u);
+        auto h2 = std::hash<int64_t>{}(k.b.x) ^ (std::hash<int64_t>{}(k.b.y) * 2654435761u) ^ (std::hash<int64_t>{}(k.b.z) * 40503u);
+        return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
+    }
+};
+
+struct RawTri {
+    SmPoint3d p0, p1, p2;
+    double n0[3], n1[3], n2[3];
+    double triN[3];
+    double anaVote;  // area-weighted dot(triN, analyticOutwardNormal)
+};
+
 struct FaceAccumulator {
     FaceMeshData data;
     bool hasBounds = false;
     double outwardSign = 1.0;
+    std::vector<RawTri> rawTris;
 
     void ExpandBounds(double x, double y, double z) {
         if (!hasBounds) {
@@ -101,6 +147,128 @@ struct FaceAccumulator {
         data.normals.push_back(static_cast<float>(ny));
         data.normals.push_back(static_cast<float>(nz));
         ExpandBounds(px, py, pz);
+    }
+
+    // Enforce consistent winding per connected component of the face, then orient
+    // the entire component using the area-weighted analytic outward normal vote.
+    // This prevents individual triangles on thin curved NURBS surfaces (e.g. wings)
+    // from being flipped when 3D closest-point snaps to the opposite side of the surface.
+    void FinalizeTriangles() {
+        const size_t n = rawTris.size();
+        if (n == 0) return;
+
+        struct EdgeRef {
+            size_t triIdx;
+            bool forward;  // true if directed edge goes from minKey -> maxKey
+        };
+
+        std::unordered_map<UndirectedEdgeKey, std::vector<EdgeRef>, UndirectedEdgeKeyHash> edgeMap;
+        edgeMap.reserve(n * 2);
+
+        for (size_t i = 0; i < n; ++i) {
+            QuantizedVertexKey vk[3] = {
+                QuantizePoint(rawTris[i].p0),
+                QuantizePoint(rawTris[i].p1),
+                QuantizePoint(rawTris[i].p2),
+            };
+            for (int e = 0; e < 3; ++e) {
+                const auto& u = vk[e];
+                const auto& v = vk[(e + 1) % 3];
+                if (u == v) continue;
+                bool fwd = (u < v);
+                UndirectedEdgeKey key = fwd ? UndirectedEdgeKey{u, v} : UndirectedEdgeKey{v, u};
+                edgeMap[key].push_back({i, fwd});
+            }
+        }
+
+        std::vector<std::vector<std::pair<size_t, bool>>> adj(n);
+        for (const auto& kv : edgeMap) {
+            const auto& refs = kv.second;
+            if (refs.size() != 2) continue;  // manifold shared edge only
+            size_t t0 = refs[0].triIdx;
+            size_t t1 = refs[1].triIdx;
+            if (t0 == t1) continue;
+            // Consistent winding means opposite edge directions (fwd0 != fwd1).
+            bool needFlipRelative = (refs[0].forward == refs[1].forward);
+            adj[t0].push_back({t1, needFlipRelative});
+            adj[t1].push_back({t0, needFlipRelative});
+        }
+
+        std::vector<uint8_t> visited(n, 0);
+        std::vector<uint8_t> finalFlip(n, 0);
+        std::vector<size_t> comp;
+        std::queue<size_t> q;
+
+        for (size_t start = 0; start < n; ++start) {
+            if (visited[start]) continue;
+            comp.clear();
+            visited[start] = 1;
+            finalFlip[start] = 0;
+            q.push(start);
+
+            double totalVote = 0.0;
+            while (!q.empty()) {
+                size_t cur = q.front();
+                q.pop();
+                comp.push_back(cur);
+                totalVote += finalFlip[cur] ? -rawTris[cur].anaVote : rawTris[cur].anaVote;
+
+                for (const auto& [nb, needFlipRel] : adj[cur]) {
+                    if (!visited[nb]) {
+                        visited[nb] = 1;
+                        finalFlip[nb] = needFlipRel ? (1 - finalFlip[cur]) : finalFlip[cur];
+                        q.push(nb);
+                    }
+                }
+            }
+
+            if (totalVote < 0.0) {
+                for (size_t idx : comp) {
+                    finalFlip[idx] = 1 - finalFlip[idx];
+                }
+            }
+        }
+
+        data.positions.reserve(n * 9);
+        data.normals.reserve(n * 9);
+        data.indices.reserve(n * 3);
+
+        for (size_t i = 0; i < n; ++i) {
+            const RawTri& t = rawTris[i];
+            bool flipped = (finalFlip[i] != 0);
+            double fNx = flipped ? -t.triN[0] : t.triN[0];
+            double fNy = flipped ? -t.triN[1] : t.triN[1];
+            double fNz = flipped ? -t.triN[2] : t.triN[2];
+
+            auto alignNormal = [&](const double inN[3], double& ox, double& oy, double& oz) {
+                ox = inN[0]; oy = inN[1]; oz = inN[2];
+                if (!NormalizeVec(ox, oy, oz)) {
+                    ox = fNx; oy = fNy; oz = fNz;
+                } else if (ox * fNx + oy * fNy + oz * fNz < 0.0) {
+                    ox = -ox; oy = -oy; oz = -oz;
+                }
+            };
+
+            double n0x, n0y, n0z, n1x, n1y, n1z, n2x, n2y, n2z;
+            alignNormal(t.n0, n0x, n0y, n0z);
+            alignNormal(t.n1, n1x, n1y, n1z);
+            alignNormal(t.n2, n2x, n2y, n2z);
+
+            uint32_t baseIdx = static_cast<uint32_t>(data.positions.size() / 3);
+            if (!flipped) {
+                AppendVertex(t.p0[0], t.p0[1], t.p0[2], n0x, n0y, n0z);
+                AppendVertex(t.p1[0], t.p1[1], t.p1[2], n1x, n1y, n1z);
+                AppendVertex(t.p2[0], t.p2[1], t.p2[2], n2x, n2y, n2z);
+            } else {
+                AppendVertex(t.p0[0], t.p0[1], t.p0[2], n0x, n0y, n0z);
+                AppendVertex(t.p2[0], t.p2[1], t.p2[2], n2x, n2y, n2z);
+                AppendVertex(t.p1[0], t.p1[1], t.p1[2], n1x, n1y, n1z);
+            }
+            data.indices.push_back(baseIdx);
+            data.indices.push_back(baseIdx + 1);
+            data.indices.push_back(baseIdx + 2);
+        }
+        rawTris.clear();
     }
 };
 
@@ -217,29 +385,23 @@ bool TessellateBrep(
             double triNy = cy / crossLen;
             double triNz = cz / crossLen;
 
-            // Normal-flip guard (KNOWN_ISSUES.md): compare triangle normal against
-            // analytic outward face normal at triangle centroid.
+            // Accumulate area-weighted analytic outward normal vote at the face level
+            // instead of flipping individual triangles via 3D closest-point.
             SmPoint3d centroid(
                 (p0[0] + p1[0] + p2[0]) / 3.0,
                 (p0[1] + p1[1] + p2[1]) / 3.0,
                 (p0[2] + p1[2] + p2[2]) / 3.0
             );
             double anaNx = triNx, anaNy = triNy, anaNz = triNz;
-            bool flipped = false;
+            double anaVote = 0.0;
             if (ComputeAnalyticOutwardNormal(origFace, centroid, acc.outwardSign, anaNx, anaNy, anaNz)) {
-                double dot = triNx * anaNx + triNy * anaNy + triNz * anaNz;
-                if (dot < 0.0) {
-                    flipped = true;
-                    triNx = -triNx;
-                    triNy = -triNy;
-                    triNz = -triNz;
-                }
+                anaVote = (triNx * anaNx + triNy * anaNy + triNz * anaNz) * area;
             }
 
-            auto extractVertexNormal = [&](SmPolyVertex* pv, double& nx, double& ny, double& nz) {
-                nx = 0.0;
-                ny = 0.0;
-                nz = 0.0;
+            auto extractRawVertexNormal = [&](SmPolyVertex* pv, double outN[3]) {
+                outN[0] = 0.0;
+                outN[1] = 0.0;
+                outN[2] = 0.0;
                 const auto& vFaces = pv->GetFacesRef();
                 const auto& vNormals = pv->GetNormalsRef();
                 ULONG nCount = vNormals.GetSize();
@@ -247,53 +409,39 @@ bool TessellateBrep(
                 bool found = false;
                 for (ULONG k = 0; k < fCount && k < nCount; ++k) {
                     if (vFaces[k] == polyFace || vFaces[k] == origFace) {
-                        nx = vNormals[k][0];
-                        ny = vNormals[k][1];
-                        nz = vNormals[k][2];
+                        outN[0] = vNormals[k][0];
+                        outN[1] = vNormals[k][1];
+                        outN[2] = vNormals[k][2];
                         found = true;
                         break;
                     }
                 }
                 if (!found && nCount > 0) {
-                    nx = vNormals[0][0];
-                    ny = vNormals[0][1];
-                    nz = vNormals[0][2];
-                }
-                if (!NormalizeVec(nx, ny, nz)) {
-                    nx = triNx;
-                    ny = triNy;
-                    nz = triNz;
-                } else if (nx * triNx + ny * triNy + nz * triNz < 0.0) {
-                    nx = -nx;
-                    ny = -ny;
-                    nz = -nz;
+                    outN[0] = vNormals[0][0];
+                    outN[1] = vNormals[0][1];
+                    outN[2] = vNormals[0][2];
                 }
             };
 
-            double n0x, n0y, n0z, n1x, n1y, n1z, n2x, n2y, n2z;
-            extractVertexNormal(pv0, n0x, n0y, n0z);
-            extractVertexNormal(pv1, n1x, n1y, n1z);
-            extractVertexNormal(pv2, n2x, n2y, n2z);
-
-            uint32_t baseIdx = static_cast<uint32_t>(acc.data.positions.size() / 3);
-            if (!flipped) {
-                acc.AppendVertex(p0[0], p0[1], p0[2], n0x, n0y, n0z);
-                acc.AppendVertex(p1[0], p1[1], p1[2], n1x, n1y, n1z);
-                acc.AppendVertex(p2[0], p2[1], p2[2], n2x, n2y, n2z);
-            } else {
-                acc.AppendVertex(p0[0], p0[1], p0[2], n0x, n0y, n0z);
-                acc.AppendVertex(p2[0], p2[1], p2[2], n2x, n2y, n2z);
-                acc.AppendVertex(p1[0], p1[1], p1[2], n1x, n1y, n1z);
-            }
-            acc.data.indices.push_back(baseIdx);
-            acc.data.indices.push_back(baseIdx + 1);
-            acc.data.indices.push_back(baseIdx + 2);
+            RawTri rt;
+            rt.p0 = p0;
+            rt.p1 = p1;
+            rt.p2 = p2;
+            rt.triN[0] = triNx;
+            rt.triN[1] = triNy;
+            rt.triN[2] = triNz;
+            rt.anaVote = anaVote;
+            extractRawVertexNormal(pv0, rt.n0);
+            extractRawVertexNormal(pv1, rt.n1);
+            extractRawVertexNormal(pv2, rt.n2);
+            acc.rawTris.push_back(rt);
         }
     }
 
     outResult.faces.clear();
     outResult.faces.reserve(accumulators.size());
     for (auto& acc : accumulators) {
+        acc.FinalizeTriangles();
         outResult.faces.push_back(std::move(acc.data));
     }
 

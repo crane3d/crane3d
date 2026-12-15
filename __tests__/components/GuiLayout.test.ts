@@ -69,6 +69,13 @@ describe('GUI Layout Contract, Occlusion & Responsive Geometry', () => {
         expect(doc.querySelector('.gui-right-dock .gui-planes-section > crane3d-planes')).not.toBeNull();
     });
 
+    test('Snaps and Planes use natural heights and scroll together in short windows', () => {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        expect(doc.querySelector('.gui-right-dock-card > .gui-snaps-section + .gui-planes-section')).not.toBeNull();
+        expect(css).toMatch(/\.gui-right-dock-card\s*\{[^}]*overflow-y:\s*auto/);
+        expect(css).not.toMatch(/\.gui-(snaps|planes)-section\s*\{[^}]*(max-height|min-height|flex-grow|flex|overflow-y):/);
+    });
+
     test('CSS enforces pointer-events passthrough on passive HUD wrappers and proper z-index layering', () => {
         for (const selector of [
             '.gui-outliner-dock',

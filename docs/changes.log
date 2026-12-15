@@ -20,6 +20,11 @@
 
 ## Detailed Development Log
 
+### 2026-12-15 — Restore right dock sizing after the title bar menu update
+
+- Removed the reintroduced 52% and 46% Snaps height limits and restored shared scrolling while preserving the newer menu behavior.
+- Restored layout regression checks. All 63 tests in the three GUI suites and Crane3DDocument passed, along with TypeScript and four isolated Electron dock height checks.
+
 ### 2026-12-15 — Keep the last Snaps row visible above the Planes heading
 
 - Removed percentage height limits and independent scrolling from the right dock sections. Both sections now use their content height, and the card scrolls when space runs out.

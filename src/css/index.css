@@ -230,8 +230,8 @@
 
     .gui-right-dock-card {
         pointer-events: auto;
-        display: flex;
-        flex-direction: column;
+        /* Keep both sections at their content height and scroll the card as a unit. */
+        flex: none;
         max-height: 100%;
         width: 100%;
         border-radius: 10px;
@@ -240,20 +240,11 @@
         -webkit-backdrop-filter: blur(12px);
         border: 1px solid rgba(115, 115, 115, 0.28);
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-        overflow: hidden;
+        overflow-y: auto;
     }
 
     .gui-snaps-section {
-        flex: 0 1 auto;
-        max-height: 52%;
-        overflow-y: auto;
         border-bottom: 1px solid rgba(115, 115, 115, 0.22);
-    }
-
-    .gui-planes-section {
-        flex: 1 1 auto;
-        min-height: 72px;
-        overflow-y: auto;
     }
 
     /* 5. 左下偏右可变宽命令参数对话框（避让 Outliner 且高于 Toolbar） */
@@ -504,10 +495,6 @@
         --gui-viewcube-size: 84px;
         --gui-right-panel-top: 136px;
         --gui-dialog-bottom: 50px;
-    }
-
-    .gui-snaps-section {
-        max-height: 46%;
     }
 
     .gui-dialog-container {

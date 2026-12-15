@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import type {
     BoundingBox3,
@@ -312,6 +313,15 @@ export interface SmlibNativeBinding {
     }): KernelResult<RawHandle[]>;
 }
 
+declare const __non_webpack_require__: ((id: string) => unknown) | undefined;
+
+function getNativeRequire(): (id: string) => unknown {
+    if (typeof __non_webpack_require__ === 'function') {
+        return __non_webpack_require__;
+    }
+    return module.require.bind(module);
+}
+
 let cachedBinding: SmlibNativeBinding | null = null;
 
 export function loadSmlibBinding(): SmlibNativeBinding {
@@ -319,7 +329,14 @@ export function loadSmlibBinding(): SmlibNativeBinding {
         return cachedBinding;
     }
 
-    const addonPath = path.resolve(__dirname, '../../../build/Release/smlib.node');
-    cachedBinding = require(addonPath) as SmlibNativeBinding;
+    const nativeRequire = getNativeRequire();
+    const candidates = [
+        path.resolve(__dirname, '../../../build/Release/smlib.node'),
+        path.resolve(__dirname, 'smlib.node'),
+        path.resolve(__dirname, '../smlib.node'),
+        path.resolve(process.cwd(), 'build/Release/smlib.node'),
+    ];
+    const addonPath = candidates.find(p => fs.existsSync(p)) ?? candidates[0];
+    cachedBinding = nativeRequire(addonPath) as SmlibNativeBinding;
     return cachedBinding;
 }

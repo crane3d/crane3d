@@ -17,8 +17,16 @@ export default (editor: Editor) => {
             }))
         }
 
-        connectedCallback() { this.render() }
-        disconnectedCallback() { this.disposable.dispose() }
+        private readonly stopPointerDown = (e: Event) => e.stopPropagation();
+
+        connectedCallback() {
+            this.addEventListener('pointerdown', this.stopPointerDown);
+            this.render();
+        }
+        disconnectedCallback() {
+            this.removeEventListener('pointerdown', this.stopPointerDown);
+            this.disposable.dispose();
+        }
 
         render = (temp?: ConstructionPlane) => {
             render(

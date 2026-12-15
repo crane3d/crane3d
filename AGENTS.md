@@ -94,3 +94,5 @@ Always use **Yarn 3** (`.yarn/releases/yarn-3.1.1.cjs`) rather than `npm` or `pn
    - `.gitmodules` points `external/usd-brep` to `https://github.com/NVIDIA-Omniverse/usd-brep.git` so CI runs cleanly with `submodules: recursive`.
 5. **Changelog Maintenance (`docs/changes.log`)**:
    - After modifying code, record significant improvements, bug fixes, migrations, and verification results at the top of `## Detailed Development Log` in `docs/changes.log` (matching the existing dated entry format).
+6. **UI & Feature Test Synchronization (Mandatory Rule)**:
+   - Whenever modifying GUI layout (`src/index.html`, `src/css/index.css`), HUD Web Components (`src/components/`), or command dialogs/features (`src/commands/**/*Dialog.tsx`), you MUST synchronously update and pass `__tests__/components/GuiLayout.test.ts`, `__tests__/components/UiComponents.test.ts`, and `__tests__/components/CommandDialogs.test.ts` (which enforces 100% `*Dialog.tsx` coverage) before pushing.

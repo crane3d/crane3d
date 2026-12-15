@@ -11,15 +11,19 @@ export default (editor: Editor) => {
         private snaps = new Set<Snap>();
         private pointPicker?: PointPickerModel;
 
+        private readonly stopPointerDown = (e: Event) => e.stopPropagation();
+
         connectedCallback() {
             editor.signals.snapsAdded.add(this.add);
             editor.signals.snapsCleared.add(this.delete);
+            this.addEventListener('pointerdown', this.stopPointerDown);
             this.render();
         }
 
         disconnectedCallback() {
             editor.signals.snapsAdded.remove(this.add);
-            editor.signals.snapsCleared.remove(this.remove);
+            editor.signals.snapsCleared.remove(this.delete);
+            this.removeEventListener('pointerdown', this.stopPointerDown);
         }
 
         add = (info: { snaps: Snap[], pointPicker: PointPickerModel }) => {

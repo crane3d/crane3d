@@ -325,3 +325,19 @@
 - `yarn exec tsc --noEmit`: **PASS** (0 errors)
 - `yarn exec jest __tests__/kernel/ __tests__/visual_model/smlib-visual-pipeline.test.ts __tests__/commands/Box.test.ts __tests__/commands/Cylinder.test.ts`: **PASS** (5/5 suites, 29 passed, 2 skipped for Phase 2 `T2.3`)
 - `yarn package`: **PASS** (`smlib.node` bundled under `resources/app/.webpack/renderer/smlib.node`)
+
+---
+
+## 2026-12-14 — Complete `docs/plans/tests.md` (P0–P3 Full Test Suite & SMLib C++ Unit Tests)
+
+- **Changes**:
+  - Expanded `backends/smlib/tests/unit_tests.cpp` into 4 domain suites (`TestPrimitivesAndLifecycle`, `TestCurves`, `TestSolids`, `TestQueriesAndIO`) covering primitives, curves, booleans, advanced solid features, spatial queries, canonical info/derivatives, CSMB v1 round-trip, CoW immutability, topology ID tracking, error mapping, and zero-leak `HandleTable` assertions (348 checks).
+  - Fixed `CharacterCurveFactory.ts` unit conversion (`deunit`) so analytical parametric curves match scene units.
+  - Added `__tests__/commands/CommandOptionMatrix.test.ts` (71 parameterized matrix tests) covering `PossiblyBoolean*` (`Box`, `Cylinder`, `Sphere`, `Pipe`, `Extrude`), bidirectional `Extrude`/`Revolution`, `Sweep`/`Pipe`/`Loft`/`Fillet`/`ThinSolid`/`Boolean`/`Cut`/`Mirror`/`Symmetry`, `Diagonal`/`EditCorner`/`EditCenter` rectangles, `Ellipse`, `Spiral`, `Polygon`, `BridgeCurves`, `JoinCurves`, `OffsetSpaceCurve`, `Place`, `ExtensionShell`, `CharacterCurve`, `ExportFactory`, and handle leak checks.
+  - Enabled `CharacterCurve.test.ts`, `CommandOptionMatrix.test.ts`, `ExportFactory.test.ts`, and `Rebuild.test.ts` in `jest.ci.config.ts`.
+  - Refreshed `docs/plans/tests.md` with live repository counts and P0–P3 verification results.
+- **Verification**:
+  - `npm run test:smlib:cpp`: **PASS** (`smlib_smoke` + `smlib_unit_tests`, 348/348 checks passed, 0 leaks)
+  - `npm run ci`: **PASS** (66/66 suites, 526 passed, 2 skipped, 0 failed)
+  - `npx tsc --noEmit`: **PASS** (0 errors)
+  - `node tools/audit-three-geometry.cjs --strict`: **PASS** (0 violations)

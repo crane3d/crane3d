@@ -1,6 +1,7 @@
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3 } from '../../kernel/index';
 import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
+import { deunit } from '../../util/Conversion';
 
 export interface CharacterCurveParams {
     tMin: number;
@@ -56,7 +57,7 @@ export default class CharacterCurveFactory extends GeometryFactory {
             if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) {
                 throw new ValidationError(`Non-finite curve value at ${argument}=${t}`);
             }
-            pts.push([x, y, z]);
+            pts.push([deunit(x), deunit(y), deunit(z)]);
         }
 
         const kernel = getKernel();

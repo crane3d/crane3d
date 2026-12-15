@@ -12,7 +12,6 @@ import Outliner from './components/outliner/Outliner';
 import './components/pane/Pane';
 import Planes from './components/planes/Planes';
 import Snaps from './components/snaps/Snaps';
-import Stats from './components/stats/Stats';
 import TitleBar from './components/title-bar/TitleBar';
 import Icon from './components/toolbar/Icon';
 import registerDefaultCommands from './components/toolbar/icons';
@@ -41,7 +40,7 @@ export const editor = new Editor();
 
 Object.defineProperty(window, 'editor', {
     value: editor,
-    writable: false,
+    writable: false
 }); // Make available to debug console
 
 Object.defineProperty(window, 'THREE', {
@@ -73,16 +72,12 @@ Prompt(editor);
 Outliner(editor);
 UndoHistory(editor);
 Tooltip(editor);
-Stats(editor);
 Snaps(editor);
 Planes(editor);
 Clipboard(editor);
 Menu(editor);
 
-editor.backup.load().catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT' && error.path === editor.backup.tempFilePath) return;
-    console.error('Failed to restore editor backup', error);
-});
+editor.backup.load();
 
 const res = new RegExp(`\\.${supportedExtensions.join('|')}$`, 'i')
 

@@ -357,3 +357,15 @@
   - `node tools/audit-three-geometry.cjs --strict`: **PASS** (0 violations)
   - `npm run ci`: **PASS** (66/66 suites, 526 passed, 2 skipped, 0 failed)
   - `npm run test:smlib:cpp`: **PASS** (348/348 checks passed)
+
+---
+
+## 2026-12-14 — Remove Right-Side Stats UI Component
+
+- **Changes**:
+  - Removed `<crane3d-stats>` pane and its preceding `<crane3d-pane-resize-handle>` from `src/index.html`.
+  - Removed `Stats` import and registration from `src/renderer.ts`.
+  - Deleted `src/components/stats/` (`Stats.tsx` and `Measure.tsx`), removed `Measure` usage from `GeometryFactory.ts` and `GeometryDatabase.ts`, and removed `stats.js` / `@types/stats.js` from `package.json`.
+- **Verification**:
+  - `npx tsc --noEmit`: **PASS** (0 errors)
+  - `npm run ci`: **PASS** (66/66 suites)

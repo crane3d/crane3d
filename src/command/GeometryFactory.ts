@@ -1,7 +1,6 @@
 import { Signal } from "signals";
 import * as gk from '../kernel/kernel';
 import { HandleRef } from '../kernel/index';
-import { Measure } from "../components/stats/Measure";
 import { DatabaseLike, MaterialOverride, TemporaryObject } from "../editor/DatabaseLike";
 import { EditorSignals } from '../editor/EditorSignals';
 import MaterialDatabase from '../editor/MaterialDatabase';
@@ -89,8 +88,6 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
 
         // 1. Asynchronously compute the geometry
         let result;
-        const stats = Measure.get('factory-calculate');
-        stats.begin();
         try {
             result = await this.calculate(options);
         } catch (e) {
@@ -98,8 +95,6 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
             this.restoreOriginalItems();
             this.signals.factoryUpdated.dispatch();
             throw e;
-        } finally {
-            stats.end();
         }
         const geometries = toArray(result);
         if (abortEarly()) {

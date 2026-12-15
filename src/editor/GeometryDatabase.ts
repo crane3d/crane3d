@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import * as gk from '../kernel/kernel';
 import { getKernel, HandleRef } from '../kernel/index';
-import { Measure } from "../components/stats/Measure";
 import { unit } from '../util/Conversion';
 import { SequentialExecutor } from '../util/SequentialExecutor';
 import { GConstructor } from '../util/Util';

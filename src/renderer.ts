@@ -1,3 +1,4 @@
+import { webUtils } from 'electron';
 import * as THREE from 'three';
 import { getKernel } from './kernel';
 import './kernel/compat-enums';
@@ -89,7 +90,7 @@ document.addEventListener('drop', e => {
     if (e.dataTransfer === null) return;
     const files = [];
     for (let i = 0; i < e.dataTransfer.files.length; i++) {
-        const file = e.dataTransfer.files[i].path;
+        const file = webUtils.getPathForFile(e.dataTransfer.files[i]);
         if (!res.test(file)) continue;
         files.push(file);
     }

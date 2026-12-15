@@ -1,3 +1,10 @@
+[0.7.2]
+
+- [x] Upgrade Node.js runtime to `26.15.0` LTS (`.nvmrc`, `engines.node`, CI workflow, `@types/node` `^26.6.12`) and upgrade bundled Yarn from `3.1.1` to `4.19.0` for Node 26 compatibility  
+- [x] Upgrade Electron from `35.7.5` to `45.7.0`, `@electron-forge/*` to `8.0.1`, and `@electron/rebuild` to `4.2.1`; migrate drag-and-drop file paths in `src/renderer.ts` to `webUtils.getPathForFile()` and update `package.json` `main` entry to `.webpack/main/index.cjs`  
+- [x] Upgrade TypeScript from `5.9.3` to `6.0.3` and modernize `tsconfig.json` (`moduleResolution: "bundler"`, explicit `rootDir`/`types`, remove deprecated `baseUrl`, add `src/types.d.ts` ambient asset declarations)  
+- [x] Upgrade Jest (`30.5.2`), `jest-environment-jsdom` (`30.5.2`), `@types/jest` (`30.0.0`), ESLint (`10.17.0`), `@typescript-eslint/*` (`8.76.0`), `canvas` (`3.2.5`), `node-gyp` (`13.2.0`), `webpack-cli` (`7.3.3`), `webpack-dev-server` (`5.2.4`), and `json5` (`2.2.3`); fix Jest 30 matcher aliases, native ESM `.ts` config import, and jsdom 26 `canvas` compatibility  
+
 [0.6.30]
 
 - [x] Remove right-side `crane3d-stats` panel and `stats.js` dependency  

@@ -350,6 +350,8 @@ describe('All Crane3D HUD UI Components (Mount, Events & Exception Safety)', () 
     test('Snaps toggles global/grid/layer/type options and stops pointerdown propagation so active commands stay alive', () => {
         const el = document.createElement('crane3d-snaps');
         document.body.appendChild(el);
+        expect(el.querySelector('h1')?.textContent).toContain('Snaps');
+        expect(el.querySelector('ul')?.classList.contains('space-y-1')).toBe(false);
 
         // Pointerdown must stopPropagation
         const parentDown = jest.fn();
@@ -399,6 +401,7 @@ describe('All Crane3D HUD UI Components (Mount, Events & Exception Safety)', () 
     test('Planes sets construction plane on click, aligns camera on dblclick, and stops pointerdown propagation', () => {
         const el = document.createElement('crane3d-planes');
         document.body.appendChild(el);
+        expect(el.querySelector('h1')?.textContent).toBe('Planes');
 
         const parentDown = jest.fn();
         document.body.addEventListener('pointerdown', parentDown);

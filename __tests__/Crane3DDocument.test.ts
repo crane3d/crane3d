@@ -16,6 +16,7 @@ import { Images } from '../src/editor/Images';
 import MaterialDatabase from '../src/editor/MaterialDatabase';
 import { Crane3DDocument } from '../src/editor/serialization/Crane3DDocument';
 import { Scene } from '../src/editor/Scene';
+import { getKernel } from '../src/kernel';
 import * as visual from '../src/visual_model/VisualModel';
 import './matchers';
 
@@ -70,6 +71,32 @@ describe(Crane3DDocument, () => {
         expect(db.items.length).toBe(0);
         await Crane3DDocument.load(json, geometry, originator);
         expect(db.items.length).toBe(2);
+    });
+
+    test("restore valid scene children when a backup references missing geometry", async () => {
+        const { json, geometry } = await new Crane3DDocument(originator).serialize(path.join(dir, 'missing.crane'));
+        json.groups[0].children.push(json.nodes.length);
+        json.nodes.push({ ...json.nodes[0], item: 2 });
+        await db.removeItem(box1);
+        await db.removeItem(box2);
+        await Crane3DDocument.load(json, geometry, originator);
+        expect(db.items).toHaveLength(2);
+        expect(scene.list()).toHaveLength(2);
+    });
+
+    test("keep node names and group indices aligned when the first item is omitted", async () => {
+        scene.setName(box2, "remaining box");
+        const serialize = jest.spyOn(getKernel().io, 'serializeToSmb').mockReturnValueOnce({
+            ok: false, error: { code: 'IO_ERROR', operation: 'serializeToSmb', message: 'test' }
+        });
+        try {
+            const { json, geometry } = await new Crane3DDocument(originator).serialize(path.join(dir, 'partial.crane'));
+            expect(geometry.readUInt32LE(8)).toBe(1);
+            expect(json.nodes.filter(node => node.item !== undefined)).toEqual([{ item: 0, name: "remaining box" }]);
+            expect(json.groups[0].children).toEqual([0]);
+        } finally {
+            serialize.mockRestore();
+        }
     });
 
     test("serialize & deserialize names", async () => {

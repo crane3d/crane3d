@@ -98,9 +98,13 @@ export class Crane3DDocument {
         const hidden = new Set<NodeKey>();
         const invisible = new Set<NodeKey>();
         const unselectable = new Set<NodeKey>();
-        for (const node of json.nodes) {
-            if (node.item !== undefined && node.item >= items.length) continue;
-            const key = keyForNode(node, items);
+        // Older backups can reference geometry omitted from the SMB archive.
+        // Preserve node indices so group membership and metadata use the same keys.
+        const keys = json.nodes.map(node => node.item !== undefined && !items[node.item]
+            ? undefined : keyForNode(node, items));
+        for (const [index, node] of json.nodes.entries()) {
+            const key = keys[index];
+            if (key === undefined) continue;
             if (node.material !== undefined) {
                 node2material.set(key, node.material);
             }
@@ -130,8 +134,8 @@ export class Crane3DDocument {
         const member2parent: Map<NodeKey, GroupId> = new Map();
         for (const [i, group] of json.groups.entries()) {
             const children = group.children
-                .filter(idx => json.nodes[idx] !== undefined)
-                .map(idx => keyForNode(json.nodes[idx], items));
+                .map(idx => keys[idx])
+                .filter((key): key is NodeKey => key !== undefined);
             group2children.set(i, new Set(children));
             for (const child of children) {
                 member2parent.set(child, i);
@@ -151,7 +155,7 @@ export class Crane3DDocument {
         const memento = this.originator.saveToMemento();
         const { db, empties, scene: { nodes, groups } } = memento;
         const { images } = this.originator;
-        const smbBundle = await db.serialize();
+        const { buffer: smbBundle, versions } = db.serializeWithVersions();
         const smbFilename = `${filename}.smb`;
 
         const viewports = [...this.originator.viewports].map(v => v.saveToMemento());
@@ -165,9 +169,8 @@ export class Crane3DDocument {
         i = 0; j = 0;
         const node2position = new Map<NodeKey, number>();
         const allNodes = [];
-        for (const { view } of [...db.geometryModel.values()]) {
-            if (db.automatics.has(view.simpleName)) continue;
-            const id = db.version2id.get(view.simpleName)!;
+        for (const version of versions) {
+            const id = db.version2id.get(version)!;
             const key = Nodes.itemKey(id);
             allNodes.push({ 'item': j++, key });
             node2position.set(key, i++);
@@ -240,7 +243,7 @@ export class Crane3DDocument {
             }),
             groups: [...groups.group2children].map(([gid, children]) => {
                 return {
-                    children: [...children].map(child => node2position.get(child)!),
+                    children: [...children].map(child => node2position.get(child)).filter((idx): idx is number => idx !== undefined),
                 } as GroupJSON
             }),
             empties: [...empties.id2info].map(([id, info]) => {

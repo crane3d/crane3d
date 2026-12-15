@@ -56,12 +56,16 @@ export class GeometryMemento {
         }
     }
 
-    private serializeKernelHandles(refs: HandleRef[]): Buffer {
+    serializeWithVersions() {
         const kernel = getKernel();
         const payloads: Buffer[] = [];
-        for (const ref of refs) {
+        const versions: gk.SimpleName[] = [];
+        for (const [id, { model }] of this.geometryModel) {
+            const ref: unknown = model;
+            if (this.automatics.has(id) || !(ref instanceof HandleRef) || ref.isDisposed || ref.raw.kind === 'curve') continue;
             const res = kernel.io.serializeToSmb(ref.raw);
             if (res.ok) {
+                versions.push(id);
                 payloads.push(Buffer.from(res.value.buffer, res.value.byteOffset, res.value.byteLength));
             }
         }
@@ -75,21 +79,11 @@ export class GeometryMemento {
             lenBuf.writeUInt32LE(payload.byteLength, 0);
             chunks.push(lenBuf, payload);
         }
-        return Buffer.concat(chunks);
+        return { buffer: Buffer.concat(chunks), versions };
     }
 
     async serialize(): Promise<Buffer> {
-        const handleRefs: HandleRef[] = [];
-        for (const [id, { model }] of this.geometryModel) {
-            if (this.automatics.has(id)) continue;
-            if ((model as unknown) instanceof HandleRef) {
-                const ref = model as unknown as HandleRef;
-                if (ref.raw.kind !== 'curve' && !ref.isDisposed) {
-                    handleRefs.push(ref);
-                }
-            }
-        }
-        return this.serializeKernelHandles(handleRefs);
+        return this.serializeWithVersions().buffer;
     }
 }
 

@@ -57,6 +57,7 @@ describe('GUI Layout Contract, Occlusion & Responsive Geometry', () => {
         expect(html).not.toContain('<crane3d-pane-resize-handle');
 
         const doc = new DOMParser().parseFromString(html, 'text/html');
+        expect(doc.body.classList.contains('block')).toBe(true);
         expect(doc.querySelector('crane3d-titlebar')).not.toBeNull();
         expect(doc.querySelector('.gui-stage > crane3d-viewport')).not.toBeNull();
         expect(doc.querySelector('crane3d-viewport > .gui-top-stack > crane3d-palette')).not.toBeNull();
@@ -67,6 +68,13 @@ describe('GUI Layout Contract, Occlusion & Responsive Geometry', () => {
         expect(doc.querySelector('.gui-outliner-dock > crane3d-outliner')).not.toBeNull();
         expect(doc.querySelector('.gui-right-dock .gui-snaps-section > crane3d-snaps')).not.toBeNull();
         expect(doc.querySelector('.gui-right-dock .gui-planes-section > crane3d-planes')).not.toBeNull();
+    });
+
+    test('Snaps and Planes share one scroll area without clipping individual sections', () => {
+        expect(css).toMatch(/\.gui-right-dock-card\s*\{[^}]*overflow-y:\s*auto/);
+        expect(css).not.toMatch(/\.gui-(snaps|planes)-section\s*\{[^}]*max-height:/);
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        expect(doc.querySelector('.gui-right-dock-card > .gui-snaps-section + .gui-planes-section')).not.toBeNull();
     });
 
     test('CSS enforces pointer-events passthrough on passive HUD wrappers and proper z-index layering', () => {

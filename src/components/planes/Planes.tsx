@@ -31,7 +31,8 @@ export default (editor: Editor) => {
         render = (temp?: ConstructionPlane) => {
             render(
                 <div class="p-2.5" onPointerDown={e => e.stopPropagation()}>
-                    <ul class="space-y-1">
+                    <h1 class="px-2 py-1 mb-1 text-xs font-bold text-neutral-100">Planes</h1>
+                    <ul>
                         {[...editor.planes.all].map(plane =>
                             <li
                                 class="flex justify-between items-center py-1 px-2 space-x-2 rounded group hover:bg-neutral-700"

@@ -291,7 +291,10 @@ describe('All Command Dialogs UI & Event Handling Suite (29/29 Coverage)', () =>
         const execPromise = dialog.execute(onUpdate);
         expect(added).toHaveBeenCalledWith(dialog);
 
-        document.body.appendChild(dialog);
+        const container = document.createElement('div');
+        container.className = 'gui-dialog-container';
+        document.body.appendChild(container);
+        container.appendChild(dialog);
         expect(dialog.name.length).toBeGreaterThan(0);
 
         const controls = dialog.querySelectorAll('input, select, crane3d-number-scrubber, crane3d-prompt');
@@ -299,7 +302,7 @@ describe('All Command Dialogs UI & Event Handling Suite (29/29 Coverage)', () =>
 
         // Exercise interactive controls and verify event propagation is stopped & params callback fires
         const clickBubble = jest.fn();
-        document.body.addEventListener('click', clickBubble);
+        container.addEventListener('click', clickBubble);
 
         for (const el of Array.from(controls)) {
             const tag = el.tagName;
@@ -330,7 +333,7 @@ describe('All Command Dialogs UI & Event Handling Suite (29/29 Coverage)', () =>
             expect(onUpdate).toHaveBeenCalled();
         }
         expect(clickBubble).not.toHaveBeenCalled();
-        document.body.removeEventListener('click', clickBubble);
+        container.removeEventListener('click', clickBubble);
 
         // Finish resolves cleanly and dispatches dialogRemoved
         dialog.finish();

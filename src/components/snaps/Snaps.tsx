@@ -43,7 +43,7 @@ export default (editor: Editor) => {
             const ll = new THREE.Layers();
             render(
                 <div class="p-2.5" onPointerDown={e => e.stopPropagation()}>
-                    <h1 class="flex justify-between items-center py-0.5 px-2 mb-2 space-x-2 text-xs font-bold rounded text-neutral-100 hover:bg-neutral-700">
+                    <h1 class="flex justify-between items-center px-2 mb-1 space-x-2 text-xs font-bold rounded text-neutral-100 hover:bg-neutral-700">
                         <div>Snaps</div>
                         <div class="flex">
                             <div class="p-1 rounded group text-neutral-300" onClick={e => this.toggleAllSnaps(e)}>
@@ -54,7 +54,7 @@ export default (editor: Editor) => {
                             </div>
                         </div>
                     </h1>
-                    <ul class="space-y-1">
+                    <ul>
                         {[layers.Face, layers.Curve, layers.CurveEdge].map(layer => {
                             ll.set(layer);
                             return <li class="flex justify-between items-center py-0.5 px-2 space-x-2 rounded group hover:bg-neutral-700" onClick={e => this.toggleLayer(e, layer)}>

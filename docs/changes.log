@@ -2,7 +2,7 @@
 
 > Reference Plan: `docs/plans/smlib.md`
 > Repository: `crane3d/plasticity` (`master`)
-> Last Updated: 2026-12-14
+> Last Updated: 2026-12-15
 
 ---
 
@@ -19,6 +19,22 @@
 ---
 
 ## Detailed Development Log
+
+### 2026-12-15 — Label the Planes panel and verify the merged HUD
+
+- Added a Planes heading above the construction planes and aligned the list spacing with Snaps.
+- Checked the shared scroll area, startup visibility, panel headings and dialog event handling. All 60 tests in GuiLayout, UiComponents, CommandDialogs and Crane3DDocument passed, as did `yarn exec tsc --noEmit`.
+
+### 2026-12-15 — Restore scene tree entries and prevent clipping in the right dock
+
+- Resolve scene metadata and group membership from the same node keys, skipping missing geometry in older backups. Build new node indices from the items written to the SMB archive.
+- Tightened Snaps spacing, restored five icon mappings and made Snaps and Planes share a scrolling container so the final row stays above the divider.
+- Verified all seven document tests and the TypeScript check. Electron showed the restored group and both solids. Snaps used 200 px with no overflow.
+
+### 2026-12-15 — Fix the black window on startup
+
+- Added the Tailwind `block` utility to the full-screen body so the application stylesheet overrides the initial `display: none` before the viewport measures its canvas.
+- Verified in Electron after a cache-free reload. The body, viewport and WebGL canvas measured 1920 × 1080, and the model, toolbar and floating panels rendered.
 
 ### 2026-12-14 — Full Legacy Compat Proxy Elimination (P0–P4: Zero Proxy Calls, Zero TS Errors, CI 61/61 & Electron 35 Verified)
 

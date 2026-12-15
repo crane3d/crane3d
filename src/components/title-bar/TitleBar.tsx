@@ -17,6 +17,8 @@ export default (editor: Editor) => {
         private isDirty: boolean = editor.isDirty ?? false;
 
         connectedCallback() {
+            this.filePath = editor.currentFilePath;
+            this.isDirty = editor.isDirty ?? false;
             editor.signals.documentChanged?.add(this.onDocumentChanged);
             this.render();
         }

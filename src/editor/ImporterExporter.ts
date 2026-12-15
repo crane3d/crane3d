@@ -219,8 +219,12 @@ export class ImporterExporter {
         const { json, geometry: payload } = Chunkifier.load(data);
         this.originator.clear();
         await Crane3DDocument.load(json, payload, this.originator);
-        this.originator.debug();
-        this.originator.validate();
+        try {
+            this.originator.debug();
+            this.originator.validate();
+        } catch (err) {
+            console.warn('Non-fatal validation warning while opening document:', err);
+        }
         this.signals.backupLoaded.dispatch();
     }
 

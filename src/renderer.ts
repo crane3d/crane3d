@@ -77,9 +77,12 @@ Planes(editor);
 Clipboard(editor);
 Menu(editor);
 
-editor.backup.load();
+editor.backup.load()
+    .then(() => editor.restoreDocumentPathFromBackup())
+    .catch(() => { /* no existing backup on fresh start */ });
 
-const res = new RegExp(`\\.${supportedExtensions.join('|')}$`, 'i')
+const dropExtensions = ['crane', ...supportedExtensions];
+const res = new RegExp(`\\.(${dropExtensions.join('|')})$`, 'i');
 
 document.addEventListener('drop', e => {
     e.preventDefault();
@@ -90,7 +93,13 @@ document.addEventListener('drop', e => {
         if (!res.test(file)) continue;
         files.push(file);
     }
-    editor.import(files);
+    if (files.length === 0) return;
+    const craneFile = files.find(f => /\.crane$/i.test(f));
+    if (craneFile) {
+        editor.openFile(craneFile);
+    } else {
+        editor.import(files);
+    }
 });
 
 document.addEventListener('dragover', e => {

@@ -2,23 +2,32 @@
 
 > 核心源码：`package.json`, `forge.config.js`, `webpack.*.config.js`, `jest.ci.config.ts`, `.github/workflows/ci.yml`, `AGENTS.md`
 
-## 1. 开发环境与常用命令
+## 1. 开发环境、原生模块校验与常用命令
 
-仓库使用 **Node.js `22.x`** + 内置 **Yarn `3.1.1`**（`.yarn/releases/yarn-3.1.1.cjs`，`nodeLinker: node-modules`）+ **Electron `35.x` LTS**：
+仓库使用 **Node.js `22.x`** + 内置 **Yarn `3.1.1`**（`.yarn/releases/yarn-3.1.1.cjs`，`nodeLinker: node-modules`）+ **Electron `35.x` LTS** + **CMake `3.20+` / C++17 编译器**（Windows: Visual Studio 2022 MSVC；macOS: Xcode CLT；Linux: `build-essential`）。
+
+### 1.1 `tools/ensure-smlib.cjs` 原生模块校验机制
+* `yarn install --immutable` 仅安装 JS/Electron 依赖，不编译 `build/Release/smlib.node`。
+* `start`、`package`、`make`、`publish`、`test`、`ci` 均在 `package.json` 中显式串联 `yarn ensure:smlib`（`node tools/ensure-smlib.cjs`）：
+  * `build/Release/smlib.node` 已存在时约 10ms 快速跳过；
+  * 缺失时先检查 `external/usd-brep` 子模块是否就绪，再自动执行 CMake Release 编译。
+* 修改 `backends/smlib/` C++ 源码后，需显式执行 `yarn build:smlib`（`--force` 增量重编）或 `yarn clean:smlib && yarn build:smlib`。
 
 | 任务 | 命令 | 说明 |
 | :--- | :--- | :--- |
 | **初始化子模块** | `git submodule update --init --recursive` | 拉取 `external/usd-brep`（SMLib 源码） |
-| **安装依赖** | `yarn install --immutable` | 按 Yarn 3 lockfile 锁定安装 |
-| **编译 SMLib 插件** | `yarn build:smlib` | 通过 CMake 编译 `backends/smlib` -> `build/Release/smlib.node` |
+| **安装依赖** | `yarn install --immutable` | 按 Yarn 3 lockfile 锁定安装 JS 依赖 |
+| **校验 SMLib 插件** | `yarn ensure:smlib` | 运行 `tools/ensure-smlib.cjs`：仅在缺失 `smlib.node` 时自动编译 |
+| **强制编译 SMLib** | `yarn build:smlib` | 强制执行 CMake 增量编译 `backends/smlib` -> `build/Release/smlib.node` |
+| **清理 SMLib 构建** | `yarn clean:smlib` | 删除 `backends/smlib/build` 与 `build/Release/smlib.node` |
 | **C++ 单元测试** | `yarn test:smlib:cpp` | 编译并运行 `smlib_smoke` 与 `smlib_unit_tests`（348 项断言） |
-| **启动开发模式** | `yarn start` | 启动 Electron Forge + Webpack 5 开发服务器 |
-| **类型检查** | `yarn exec tsc --noEmit` | TypeScript `5.9.3` 严格检查（`isolatedModules: true`） |
+| **启动开发模式** | `yarn start` | `ensure:smlib` + 启动 Electron Forge + Webpack 5 开发服务器 |
+| **类型检查** | `yarn typecheck` | TypeScript `5.9.3` 严格检查（`tsc --noEmit`，`isolatedModules: true`） |
 | **代码规范检查** | `yarn lint` | 运行 ESLint v9 flat config（`eslint.config.mjs`） |
-| **全量 CI 测试** | `yarn ci` | 运行 `jest.ci.config.ts` 全部 **69 个测试套件**（含内存压测与 UI 测试） |
+| **全量 CI 测试** | `yarn ci` | `ensure:smlib` + 运行 `jest.ci.config.ts` 全部 **69 个测试套件**（含内存压测与 UI 测试） |
 | **性能基准** | `yarn bench` | 运行 `__tests__/Performance.test.ts` |
-| **应用打包** | `yarn package` | 构建独立 Electron 35 应用至 `out/`（自动内嵌 `smlib.node`） |
-| **生成安装包** | `yarn make` | 生成跨平台安装包（Windows Squirrel、macOS ZIP、Linux DEB/RPM/Flatpak/Snap） |
+| **应用打包** | `yarn package` | `ensure:smlib` + 构建独立 Electron 35 应用至 `out/`（自动内嵌 `smlib.node`） |
+| **生成安装包** | `yarn make` | `ensure:smlib` + 生成跨平台安装包（Windows Squirrel、macOS ZIP、Linux DEB/RPM/Flatpak/Snap） |
 
 ## 2. 双端 Webpack 5 与 Electron Forge 7 打包管线
 

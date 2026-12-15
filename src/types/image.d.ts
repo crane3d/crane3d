@@ -18,7 +18,7 @@ declare module "*.svg" {
     export default value;
 }
 
-declare module "dot-plasticity" {
+declare module "dot-crane3d" {
     const value: string;
     export default value;
 }

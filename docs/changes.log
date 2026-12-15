@@ -1,8 +1,8 @@
-# Plasticity SMLib Migration — Development Progress & Changelog
+# Crane3D SMLib Migration — Development Progress & Changelog
 
 > Reference Plan: `docs/plans/smlib.md`
 > Repository: `crane3d/plasticity` (`master`)
-> Last Updated: 2026-12-15
+> Last Updated: 2026-12-14
 
 ---
 
@@ -19,12 +19,6 @@
 ---
 
 ## Detailed Development Log
-
-### 2026-12-15 — Restore the right sidebar and snap icons
-
-- Removed the 20 px cap applied by Tailwind 3.4 to `max-w-5`. Restored the original 0.5 flex grow factor and used `min-w-min` so Snaps, Planes and Stats determine the minimum width.
-- Mapped the five snap row icon names to existing SVGs.
-- Verified with `yarn exec tsc --noEmit` and Electron. The live 1728 × 1032 window showed all five snap icons and a 170 px sidebar. Isolated layout checks at widths of 1024, 1280, 1728 and 2560 px found no horizontal overflow in the sidebar rows.
 
 ### 2026-12-14 — Full Legacy Compat Proxy Elimination (P0–P4: Zero Proxy Calls, Zero TS Errors, CI 61/61 & Electron 35 Verified)
 
@@ -142,7 +136,7 @@
 - **Changes**:
   - Removed all 44 legacy C3D source, codegen, and test assets (`src/kernel/legacy-c3d-stub.ts`, `lib/c3d/enums.ts`, `lib/c3d/c3d.d.ts`, entire `generate/` directory of 39 files, `__tests__/MeshAddon.test.ts`, `__tests__/Experiment.test.ts`).
   - Migrated enum definitions into self-contained `src/kernel/compat-enums.ts` and made `src/kernel/compat-types.ts` completely standalone with branded kernel compatibility constructors and typed `MeshBuffer` / `EdgeBuffer` / `KernelCompatObject` interfaces.
-  - Renamed all remaining `c3d` namespace imports, `isC3dError`, `Chunkifier` / `PlasticityDocument` binary payload fields (`geometry`), and file dialog filters (`SMLib files (.smb)`) across `src/` and `__tests__/`.
+  - Renamed all remaining `c3d` namespace imports, `isC3dError`, `Chunkifier` / `Crane3DDocument` binary payload fields (`geometry`), and file dialog filters (`SMLib files (.smb)`) across `src/` and `__tests__/`.
   - Cleaned legacy C3D npm scripts (`generate`, `build`, `rebuild`, `watch-generate`, `watch-build`, `gbs`, `backtrace`, `backtrace-lib`) from `package.json` while keeping `yarn.lock` immutable.
   - Updated `AGENTS.md`, `TODO.md`, and `docs/deisgn/02-c3d-kernel-and-codegen.md` to reflect the SMLib + Electron 35 LTS architecture.
 - **Verification**:
@@ -159,7 +153,7 @@
 - **Verification**:
   - `yarn build:smlib` and `yarn test:smlib:cpp` (`smlib_smoke` + `smlib_unit_tests`) pass.
   - `yarn ci` passes **42/42 test suites (231 passed, 4 skipped, 0 failed)** in `44.5 s`.
-  - `yarn package` builds the Electron 35 LTS bundle (`out/plasticity-linux-x64/resources/app/.webpack/renderer/smlib.node`) cleanly.
+  - `yarn package` builds the Electron 35 LTS bundle (`out/crane3d-linux-x64/resources/app/.webpack/renderer/smlib.node`) cleanly.
 
 ### 2026-12-14 — Phase 3 Completed (`T3.1` – `T3.3`, Advanced Features, 2D DCEL & Direct Modeling / I/O)
 
@@ -200,7 +194,7 @@
 - **Changes**:
   - Added `backends/smlib/src/ops_io.h/.cc` wrapping `SmApiWriteBrepToFile` / `SmApiReadBrepFromFile` with RAII temp files, V8-managed `Uint8Array` buffers, and a self-describing `CSMB` v1 envelope that persists and restores `CraneTopologyIdAttr` tables (`ExportTopologyIdTable` / `ApplyTopologyIdTable`).
   - Added `src/kernel/smlib/io.ts` (`SmlibIO`) and wired `serializeToSmb` / `deserializeFromSmb` into `SmlibKernel`.
-  - Migrated `src/editor/serialization/PlasticityDocument.ts` (`schemaVersion: 2, kernel: 'smlib'`, throwing `LegacyDocumentVersionError` on legacy v1 C3D files), `Chunkifier.ts` (v2 + fixed `subarray` offset), `History.ts` (`CRDB` v2 binary container), `GeometryDatabase.ts`, and `src/editor/Clipboard.ts` (`cloneHandle` / `serializeToSmb`).
+  - Migrated `src/editor/serialization/Crane3DDocument.ts` (`schemaVersion: 2, kernel: 'smlib'`, throwing `LegacyDocumentVersionError` on legacy v1 C3D files), `Chunkifier.ts` (v2 + fixed `subarray` offset), `History.ts` (`CRDB` v2 binary container), `GeometryDatabase.ts`, and `src/editor/Clipboard.ts` (`cloneHandle` / `serializeToSmb`).
   - Added `__tests__/kernel/invariants/serialization-roundtrip.test.ts` and `__tests__/kernel/e2e/mvp-modeling-loop.test.ts`.
 - **Verification**:
   - Complex boolean solid `.smb` roundtrip preserves volume, `faceCount`, bounding box, and exact `faceId` set.
@@ -347,3 +341,19 @@
   - `npm run ci`: **PASS** (66/66 suites, 526 passed, 2 skipped, 0 failed)
   - `npx tsc --noEmit`: **PASS** (0 errors)
   - `node tools/audit-three-geometry.cjs --strict`: **PASS** (0 violations)
+
+---
+
+## 2026-12-14 — Rebrand Application, File Format, Config Dir, Web Components & Docs to Crane3D
+
+- **Changes**:
+  - Updated application identity & packaging (`package.json`, `forge.config.js`, `src/index.ts`, `src/index.html`) to `crane3d` / `Crane3D`.
+  - Migrated project file format to `.crane` with 7-byte `'crane3d'` binary header in `Chunkifier.ts`, renamed `PlasticityDocument` → `Crane3DDocument` (`src/editor/serialization/Crane3DDocument.ts`, `__tests__/Crane3DDocument.test.ts`), and updated `Backup.ts`, `ImporterExporter.ts`, `Editor.ts`, `TitleBar.tsx`.
+  - Migrated user configuration directory from `dot-plasticity/` / `~/.plasticity` to `dot-crane3d/` / `~/.crane3d` (`ConfigFiles.ts`, `webpack.main.config.js`, `src/types/image.d.ts`).
+  - Renamed all 48 `plasticity-*` Web Components, CSS selectors, keymap scopes, and `CRANE3D-NUMBER-SCRUBBER` across `src/components/`, `src/commands/`, `src/css/index.css`, `src/startup/default-keymap.ts`, `src/index.html`, `src/command/`, and `src/types/custom-elements.d.ts`.
+  - Updated documentation (`docs/deisgn/`, `AGENTS.md`, `TODO.md`, `docs/plans/`) while keeping `LICENSE`, `plasticity.LICENSE`, `CHANGELOG.plasticity.md`, `plasticity.TODO.md`, and all upstream copyright/attribution notices strictly intact.
+- **Verification**:
+  - `npx tsc --noEmit`: **PASS** (0 errors)
+  - `node tools/audit-three-geometry.cjs --strict`: **PASS** (0 violations)
+  - `npm run ci`: **PASS** (66/66 suites, 526 passed, 2 skipped, 0 failed)
+  - `npm run test:smlib:cpp`: **PASS** (348/348 checks passed)

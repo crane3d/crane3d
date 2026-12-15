@@ -30,7 +30,7 @@ export class ExtensionShellDialog extends AbstractDialog<ExtensionShellParams> {
                     <li>
                         <label for="distance">Distance</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="distance" value={distance} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="distance" value={distance} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                 </ul>

@@ -14,7 +14,7 @@ import { Images } from './Images';
 import { PlaneDatabase } from './PlaneDatabase';
 import { Scene } from './Scene';
 import { Chunkifier } from './serialization/Chunkifier';
-import { PlasticityDocument } from './serialization/PlasticityDocument';
+import { Crane3DDocument } from './serialization/Crane3DDocument';
 import { ConstructionPlane } from './snaps/ConstructionPlaneSnap';
 
 export const supportedExtensions = ['smb', 'obj', 'stl', 'stp', 'step', 'igs', 'iges', 'png', 'jpg', 'jpeg'];
@@ -218,7 +218,7 @@ export class ImporterExporter {
         const data = await fs.promises.readFile(filePath);
         const { json, geometry: payload } = Chunkifier.load(data);
         this.originator.clear();
-        await PlasticityDocument.load(json, payload, this.originator);
+        await Crane3DDocument.load(json, payload, this.originator);
         this.originator.debug();
         this.originator.validate();
         this.signals.backupLoaded.dispatch();
@@ -271,10 +271,10 @@ export class ImporterExporter {
     async export(filePath: string) {
         const kernel = getKernel();
 
-        if (/\.plasticity$/i.test(filePath)) {
-            const document = new PlasticityDocument(this.originator);
+        if (/\.crane$/i.test(filePath)) {
+            const document = new Crane3DDocument(this.originator);
             const { json, geometry: payload } = await document.serialize(filePath);
-            const chunkifier = new Chunkifier('plasticity', 2, json, payload);
+            const chunkifier = new Chunkifier('crane3d', 2, json, payload);
             const buffer = chunkifier.serialize();
             return fs.promises.writeFile(filePath, buffer);
         }

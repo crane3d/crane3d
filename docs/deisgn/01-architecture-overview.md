@@ -7,7 +7,7 @@
 
 ## 1. 应用框架与双进程模型
 
-Plasticity（及衍生项目 Crane3D）基于 Electron 构建，利用 Web 技术栈与原生 C++ 能力实现跨平台桌面端 NURBS/B-Rep CAD 建模：
+Crane3D（及衍生项目 Crane3D）基于 Electron 构建，利用 Web 技术栈与原生 C++ 能力实现跨平台桌面端 NURBS/B-Rep CAD 建模：
 
 ```mermaid
 graph TD

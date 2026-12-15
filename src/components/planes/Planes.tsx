@@ -30,8 +30,8 @@ export default (editor: Editor) => {
                                 onClick={e => this.onClick(e, plane)}
                                 onDblClick={e => this.onDblClick(e, plane)}
                             >
-                                <plasticity-tooltip placement="left">Set plane (double-click to align camera)</plasticity-tooltip>
-                                <plasticity-icon name="offset-face" class="text-accent-500"></plasticity-icon>
+                                <crane3d-tooltip placement="left">Set plane (double-click to align camera)</crane3d-tooltip>
+                                <crane3d-icon name="offset-face" class="text-accent-500"></crane3d-icon>
                                 <div class="flex-grow text-xs text-neutral-300 group-hover:text-neutral-100">{plane.name}</div>
                             </li>
                         )}
@@ -49,6 +49,6 @@ export default (editor: Editor) => {
             this.render();
         }
     }
-    customElements.define('plasticity-planes', Anon);
+    customElements.define('crane3d-planes', Anon);
 }
 

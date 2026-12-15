@@ -15,8 +15,8 @@ export class BooleanDialog extends AbstractDialog<BooleanParams> {
         render(
             <>
                 <ol>
-                    <plasticity-prompt name="Select target bodies" description="to cut or join into"></plasticity-prompt>
-                    <plasticity-prompt name="Select tool bodies" description="to cut or join with"></plasticity-prompt>
+                    <crane3d-prompt name="Select target bodies" description="to cut or join into"></crane3d-prompt>
+                    <crane3d-prompt name="Select tool bodies" description="to cut or join with"></crane3d-prompt>
                 </ol>
 
                 <ul>

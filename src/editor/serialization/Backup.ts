@@ -1,7 +1,7 @@
 import * as path from 'path';
 import { EditorSignals } from "../EditorSignals";
 import { EditorOriginator } from "../History";
-import { PlasticityDocument } from './PlasticityDocument';
+import { Crane3DDocument } from './Crane3DDocument';
 import { TempDir } from './TempDir';
 
 export class Backup {
@@ -15,14 +15,14 @@ export class Backup {
 
     async save() {
         await TempDir.create();
-        const document = new PlasticityDocument(this.originator);
+        const document = new Crane3DDocument(this.originator);
         const tempFilePath = this.tempFilePath;
         await document.save(tempFilePath);
     }
 
     async load() {
         const tempFilePath = this.tempFilePath;
-        await PlasticityDocument.open(tempFilePath, this.originator);
+        await Crane3DDocument.open(tempFilePath, this.originator);
         this.originator.debug();
         this.originator.validate();
         this.signals.backupLoaded.dispatch();
@@ -38,6 +38,6 @@ export class Backup {
     }
 
     get tempFilePath() {
-        return path.join(TempDir.dir, `backup.${process.env.NODE_ENV ?? 'env'}.plasticity`);
+        return path.join(TempDir.dir, `backup.${process.env.NODE_ENV ?? 'env'}.crane`);
     }
 }

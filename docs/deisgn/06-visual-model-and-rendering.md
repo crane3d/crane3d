@@ -29,7 +29,7 @@ visual.Solid (Three.js Group)
 
 ## 3. 视口组件与着色后处理 (`src/components/viewport/`)
 
-`<plasticity-viewport>` 封装了完整的 WebGL 渲染循环与相机控制器：
+`<crane3d-viewport>` 封装了完整的 WebGL 渲染循环与相机控制器：
 
 * **相机与导航**：支持透视/正交切换、聚焦选中物体（Focus）、构造平面自动对齐，以及多款主流软件的鼠标/触控板旋转平移映射（`OrbitMode`）。
 * **着色模式与光影**：

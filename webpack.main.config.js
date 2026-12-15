@@ -20,7 +20,7 @@ module.exports = {
     plugins: [
         new CopyPlugin({
             patterns: [
-                { from: "dot-plasticity", to: "dot-plasticity" },
+                { from: "dot-crane3d", to: "dot-crane3d" },
             ],
         }),
     ],

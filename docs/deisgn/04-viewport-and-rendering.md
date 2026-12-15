@@ -7,7 +7,7 @@
 
 ## 1. 视口架构 (`src/components/viewport/Viewport.tsx`)
 
-`<plasticity-viewport>` 自定义元素封装了 `Viewport` 核心类，负责 WebGL 渲染、相机控制、构造平面管理与多路输入分发：
+`<crane3d-viewport>` 自定义元素封装了 `Viewport` 核心类，负责 WebGL 渲染、相机控制、构造平面管理与多路输入分发：
 
 ```mermaid
 classDiagram

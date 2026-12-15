@@ -14,12 +14,12 @@ import { Group } from '../src/editor/Groups';
 import { EditorOriginator } from '../src/editor/History';
 import { Images } from '../src/editor/Images';
 import MaterialDatabase from '../src/editor/MaterialDatabase';
-import { PlasticityDocument } from '../src/editor/serialization/PlasticityDocument';
+import { Crane3DDocument } from '../src/editor/serialization/Crane3DDocument';
 import { Scene } from '../src/editor/Scene';
 import * as visual from '../src/visual_model/VisualModel';
 import './matchers';
 
-describe(PlasticityDocument, () => {
+describe(Crane3DDocument, () => {
     let originator: EditorOriginator;
     let db: GeometryDatabase;
     let empties: Empties;
@@ -58,17 +58,17 @@ describe(PlasticityDocument, () => {
         box2 = await makeBox2.commit() as visual.Solid;
     });
 
-    const dir = path.join(os.tmpdir(), 'plasticity');
+    const dir = path.join(os.tmpdir(), 'crane3d');
 
     test("serialize & deserialize items", async () => {
-        const save = new PlasticityDocument(originator);
-        const filename = path.join(dir, 'test1.plasticity');
+        const save = new Crane3DDocument(originator);
+        const filename = path.join(dir, 'test1.crane');
         const { json, geometry } = await save.serialize(filename);
         expect(db.items.length).toBe(2);
         await db.removeItem(box1);
         await db.removeItem(box2);
         expect(db.items.length).toBe(0);
-        await PlasticityDocument.load(json, geometry, originator);
+        await Crane3DDocument.load(json, geometry, originator);
         expect(db.items.length).toBe(2);
     });
 
@@ -76,8 +76,8 @@ describe(PlasticityDocument, () => {
         scene.setName(box1, "my first box");
         scene.setName(box2, "my other box");
 
-        const save = new PlasticityDocument(originator);
-        const filename = path.join(dir, 'test3.plasticity');
+        const save = new Crane3DDocument(originator);
+        const filename = path.join(dir, 'test3.crane');
         const { json, geometry } = await save.serialize(filename);
         expect(db.items.length).toBe(2);
         await db.removeItem(box1);
@@ -86,7 +86,7 @@ describe(PlasticityDocument, () => {
         expect(() => scene.getName(box1)).toThrow();
         expect(() => scene.getName(box2)).toThrow();
 
-        await PlasticityDocument.load(json, geometry, originator);
+        await Crane3DDocument.load(json, geometry, originator);
         expect(db.items.length).toBe(2);
 
         const box1_ = db.items[0].view;
@@ -99,8 +99,8 @@ describe(PlasticityDocument, () => {
         const materialId = materials.add("test", new THREE.MeshPhysicalMaterial({ color: 0x123456 }));
         scene.setMaterial(box1, materialId);
 
-        const save = new PlasticityDocument(originator);
-        const filename = path.join(dir, 'test2.plasticity');
+        const save = new Crane3DDocument(originator);
+        const filename = path.join(dir, 'test2.crane');
         const { json, geometry } = await save.serialize(filename);
         expect(db.items.length).toBe(2);
         await db.removeItem(box1);
@@ -109,7 +109,7 @@ describe(PlasticityDocument, () => {
         expect(() => scene.getMaterial(box1)).toThrow();
         expect(() => scene.getMaterial(box2)).toThrow();
 
-        await PlasticityDocument.load(json, geometry, originator);
+        await Crane3DDocument.load(json, geometry, originator);
         expect(db.items.length).toBe(2);
 
         const bbox = new THREE.Box3();
@@ -135,8 +135,8 @@ describe(PlasticityDocument, () => {
         scene.setName(group, "My group");
         scene.moveToGroup(box1, group);
 
-        const save = new PlasticityDocument(originator);
-        const filename = path.join(dir, 'test4.plasticity');
+        const save = new Crane3DDocument(originator);
+        const filename = path.join(dir, 'test4.crane');
         const { json, geometry } = await save.serialize(filename);
         expect(db.items.length).toBe(2);
         await db.removeItem(box1);
@@ -147,7 +147,7 @@ describe(PlasticityDocument, () => {
         expect(() => scene.getName(box2)).toThrow();
         expect(() => scene.list(group)).toThrow();
 
-        await PlasticityDocument.load(json, geometry, originator);
+        await Crane3DDocument.load(json, geometry, originator);
         expect(db.items.length).toBe(2);
 
         const root = scene.root;
@@ -172,15 +172,15 @@ describe(PlasticityDocument, () => {
 
         await images.add('/test/foo', buf);
         const empty = empties.addImage('/test/foo');
-        const save = new PlasticityDocument(originator);
-        const filename = path.join(dir, 'test5.plasticity');
+        const save = new Crane3DDocument(originator);
+        const filename = path.join(dir, 'test5.crane');
         const { json, geometry } = await save.serialize(filename);
         expect(empties.items.length).toBe(1);
         
         empties.clear();
         images.clear();
         expect(empties.items.length).toBe(0);
-        await PlasticityDocument.load(json, geometry, originator);
+        await Crane3DDocument.load(json, geometry, originator);
         expect(empties.items.length).toBe(1);
     });
 })

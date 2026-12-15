@@ -1,58 +1,58 @@
 export default {
-    "[command='center-circle'] plasticity-viewport": {
+    "[command='center-circle'] crane3d-viewport": {
         "v": "gizmo:circle:mode",
     },
 
-    "[command='edit-circle'] plasticity-viewport": {
+    "[command='edit-circle'] crane3d-viewport": {
         "d": "gizmo:circle:radius",
     },
 
-    "[command='edit-center-rectangle'] plasticity-viewport, [command='edit-corner-rectangle'] plasticity-viewport, [command='edit-three-point-rectangle'] plasticity-viewport": {
+    "[command='edit-center-rectangle'] crane3d-viewport, [command='edit-corner-rectangle'] crane3d-viewport, [command='edit-three-point-rectangle'] crane3d-viewport": {
         "d": "gizmo:rectangle:width",
         "f": "gizmo:rectangle:length",
     },
 
-    "[command='corner-rectangle'] plasticity-viewport, [command='center-rectangle'] plasticity-viewport, [command='corner-box'] plasticity-viewport, [command='center-box'] plasticity-viewport": {
+    "[command='corner-rectangle'] crane3d-viewport, [command='center-rectangle'] crane3d-viewport, [command='corner-box'] crane3d-viewport, [command='center-box'] crane3d-viewport": {
         "^alt": "keyboard:rectangle:mode",
     },
 
-    "[command='polygon'] plasticity-viewport": {
+    "[command='polygon'] crane3d-viewport": {
         "shift-wheel+up": "gizmo:polygon:add-vertex",
         "shift-wheel+down": "gizmo:polygon:subtract-vertex",
         "v": "gizmo:polygon:mode",
     },
 
-    "[command='radial-array'] plasticity-viewport, [command='rectangular-array'] plasticity-viewport": {
+    "[command='radial-array'] crane3d-viewport, [command='rectangular-array'] crane3d-viewport": {
         "shift-wheel+up": "gizmo:array:add",
         "shift-wheel+down": "gizmo:array:subtract",
     },
 
-    "[command='rebuild'] plasticity-viewport": {
+    "[command='rebuild'] crane3d-viewport": {
         "shift-wheel+up": "gizmo:rebuild:forward",
         "shift-wheel+down": "gizmo:rebuild:backward",
     },
 
-    "[command='spiral'] plasticity-viewport": {
+    "[command='spiral'] crane3d-viewport": {
         "a": "gizmo:spiral:angle",
         "d": "gizmo:spiral:length",
         "r": "gizmo:spiral:radius",
     },
 
-    "[command='revolution'] plasticity-viewport": {
+    "[command='revolution'] crane3d-viewport": {
         "a": "gizmo:revolution:angle",
         "t": "gizmo:revolution:thickness",
     },
 
-    "[command='loft'] plasticity-viewport": {
+    "[command='loft'] crane3d-viewport": {
         "t": "gizmo:loft:thickness",
     },
 
-    "[command='evolution'] plasticity-viewport": {
+    "[command='evolution'] crane3d-viewport": {
         "a": "gizmo:revolution:angle",
         "t": "gizmo:revolution:thickness",
     },
 
-    "[command='pipe'] plasticity-viewport": {
+    "[command='pipe'] crane3d-viewport": {
         "d": "gizmo:pipe:section-size",
         "t": "gizmo:pipe:thickness",
         "a": "gizmo:pipe:angle",
@@ -63,7 +63,7 @@ export default {
         "r": "keyboard:pipe:new-body",
     },
 
-    "[command='boolean'] plasticity-viewport": {
+    "[command='boolean'] crane3d-viewport": {
         "q": "gizmo:boolean:union",
         "w": "gizmo:boolean:difference",
         "e": "gizmo:boolean:intersect",
@@ -77,7 +77,7 @@ export default {
         "g": "gizmo:move:screen",
     },
 
-    "[command='center-box'] plasticity-viewport, [command='corner-box'] plasticity-viewport, [command='three-point-box'] plasticity-viewport": {
+    "[command='center-box'] crane3d-viewport, [command='corner-box'] crane3d-viewport, [command='three-point-box'] crane3d-viewport": {
         "q": "keyboard:box:union",
         "w": "keyboard:box:difference",
         "e": "keyboard:box:intersect",
@@ -88,7 +88,7 @@ export default {
         "h": "gizmo:box:height",
     },
 
-    "[command='cylinder'] plasticity-viewport": {
+    "[command='cylinder'] crane3d-viewport": {
         "q": "keyboard:cylinder:union",
         "w": "keyboard:cylinder:difference",
         "e": "keyboard:cylinder:intersect",
@@ -98,14 +98,14 @@ export default {
         "f": "gizmo:cylinder:radius",
     },
 
-    "[command='sphere'] plasticity-viewport": {
+    "[command='sphere'] crane3d-viewport": {
         "q": "keyboard:sphere:union",
         "w": "keyboard:sphere:difference",
         "e": "keyboard:sphere:intersect",
         "r": "keyboard:sphere:new-body",
     },
 
-    "[command='extrude'] plasticity-viewport": {
+    "[command='extrude'] crane3d-viewport": {
         "a": "gizmo:extrude:race1",
         "s": "gizmo:extrude:race2",
         "d": "gizmo:extrude:distance1",
@@ -120,21 +120,21 @@ export default {
         "v": "keyboard:extrude:pivot"
     },
 
-    "[command='offset-face'] plasticity-viewport": {
+    "[command='offset-face'] crane3d-viewport": {
         "d": "gizmo:offset-face:distance",
         "a": "gizmo:offset-face:angle",
         "q": "gizmo:offset-face:toggle",
     },
 
-    "[command='refillet-face'] plasticity-viewport": {
+    "[command='refillet-face'] crane3d-viewport": {
         "d": "gizmo:refillet-face:distance",
     },
 
-    "[command='offset-curve'] plasticity-viewport": {
+    "[command='offset-curve'] crane3d-viewport": {
         "d": "gizmo:offset-curve:distance",
     },
 
-    "[command='move'] plasticity-viewport, [command='move-item'] plasticity-viewport, [command='move-empty'] plasticity-viewport, [command='duplicate'] plasticity-viewport, [command='move-control-point'] plasticity-viewport, [command='action-face'] plasticity-viewport": {
+    "[command='move'] crane3d-viewport, [command='move-item'] crane3d-viewport, [command='move-empty'] crane3d-viewport, [command='duplicate'] crane3d-viewport, [command='move-control-point'] crane3d-viewport, [command='action-face'] crane3d-viewport": {
         "x": "gizmo:move:x",
         "y": "gizmo:move:y",
         "z": "gizmo:move:z",
@@ -147,7 +147,7 @@ export default {
         "v": "keyboard:move:pivot"
     },
 
-    "[command='scale'] plasticity-viewport, [command='scale-item'] plasticity-viewport, [command='scale-empty'] plasticity-viewport, [command='scale-control-point'] plasticity-viewport": {
+    "[command='scale'] crane3d-viewport, [command='scale-item'] crane3d-viewport, [command='scale-empty'] crane3d-viewport, [command='scale-control-point'] crane3d-viewport": {
         "x": "gizmo:scale:x",
         "y": "gizmo:scale:y",
         "z": "gizmo:scale:z",
@@ -159,18 +159,18 @@ export default {
         "v": "keyboard:scale:pivot"
     },
 
-    "[command='fillet-solid'] plasticity-viewport": {
+    "[command='fillet-solid'] crane3d-viewport": {
         "v": "gizmo:fillet-solid:add",
         "d": "gizmo:fillet-solid:fillet",
         "c": "gizmo:fillet-solid:chamfer",
         "a": "gizmo:fillet-solid:angle",
     },
 
-    "[command='modify-contour'] plasticity-viewport": {
+    "[command='modify-contour'] crane3d-viewport": {
         "d": "gizmo:modify-contour:fillet-all",
     },
 
-    "[command='rotate'] plasticity-viewport, [command='rotate-item'] plasticity-viewport, [command='rotate-empty'] plasticity-viewport, [command='rotate-control-point'] plasticity-viewport, [command='draft-solid'] plasticity-viewport": {
+    "[command='rotate'] crane3d-viewport, [command='rotate-item'] crane3d-viewport, [command='rotate-empty'] crane3d-viewport, [command='rotate-control-point'] crane3d-viewport, [command='draft-solid'] crane3d-viewport": {
         "x": "gizmo:rotate:x",
         "y": "gizmo:rotate:y",
         "z": "gizmo:rotate:z",
@@ -179,7 +179,7 @@ export default {
         "v": "keyboard:rotate:pivot"
     },
 
-    "[command='curve'] plasticity-viewport": {
+    "[command='curve'] crane3d-viewport": {
         "1": "gizmo:curve:hermite",
         "2": "gizmo:curve:bezier",
         "3": "gizmo:curve:nurbs",
@@ -188,12 +188,12 @@ export default {
         "ctrl-z": "gizmo:curve:undo",
     },
 
-    "[command='line'] plasticity-viewport": {
+    "[command='line'] crane3d-viewport": {
         "cmd-z": "gizmo:line:undo",
         "ctrl-z": "gizmo:line:undo",
     },
 
-    "[command='mirror'] plasticity-viewport": {
+    "[command='mirror'] crane3d-viewport": {
         "x": "gizmo:mirror:x",
         "y": "gizmo:mirror:y",
         "z": "gizmo:mirror:z",
@@ -204,18 +204,18 @@ export default {
         "v": "gizmo:mirror:pivot",
     },
 
-    "[command='thin-solid'] plasticity-viewport": {
+    "[command='thin-solid'] crane3d-viewport": {
         "d": "gizmo:thin-solid:thickness",
     },
 
-    "[command='place'] plasticity-viewport": {
+    "[command='place'] crane3d-viewport": {
         "d": "gizmo:place:offset",
         "f": "gizmo:place:flip",
         "a": "gizmo:place:angle",
         "s": "gizmo:place:scale",
     },
 
-    "body:not([gizmo]) plasticity-viewport, body[gizmo='point-picker'] plasticity-viewport": {
+    "body:not([gizmo]) crane3d-viewport, body[gizmo='point-picker'] crane3d-viewport": {
         "numpad1": "viewport:navigate:front",
         "numpad3": "viewport:navigate:right",
         "numpad7": "viewport:navigate:top",
@@ -227,7 +227,7 @@ export default {
         "numpad5": "viewport:toggle-orthographic",
     },
 
-    "plasticity-viewport": {
+    "crane3d-viewport": {
         "space": "viewport:navigate:selection",
         "shift-space": "viewport:grid:selection",
         "alt-z": "viewport:toggle-x-ray",
@@ -323,7 +323,7 @@ export default {
         "escape": "command:deselect-all",
     },
 
-    "body:not([gizmo]) plasticity-viewport": {
+    "body:not([gizmo]) crane3d-viewport": {
         "/": "viewport:focus",
     },
 
@@ -371,11 +371,11 @@ export default {
         "escape": "menu:cancel",
     },
 
-    "body[command] plasticity-viewport": {
+    "body[command] crane3d-viewport": {
         "escape": "command:abort",
     },
 
-    "body[command]:not([gizmo]) plasticity-viewport": {
+    "body[command]:not([gizmo]) crane3d-viewport": {
         "enter": "command:finish",
         "mouse2": "command:finish",
 
@@ -383,7 +383,7 @@ export default {
         "^tab": "command:quasimode:stop",
     },
 
-    "body[command][gizmo]:not([gizmo='point-picker']) plasticity-viewport": {
+    "body[command][gizmo]:not([gizmo='point-picker']) crane3d-viewport": {
         "enter": "gizmo:finish", // for `sz0<enter>`, etc
     }
 }

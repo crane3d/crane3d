@@ -34,7 +34,7 @@ module.exports = {
         {
             "name": "@electron-forge/maker-squirrel",
             "config": {
-                "name": "plasticity"
+                "name": "crane3d"
             }
         },
         {
@@ -58,7 +58,7 @@ module.exports = {
             "config": {
                 "repository": {
                     "owner": "nkallen",
-                    "name": "plasticity"
+                    "name": "crane3d"
                 },
                 "prerelease": true,
                 "draft": false

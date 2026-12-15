@@ -4,7 +4,7 @@ import * as visual from '../visual_model/VisualModel';
 import { EditorSignals } from "./EditorSignals";
 import { EmptyMemento, MementoOriginator } from "./History";
 import { Images } from "./Images";
-import { EmptyJSON } from "./serialization/PlasticityDocument";
+import { EmptyJSON } from "./serialization/Crane3DDocument";
 
 export type EmptyId = number;
 

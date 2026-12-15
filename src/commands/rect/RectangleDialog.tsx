@@ -19,14 +19,14 @@ export class RectangleDialog extends AbstractDialog<EditRectangleParams> {
                     <li>
                         <label for="width">Width</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="width" value={width} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="width" value={width} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
 
                     <li>
                         <label for="length">Length</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="length" value={length} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="length" value={length} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
 
@@ -34,4 +34,4 @@ export class RectangleDialog extends AbstractDialog<EditRectangleParams> {
             </>, this);
     }
 }
-customElements.define('plasticity-rectangle-dialog', RectangleDialog);
+customElements.define('crane3d-rectangle-dialog', RectangleDialog);

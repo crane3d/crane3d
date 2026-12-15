@@ -20,7 +20,7 @@
 | **`history`** | `History` | 管理 Undo / Redo 历史栈 |
 | **`originator`** | `EditorOriginator` | 聚合各子系统生成/恢复 `Memento` 状态快照 |
 | **`viewports`** | `Set<Viewport>` | 当前打开的所有 3D 视口实例集合 |
-| **`importer`** | `ImporterExporter` | 处理 `.plasticity` 项目及外部 CAD/网格格式导入导出 |
+| **`importer`** | `ImporterExporter` | 处理 `.crane` 项目及外部 CAD/网格格式导入导出 |
 
 ### 1.2 核心事件信号 (`EditorSignals.ts`)
 | 信号名称 | 触发时机 |

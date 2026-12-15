@@ -19,11 +19,11 @@ export class ThinSolidDialog extends AbstractDialog<ThinSolidParams> {
                     <li>
                         <label>Thickness</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="thickness1" value={thickness1} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
-                            <plasticity-number-scrubber name="thickness2" value={thickness2} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="thickness1" value={thickness1} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
+                            <crane3d-number-scrubber name="thickness2" value={thickness2} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                 </ul></>, this);
     }
 }
-customElements.define('plasticity-thin-solid-dialog', ThinSolidDialog);
+customElements.define('crane3d-thin-solid-dialog', ThinSolidDialog);

@@ -22,5 +22,5 @@ export default (editor: Editor) => {
 
         disconnectedCallback() { this.dispose!.dispose() }
     }
-    customElements.define('plasticity-tooltip', Tooltip);
+    customElements.define('crane3d-tooltip', Tooltip);
 }

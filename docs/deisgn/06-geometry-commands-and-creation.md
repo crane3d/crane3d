@@ -7,7 +7,7 @@
 
 ## 1. Command-Factory 分离模式 (`GeometryCommands`)
 
-Plasticity 中所有建模命令（汇总于 `src/commands/GeometryCommands.ts`）均遵循 **交互控制（Command）与几何计算（GeometryFactory）严格分离** 的架构：
+Crane3D 中所有建模命令（汇总于 `src/commands/GeometryCommands.ts`）均遵循 **交互控制（Command）与几何计算（GeometryFactory）严格分离** 的架构：
 
 ```mermaid
 graph TD
@@ -18,7 +18,7 @@ graph TD
     GeometryFactory -->|"calls"| C3D["C3D Kernel"]
 ```
 
-* **注册机制 (`icons.ts`)**：启动时遍历 `GeometryCommands.ts` 导出的所有命令类，按 `command:${Command.identifier}` 格式注册到 `editor.registry` 的 `plasticity-viewport` 作用域下。
+* **注册机制 (`icons.ts`)**：启动时遍历 `GeometryCommands.ts` 导出的所有命令类，按 `command:${Command.identifier}` 格式注册到 `editor.registry` 的 `crane3d-viewport` 作用域下。
 * **上下文敏感过滤 (`Toolbar.tsx`)**：工具栏读取 `SelectionDatabase` 当前选中的拓扑类型，动态筛选并展示当前可执行的相关命令。
 
 ---

@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 export class TempDir {
-    static readonly dir = path.join(os.tmpdir(), 'plasticity');
+    static readonly dir = path.join(os.tmpdir(), 'crane3d');
 
     static async clear() {
         return fs.promises.rm(this.dir, { recursive: true, force: true });

@@ -2,7 +2,7 @@
 
 ## 1. 基于 `CancellablePromise` 的命令协程模型
 
-CAD 建模命令通常包含多阶段交互（例如：`Loft` 需要依次选择多个截面轮廓 -> 可选引导线 -> 调整连续性参数 -> 确认或按 Esc 取消）。Plasticity 没有使用繁琐的显式状态机枚举，而是利用 **`CancellablePromise`**（`src/util/CancellablePromise.ts`）将多步交互写为线性的 `async/await` 协程：
+CAD 建模命令通常包含多阶段交互（例如：`Loft` 需要依次选择多个截面轮廓 -> 可选引导线 -> 调整连续性参数 -> 确认或按 Esc 取消）。Crane3D 没有使用繁琐的显式状态机枚举，而是利用 **`CancellablePromise`**（`src/util/CancellablePromise.ts`）将多步交互写为线性的 `async/await` 协程：
 
 * **资源自动注册与清理 (`CancellableRegistor.ts`)**：命令执行期间创建的临时预览几何体、3D Gizmo、事件监听器与键盘拦截器均注册到当前 `Command` 上下文中。
 * **中断与回滚语义**：当用户按下 `Esc`、右键取消或启动新命令时，`CommandExecutor` 调用当前命令的 `cancel()`，沿调用链向上传播中断信号，自动销毁临时预览与 Gizmo 并恢复 `GeometryDatabase` 原状。
@@ -30,7 +30,7 @@ src/commands/fillet/
 
 ## 3. 3D Gizmo 操纵器体系
 
-Plasticity 强调在 3D 视口内直接拖拽完成参数调整，减少对传统对话框的依赖：
+Crane3D 强调在 3D 视口内直接拖拽完成参数调整，减少对传统对话框的依赖：
 
 | 核心类 | 职责 |
 | :--- | :--- |

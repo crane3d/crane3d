@@ -5,7 +5,7 @@
 - [x] **几何内核全面迁移至开源 SMLib (`external/usd-brep`)**：
   - 实现纯 C++17 N-API 原生模块 `backends/smlib` (`build/Release/smlib.node`)，采用 V8 托管 `ArrayBuffer` 拷贝方案，完全兼容 Electron 21+ V8 Memory Cage / Sandbox。
   - 移除所有旧版专有内核代码生成器 (`generate/`)、类型定义 (`lib/c3d/`) 与预编译二进制 (`c3d.node`)。
-  - 完成全量图元、曲线、扫掠/放样/布尔/圆角/倒角/抽壳、2D DCEL 区域提取、直接建模、`CSMB` v2 `.plasticity` 持久化、跨进程 STEP/IGES 转换桥以及 1,000 轮内存压力与性能基准测试。
+  - 完成全量图元、曲线、扫掠/放样/布尔/圆角/倒角/抽壳、2D DCEL 区域提取、直接建模、`CSMB` v2 `.crane` 持久化、跨进程 STEP/IGES 转换桥以及 1,000 轮内存压力与性能基准测试。
 - [x] **升级 `electron` 至 Electron 35 LTS (`^35.7.5`)**：
   - 已解除旧版 `electron@^19.1.9` 锁定，并完成三平台（Ubuntu / Windows / macOS）CI 构建与 `yarn package` 打包闭环。
 - [x] **解除测试对根目录 `license-key.json` 的依赖**：

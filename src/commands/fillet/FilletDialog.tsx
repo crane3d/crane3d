@@ -40,7 +40,7 @@ export class FilletDialog extends AbstractDialog<FilletParams> {
             <>
                 {agent === 'user' &&
                     <ol>
-                        <plasticity-prompt name="Select edges" description="to fillet or chamfer"></plasticity-prompt>
+                        <crane3d-prompt name="Select edges" description="to fillet or chamfer"></crane3d-prompt>
                     </ol>
                 }
 
@@ -48,31 +48,31 @@ export class FilletDialog extends AbstractDialog<FilletParams> {
                     <li>
                         <label for="distance1">Distance</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="distance1" value={distance1} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
-                            <plasticity-number-scrubber name="distance2" value={distance2} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="distance1" value={distance1} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
+                            <crane3d-number-scrubber name="distance2" value={distance2} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                     <li class={this.mode === gk.CreatorType.ChamferSolid ? 'disabled' : ''}>
                         <label for="conic">Conic
-                            <plasticity-tooltip><img src={conic1} /><img src={conic2} /></plasticity-tooltip>
+                            <crane3d-tooltip><img src={conic1} /><img src={conic2} /></crane3d-tooltip>
                         </label>
                         <div class="fields">
-                            <plasticity-number-scrubber disabled={0} min={0.05} max={0.95} default={0.5} name="conic" value={conic} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber disabled={0} min={0.05} max={0.95} default={0.5} name="conic" value={conic} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                     <li>
                         <label for="begLength">Length
-                            <plasticity-tooltip><img src={beginningLength} /></plasticity-tooltip>
+                            <crane3d-tooltip><img src={beginningLength} /></crane3d-tooltip>
                         </label>
                         <div class="fields">
-                            <plasticity-number-scrubber disabled={FilletFactory.LengthSentinel} min={0} default={0} name="begLength" value={begLength} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
-                            <plasticity-number-scrubber disabled={FilletFactory.LengthSentinel} min={0} default={0} name="endLength" value={endLength} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber disabled={FilletFactory.LengthSentinel} min={0} default={0} name="begLength" value={begLength} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
+                            <crane3d-number-scrubber disabled={FilletFactory.LengthSentinel} min={0} default={0} name="endLength" value={endLength} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
 
                     <li class={this.mode === gk.CreatorType.ChamferSolid ? 'disabled' : ''}>
                         <label for="form">Form
-                            <plasticity-tooltip><img src={span1} /><img src={span2} /></plasticity-tooltip>
+                            <crane3d-tooltip><img src={span1} /><img src={span2} /></crane3d-tooltip>
                         </label>
                         <div class="fields">
                             <input type="radio" hidden name="form" id="fillet" value={gk.SmoothForm.Fillet} checked={form === gk.SmoothForm.Fillet} onClick={this.onChange}></input>
@@ -83,7 +83,7 @@ export class FilletDialog extends AbstractDialog<FilletParams> {
                     </li>
                     <li>
                         <label for="smoothCorner">Corner
-                            <plasticity-tooltip><img src={corner1} /><img src={corner2} /><img src={corner3} /></plasticity-tooltip>
+                            <crane3d-tooltip><img src={corner1} /><img src={corner2} /><img src={corner3} /></crane3d-tooltip>
                         </label>
                         <div class="fields">
                             <input type="radio" hidden name="smoothCorner" id="pointed" value={gk.CornerForm.pointed} checked={smoothCorner === gk.CornerForm.pointed} onClick={this.onChange}></input>
@@ -98,7 +98,7 @@ export class FilletDialog extends AbstractDialog<FilletParams> {
                     </li>
                     <li>
                         <label for="prolong">Selection
-                            <plasticity-tooltip><img src={prolong_} /></plasticity-tooltip>
+                            <crane3d-tooltip><img src={prolong_} /></crane3d-tooltip>
                         </label>
                         <div class="fields">
                             <input type="checkbox" hidden id="prolong" name="prolong" checked={prolong} onClick={this.onChange}></input>
@@ -107,7 +107,7 @@ export class FilletDialog extends AbstractDialog<FilletParams> {
                     </li>
                     <li>
                         <label for="keepCant">Boundary
-                            <plasticity-tooltip><img src={cant1} /><img src={cant2} /><img src={cant3} /></plasticity-tooltip>
+                            <crane3d-tooltip><img src={cant1} /><img src={cant2} /><img src={cant3} /></crane3d-tooltip>
                         </label>
                         <div class="fields">
                             <input type="radio" hidden name="keepCant" id="neutral" value={gk.ThreeStates.neutral} checked={keepCant === gk.ThreeStates.neutral} onClick={this.onChange}></input>
@@ -123,4 +123,4 @@ export class FilletDialog extends AbstractDialog<FilletParams> {
                 </ul></>, this);
     }
 }
-customElements.define('plasticity-fillet-dialog', FilletDialog);
+customElements.define('crane3d-fillet-dialog', FilletDialog);

@@ -16,37 +16,37 @@ export class RectangularArrayDialog extends AbstractDialog<RectangularArrayParam
         render(
             <>
                 <ol>
-                    <plasticity-prompt name="Select solids or curves" description="to duplicate"></plasticity-prompt>
-                    <plasticity-prompt name="Select endpoint 1" description="of the first direction of the array"></plasticity-prompt>
-                    <plasticity-prompt name="Select endpoint 2" description="of the second direction of the array"></plasticity-prompt>
+                    <crane3d-prompt name="Select solids or curves" description="to duplicate"></crane3d-prompt>
+                    <crane3d-prompt name="Select endpoint 1" description="of the first direction of the array"></crane3d-prompt>
+                    <crane3d-prompt name="Select endpoint 2" description="of the second direction of the array"></crane3d-prompt>
                 </ol>
 
                 <ul>
                     <li>
                         <label for="distance1">Distance 1</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="distance1" value={distance1} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="distance1" value={distance1} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                     <li>
                         <label for="num1">Number</label>
                         <div class="fields">
-                            <plasticity-number-scrubber precision={1} name="num1" value={num1} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber precision={1} name="num1" value={num1} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                     <li>
                         <label for="distance2">Distance 2</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="distance2" value={distance2} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="distance2" value={distance2} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                     <li>
                         <label for="num2">Repeat</label>
                         <div class="fields">
-                            <plasticity-number-scrubber precision={1} name="num2" value={num2} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber precision={1} name="num2" value={num2} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                 </ul></>, this);
     }
 }
-customElements.define('plasticity-rectangular-array-dialog', RectangularArrayDialog);
+customElements.define('crane3d-rectangular-array-dialog', RectangularArrayDialog);

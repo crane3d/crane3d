@@ -16,8 +16,8 @@ export class CutDialog extends AbstractDialog<CutParams> {
         render(
             <>
                 <ol>
-                    <plasticity-prompt name="Select target bodies" description="to cut or join into"></plasticity-prompt>
-                    <plasticity-prompt name="Select cutters" description="— curves or faces to cut with"></plasticity-prompt>
+                    <crane3d-prompt name="Select target bodies" description="to cut or join into"></crane3d-prompt>
+                    <crane3d-prompt name="Select cutters" description="— curves or faces to cut with"></crane3d-prompt>
                 </ol>
 
                 <ul>

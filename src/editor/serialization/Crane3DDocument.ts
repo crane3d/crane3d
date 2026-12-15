@@ -11,14 +11,14 @@ import { NodeKey, Nodes, NodeTransform } from '../Nodes';
 export class LegacyDocumentVersionError extends Error {
     constructor(version: number | string | undefined) {
         super(
-            `Legacy Plasticity v1 (version=${version ?? 'unknown'}) document format is not supported by the SMLib kernel. ` +
+            `Legacy Crane3D v1 (version=${version ?? 'unknown'}) document format is not supported by the SMLib kernel. ` +
             `Please open a v2 (SMLib) document or convert the legacy file first.`
         );
         this.name = 'LegacyDocumentVersionError';
     }
 }
 
-export class PlasticityDocument {
+export class Crane3DDocument {
     static readonly CURRENT_SCHEMA_VERSION = 2;
     static readonly CURRENT_KERNEL = 'smlib';
 
@@ -26,16 +26,16 @@ export class PlasticityDocument {
 
     static async open(filename: string, into: EditorOriginator) {
         const data = await fs.promises.readFile(filename);
-        const json = JSON.parse(data.toString()) as PlasticityJSON;
-        if (json.asset?.schemaVersion !== PlasticityDocument.CURRENT_SCHEMA_VERSION || json.asset?.kernel !== PlasticityDocument.CURRENT_KERNEL) {
+        const json = JSON.parse(data.toString()) as Crane3DJSON;
+        if (json.asset?.schemaVersion !== Crane3DDocument.CURRENT_SCHEMA_VERSION || json.asset?.kernel !== Crane3DDocument.CURRENT_KERNEL) {
             throw new LegacyDocumentVersionError(json.asset?.version ?? json.asset?.schemaVersion);
         }
         const geomBin = await fs.promises.readFile(json.db.uri);
         return this.load(json, geomBin, into);
     }
 
-    static async load(json: PlasticityJSON, geometryBuffer: Buffer, into: EditorOriginator): Promise<PlasticityDocument> {
-        if (json.asset?.schemaVersion !== PlasticityDocument.CURRENT_SCHEMA_VERSION || json.asset?.kernel !== PlasticityDocument.CURRENT_KERNEL) {
+    static async load(json: Crane3DJSON, geometryBuffer: Buffer, into: EditorOriginator): Promise<Crane3DDocument> {
+        if (json.asset?.schemaVersion !== Crane3DDocument.CURRENT_SCHEMA_VERSION || json.asset?.kernel !== Crane3DDocument.CURRENT_KERNEL) {
             throw new LegacyDocumentVersionError(json.asset?.version ?? json.asset?.schemaVersion);
         }
 
@@ -144,7 +144,7 @@ export class PlasticityDocument {
         );
 
         await into.contours.transaction(() => into.rebuild());
-        return new PlasticityDocument(into);
+        return new Crane3DDocument(into);
     }
 
     async serialize(filename: string) {
@@ -188,8 +188,8 @@ export class PlasticityDocument {
         const json = {
             asset: {
                 version: 2.0,
-                schemaVersion: PlasticityDocument.CURRENT_SCHEMA_VERSION,
-                kernel: PlasticityDocument.CURRENT_KERNEL,
+                schemaVersion: Crane3DDocument.CURRENT_SCHEMA_VERSION,
+                kernel: Crane3DDocument.CURRENT_KERNEL,
             },
             db: {
                 uri: smbFilename,
@@ -282,7 +282,7 @@ export class PlasticityDocument {
                     opacity: material.opacity,
                 } as MaterialJSON
             }),
-        } as PlasticityJSON;
+        } as Crane3DJSON;
         const string = JSON.stringify(json);
         const write = async () => {
             await fs.promises.writeFile(smbFilename, smbBundle);
@@ -380,7 +380,7 @@ export interface AssetJSON {
     kernel?: string;
 }
 
-export interface PlasticityJSON {
+export interface Crane3DJSON {
     asset?: AssetJSON;
     db: GeometryDatabaseJSON;
     viewports: ViewportJSON[];

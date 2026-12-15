@@ -13,14 +13,14 @@ export type Settings = typeof import('./default-settings');
 export type OrbitMode = 'default' | 'blender' | 'maya' | 'moi3d' | '3dsmax' | 'touchpad';
 
 export class ConfigFiles {
-    static readonly homePath = path.join(os.homedir(), '.plasticity');
+    static readonly homePath = path.join(os.homedir(), '.crane3d');
     static readonly userKeymapPath = path.join(this.homePath, 'keymap.json');
     static readonly userThemePath = path.join(this.homePath, 'theme.json');
     static readonly userSettingsPath = path.join(this.homePath, 'settings.json');
 
     static create() {
         if (!fs.existsSync(this.homePath)) {
-            fse.copySync(path.join(__dirname, 'dot-plasticity'), this.homePath);
+            fse.copySync(path.join(__dirname, 'dot-crane3d'), this.homePath);
         }
     }
 

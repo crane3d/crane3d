@@ -30,5 +30,5 @@ export default (editor: Editor) => {
         }
     }
 
-    customElements.define('plasticity-undo-history', Undo);
+    customElements.define('crane3d-undo-history', Undo);
 }

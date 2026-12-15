@@ -280,5 +280,5 @@ export default (editor: Editor) => {
             return !this._enabled || stringValue === stringDisabled;
         }
     }
-    customElements.define('plasticity-number-scrubber', Scrubber);
+    customElements.define('crane3d-number-scrubber', Scrubber);
 }

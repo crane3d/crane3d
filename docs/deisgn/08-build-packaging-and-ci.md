@@ -6,7 +6,7 @@
 
 | 配置文件 | Target | 核心职责 |
 | :--- | :--- | :--- |
-| **`webpack.main.config.js`** | `electron-main` | 编译 `src/index.ts`，开启 `source-map`，通过 `CopyPlugin` 将 `dot-plasticity/` 复制到构建产物 |
+| **`webpack.main.config.js`** | `electron-main` | 编译 `src/index.ts`，开启 `source-map`，通过 `CopyPlugin` 将 `dot-crane3d/` 复制到构建产物 |
 | **`webpack.renderer.config.js`** | `electron-renderer` | 编译 `src/renderer.ts`、Preact JSX、Tailwind CSS/Less 样式、HDRI/MatCap 静态资源 |
 | **`webpack.rules.js`** | 共用 Loader 规则 | 配置 `ts-loader`、`fork-ts-checker-webpack-plugin`、`node-loader`（加载 `.node` 原生模块）与 `svg-inline-loader` |
 

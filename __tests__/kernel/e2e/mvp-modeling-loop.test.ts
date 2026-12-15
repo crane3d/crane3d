@@ -12,7 +12,7 @@ import { EditorSignals } from '../../../src/editor/EditorSignals';
 import { GeometryDatabase } from '../../../src/editor/GeometryDatabase';
 import { ParallelMeshCreator } from '../../../src/editor/MeshCreator';
 import { SolidCopier } from '../../../src/editor/SolidCopier';
-import { LegacyDocumentVersionError, PlasticityDocument, PlasticityJSON } from '../../../src/editor/serialization/PlasticityDocument';
+import { LegacyDocumentVersionError, Crane3DDocument, Crane3DJSON } from '../../../src/editor/serialization/Crane3DDocument';
 import * as visual from '../../../src/visual_model/VisualModel';
 import { FakeMaterials } from '../../../__mocks__/FakeMaterials';
 import * as gk from '../../../src/kernel/kernel';
@@ -104,13 +104,13 @@ describe('Phase 2 MVP E2E modeling loop (T2.5)', () => {
         db.restoreFromMemento(afterPasteMemento);
         expect(db.find(visual.Solid).length).toBe(2);
 
-        // 5. Save v2 .plasticity document (.smb bundle) and reload into a fresh GeometryDatabase
+        // 5. Save v2 .crane document (.smb bundle) and reload into a fresh GeometryDatabase
         const serializedBin = await db.serialize();
         expect(serializedBin.byteLength).toBeGreaterThan(16);
 
-        const docPath = path.join(tmpDir, 'model.plasticity');
+        const docPath = path.join(tmpDir, 'model.crane');
         const smbPath = `${docPath}.smb`;
-        const v2Json: PlasticityJSON = {
+        const v2Json: Crane3DJSON = {
             asset: { version: 2.0, schemaVersion: 2, kernel: 'smlib' },
             db: { uri: smbPath },
             viewports: [],
@@ -138,7 +138,7 @@ describe('Phase 2 MVP E2E modeling loop (T2.5)', () => {
         }
 
         // 6. Legacy v1 document rejection check
-        const v1Json = { asset: { version: 1.2 }, db: { uri: smbPath }, viewports: [], materials: [], nodes: [], groups: [], empties: [], images: [] } as PlasticityJSON;
-        await expect(PlasticityDocument.load(v1Json, loadedBin, {} as any)).rejects.toThrow(LegacyDocumentVersionError);
+        const v1Json = { asset: { version: 1.2 }, db: { uri: smbPath }, viewports: [], materials: [], nodes: [], groups: [], empties: [], images: [] } as Crane3DJSON;
+        await expect(Crane3DDocument.load(v1Json, loadedBin, {} as any)).rejects.toThrow(LegacyDocumentVersionError);
     });
 });

@@ -14,7 +14,7 @@ import { Empty, EmptyId, EmptyInfo } from "./Empties";
 import { Images } from "./Images";
 import { GroupId } from "./Groups";
 import { NodeKey, NodeTransform } from "./Nodes";
-import { EmptyJSON } from "./serialization/PlasticityDocument";
+import { EmptyJSON } from "./serialization/Crane3DDocument";
 import { PointSnap } from "./snaps/PointSnap";
 import { DisablableType } from "./TypeManager";
 

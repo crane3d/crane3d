@@ -84,7 +84,7 @@ export class CommandExecutor {
     private async execute(command: Command) {
         const { snaps, signals, registry, originator, history, selection, contours, db, meshCreator, copier, helpers } = this.editor;
         signals.commandStarted.dispatch(command);
-        const disposable = registry.add('plasticity-viewport', {
+        const disposable = registry.add('crane3d-viewport', {
             'command:finish': () => command.finish(),
             'command:abort': () => command.cancel(),
         });
@@ -150,7 +150,7 @@ export class CommandExecutor {
 
     private decorateBody(command: Command) {
         document.body.setAttribute("command", command.identifier);
-        const buttons = document.querySelectorAll(`plasticity-command[name=${command.identifier}] > div`);
+        const buttons = document.querySelectorAll(`crane3d-command[name=${command.identifier}] > div`);
         for (const button of Array.from(buttons)) {
             button.classList.add('active');
         }

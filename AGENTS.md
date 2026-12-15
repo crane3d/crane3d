@@ -33,7 +33,7 @@ crane3d/plasticity/
 │   ├── startup/              # Default keymaps, theme loader, user settings
 │   ├── visual_model/         # Three.js scene graph & visual representations of B-Rep topology (1:1 world units)
 │   └── css/ & img/           # Tailwind CSS styles, HDRIs, MatCaps
-├── dot-plasticity/           # Default user configuration files copied into build output (keymap.json, etc.)
+├── dot-crane3d/           # Default user configuration files copied into build output (keymap.json, etc.)
 ├── __tests__/ & __mocks__/   # Jest unit, analytical, invariant, E2E, stress (1,000-round) & perf suites
 ├── forge.config.js           # Electron Forge v7 packaging & prebuilt smlib.node protection
 ├── webpack.*.config.js       # Main & renderer Webpack 5 configurations
@@ -69,7 +69,7 @@ Always use **Yarn 3** (`.yarn/releases/yarn-3.1.1.cjs`) rather than `npm` or `pn
 - **Strict TypeScript (`5.9.3`)**: `noImplicitAny: true`, `strictFunctionTypes: true`, `isolatedModules: true`.
 - **Kernel Boundary**: Never import native `.node` addons directly outside `src/kernel/smlib/binding.ts`. Always program against `IKernel` (`getKernel()`) and `HandleRef` with explicit lifecycle management.
 - **Units**: SMLib operates in **1:1 world units** (no legacy scaling factor).
-- **Web Components + Preact**: UI components register custom elements (`customElements.define('plasticity-...', ...)`).
+- **Web Components + Preact**: UI components register custom elements (`customElements.define('crane3d-...', ...)`).
 - **Typed Arrays & Blobs**: Wrap `Buffer` / `Uint8Array` views explicitly when constructing Web `Blob` instances (`new Blob([new Uint8Array(data)])`).
 
 ### C++ Backend (`backends/smlib/`, `.clang-format`)

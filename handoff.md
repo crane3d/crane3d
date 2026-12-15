@@ -66,4 +66,4 @@
 2. **完整 Jest 测试套件**：
    - 补充 `license-key.json` 后运行 `yarn test` 完成全量几何与 jsdom 测试验证。
 3. **运行时 GUI 验证**：
-   - 在本机桌面环境中运行 `yarn start` 或启动打包产物 `out/plasticity-win32-x64/plasticity.exe`，确认 Electron 35 窗口、WebGL 视口与 `c3d.node` 交互正常。
+   - 在本机桌面环境中运行 `yarn start` 或启动打包产物 `out/crane3d-win32-x64/crane3d.exe`，确认 Electron 35 窗口、WebGL 视口与 `c3d.node` 交互正常。

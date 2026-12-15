@@ -19,14 +19,14 @@ export default (editor: Editor) => {
         render() {
             const tools = <div class={`flex items-center justify-start space-x-1 mt-7 z-40 ${isMac ? 'ml-[96px]' : 'ml-4'}`}>
                 <button class="no-drag p-1 rounded stroke-1 group text-neutral-300 hover:bg-neutral-700 hover:text-neutral-50 ring-1 ring-neutral-600 ring-opacity-5">
-                    <plasticity-icon name="file-menu"> </plasticity-icon>
-                    <plasticity-menu placement="bottom" trigger="onclick">
+                    <crane3d-icon name="file-menu"> </crane3d-icon>
+                    <crane3d-menu placement="bottom" trigger="onclick">
                         <div class="w-72 p-2 rounded-lg text-neutral-50 shadow-black/20 shadow-lg ring-1 ring-neutral-600 ring-opacity-5 overflow-clip backdrop-blur-xl bg-black/30">
                             <ol>
                                 <li class="hover:bg-white/20 px-5 py-2 rounded-lg" onClick={this.execute} data-command="file:new">
-                                    <plasticity-tooltip placement="right" command="file:new"></plasticity-tooltip>
+                                    <crane3d-tooltip placement="right" command="file:new"></crane3d-tooltip>
                                     <div class="flex">
-                                        <div class="py-4 pr-4"><plasticity-icon name="new"></plasticity-icon></div>
+                                        <div class="py-4 pr-4"><crane3d-icon name="new"></crane3d-icon></div>
                                         <div class="py-2">
                                             <a class="text-neutral-200 font-semibold text-sm block">New document</a>
                                             <div class="text-xs text-neutral-300">Start modeling in a empty file</div>
@@ -34,19 +34,19 @@ export default (editor: Editor) => {
                                     </div>
                                 </li>
                                 <li class="hover:bg-white/20 px-5 py-2 rounded-lg" onClick={this.execute} data-command="file:open">
-                                    <plasticity-tooltip placement="right" command="file:open"></plasticity-tooltip>
+                                    <crane3d-tooltip placement="right" command="file:open"></crane3d-tooltip>
                                     <div class="flex">
-                                        <div class="py-4 pr-4"><plasticity-icon name="import"></plasticity-icon></div>
+                                        <div class="py-4 pr-4"><crane3d-icon name="import"></crane3d-icon></div>
                                         <div class="py-2">
                                             <a class="text-neutral-200 font-semibold text-sm block">Open document</a>
-                                            <div class="text-xs text-neutral-300">Clear workspace and open .plasticity file</div>
+                                            <div class="text-xs text-neutral-300">Clear workspace and open .crane file</div>
                                         </div>
                                     </div>
                                 </li>
                                 <li class="hover:bg-white/20 px-5 py-2 rounded-lg" onClick={this.execute} data-command="file:import">
-                                    <plasticity-tooltip placement="right" command="file:import"></plasticity-tooltip>
+                                    <crane3d-tooltip placement="right" command="file:import"></crane3d-tooltip>
                                     <div class="flex">
-                                        <div class="py-4 pr-4"><plasticity-icon name="import"></plasticity-icon></div>
+                                        <div class="py-4 pr-4"><crane3d-icon name="import"></crane3d-icon></div>
                                         <div class="py-2">
                                             <a class="text-neutral-200 font-semibold text-sm block">Import document</a>
                                             <div class="text-xs text-neutral-300">Append PNG, STEP, etc.</div>
@@ -54,9 +54,9 @@ export default (editor: Editor) => {
                                     </div>
                                 </li>
                                 <li class="hover:bg-white/20 px-5 py-2 rounded-lg" onClick={this.execute} data-command="file:save-as">
-                                    <plasticity-tooltip placement="right" command="file:save-as"></plasticity-tooltip>
+                                    <crane3d-tooltip placement="right" command="file:save-as"></crane3d-tooltip>
                                     <div class="flex">
-                                        <div class="py-4 pr-4"><plasticity-icon name="export"></plasticity-icon></div>
+                                        <div class="py-4 pr-4"><crane3d-icon name="export"></crane3d-icon></div>
                                         <div class="py-2">
                                             <a class="text-neutral-200 font-semibold text-sm block">Export document</a>
                                             <div class="text-xs text-neutral-300">Save/Export OBJ, STEP, etc.</div>
@@ -65,13 +65,13 @@ export default (editor: Editor) => {
                                 </li>
                             </ol>
                         </div>
-                    </plasticity-menu>
+                    </crane3d-menu>
                 </button>
                 <button class="no-drag p-1 rounded stroke-1 group text-neutral-300 hover:bg-neutral-700 hover:text-neutral-50" tabIndex={-1} data-command="preferences:settings">
-                    <plasticity-icon name="settings-menu"></plasticity-icon>
-                    <plasticity-menu placement="bottom" trigger="onclick">
+                    <crane3d-icon name="settings-menu"></crane3d-icon>
+                    <crane3d-menu placement="bottom" trigger="onclick">
                         <div class="w-72 p-2 rounded-lg text-neutral-50 shadow-black/20 shadow-lg ring-1 ring-neutral-600 ring-opacity-5 overflow-clip backdrop-blur-xl bg-black/30">
-                            <div class="text-center p-2 text-neutral-200 text-xs">Plasticity {APP_VERSION}</div>
+                            <div class="text-center p-2 text-neutral-200 text-xs">Crane3D {APP_VERSION}</div>
                             <div class="text-center p-2 text-neutral-200 font-semibold text-sm block">Orbit Settings</div>
                             <ol>
                                 <li class="hover:bg-white/20 px-5 py-2 rounded-lg" onClick={this.execute} data-command="settings:orbit-controls:set-default">
@@ -94,19 +94,19 @@ export default (editor: Editor) => {
                                 </li>
                             </ol>
                         </div>
-                    </plasticity-menu>
+                    </crane3d-menu>
                 </button>
             </div>;
 
             const windowButtons = <div class="flex flex-row justify-start items-center space-x-1">
                 <button class="no-drag p-4 h-10 group hover:bg-neutral-600 fill-neutral-300 hover:fill-neutral-50" tabIndex={-1} onClick={e => ipcRenderer.send('window-event', 'window-minimize')}>
-                    <plasticity-icon name="minimize"></plasticity-icon>
+                    <crane3d-icon name="minimize"></crane3d-icon>
                 </button>
                 <button class="no-drag p-4 h-10 group hover:bg-neutral-600 fill-neutral-300 hover:fill-neutral-50" tabIndex={-1} onClick={e => ipcRenderer.send('window-event', 'window-maximize')}>
-                    <plasticity-icon name="maximize"></plasticity-icon>
+                    <crane3d-icon name="maximize"></crane3d-icon>
                 </button>
                 <button class="no-drag p-4 h-10 group hover:bg-neutral-600 fill-neutral-300 hover:fill-neutral-50" tabIndex={-1} onClick={e => ipcRenderer.send('window-event', 'window-close')}>
-                    <plasticity-icon name="close"></plasticity-icon>
+                    <crane3d-icon name="close"></crane3d-icon>
                 </button>
             </div>;
 
@@ -131,5 +131,5 @@ export default (editor: Editor) => {
             element.dispatchEvent(new CustomEvent('closeMenu', { bubbles: true }));
         }
     }
-    customElements.define('plasticity-titlebar', TitleBar);
+    customElements.define('crane3d-titlebar', TitleBar);
 }

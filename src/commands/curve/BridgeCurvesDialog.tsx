@@ -20,13 +20,13 @@ export class BridgeCurvesDialog extends AbstractDialog<BridgeCurvesParams> {
                     <li>
                         <label for="t1">t1</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="t1" enabled={type === gk.ConnectingType.Fillet || type === gk.ConnectingType.Bridge || type === gk.ConnectingType.Spline} value={t1} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="t1" enabled={type === gk.ConnectingType.Fillet || type === gk.ConnectingType.Bridge || type === gk.ConnectingType.Spline} value={t1} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                     <li>
                         <label for="t2">t2</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="t2" enabled={type === gk.ConnectingType.Fillet || type === gk.ConnectingType.Bridge || type === gk.ConnectingType.Spline} value={t2} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="t2" enabled={type === gk.ConnectingType.Fillet || type === gk.ConnectingType.Bridge || type === gk.ConnectingType.Spline} value={t2} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                     <li>
@@ -55,13 +55,13 @@ export class BridgeCurvesDialog extends AbstractDialog<BridgeCurvesParams> {
                     <li class={type === gk.ConnectingType.Bridge ? 'disabled' : ''}>
                         <label for="tension1">Tension 1</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="tension1" enabled={type === gk.ConnectingType.Spline} value={tension1} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="tension1" enabled={type === gk.ConnectingType.Spline} value={tension1} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                     <li class={type === gk.ConnectingType.Bridge ? 'disabled' : ''}>
                         <label for="tension2">Tension 2</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="tension2" enabled={type === gk.ConnectingType.Spline} value={tension2} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="tension2" enabled={type === gk.ConnectingType.Spline} value={tension2} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                     <li class={type === gk.ConnectingType.Bridge ? 'disabled' : ''}>
@@ -93,4 +93,4 @@ export class BridgeCurvesDialog extends AbstractDialog<BridgeCurvesParams> {
                 </ul></>, this);
     }
 }
-customElements.define('plasticity-bridge-curves-dialog', BridgeCurvesDialog);
+customElements.define('crane3d-bridge-curves-dialog', BridgeCurvesDialog);

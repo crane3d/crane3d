@@ -16,20 +16,20 @@ export class EditCylinderDialog extends AbstractDialog<EditCylinderParams> {
         render(
             <>
                 <ol>
-                    <plasticity-prompt name="Select target bodies" description="to cut or join into"></plasticity-prompt>
+                    <crane3d-prompt name="Select target bodies" description="to cut or join into"></crane3d-prompt>
                 </ol>
 
                 <ul>
                     <li>
                         <label for="radius">Radius</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="radius" value={radius} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="radius" value={radius} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                     <li>
                         <label for="height">Height</label>
                         <div class="fields">
-                            <plasticity-number-scrubber name="height" value={height} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="height" value={height} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
 

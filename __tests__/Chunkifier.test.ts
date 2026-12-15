@@ -13,12 +13,12 @@ import { EditorOriginator } from '../src/editor/History';
 import { Images } from '../src/editor/Images';
 import MaterialDatabase from '../src/editor/MaterialDatabase';
 import { Scene } from '../src/editor/Scene';
-import { PlasticityDocument } from '../src/editor/serialization/PlasticityDocument';
+import { Crane3DDocument } from '../src/editor/serialization/Crane3DDocument';
 import { Chunkifier } from '../src/editor/serialization/Chunkifier';
 import * as visual from '../src/visual_model/VisualModel';
 import './matchers';
 
-describe(PlasticityDocument, () => {
+describe(Crane3DDocument, () => {
     let originator: EditorOriginator;
     let db: GeometryDatabase;
     let empties: Empties;
@@ -57,13 +57,13 @@ describe(PlasticityDocument, () => {
         box2 = await makeBox2.commit() as visual.Solid;
     });
 
-    const dir = path.join(os.tmpdir(), 'plasticity');
+    const dir = path.join(os.tmpdir(), 'crane3d');
 
     test("serialize & deserialize items", async () => {
-        const save = new PlasticityDocument(originator);
-        const filename = path.join(dir, 'test1.plasticity');
+        const save = new Crane3DDocument(originator);
+        const filename = path.join(dir, 'test1.crane');
         const before = await save.serialize(filename);
-        const chunkifier = new Chunkifier('plasticity', 1, before.json, before.geometry);
+        const chunkifier = new Chunkifier('crane3d', 1, before.json, before.geometry);
         const data = chunkifier.serialize();
         const after = Chunkifier.load(data);
     });

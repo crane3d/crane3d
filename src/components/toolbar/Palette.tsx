@@ -44,8 +44,8 @@ export default (editor: Editor) => {
             render(
                 <div class="p-2 cursor-pointer bg-neutral-800 text-neutral-200 hover:bg-accent-500 hover:text-accent-100"
                     onClick={this.execute} >
-                    <plasticity-icon name={name}></plasticity-icon>
-                    {tooltip !== undefined && <plasticity-tooltip command={`command:${command.identifier}`} placement={this.tooltipPlacement}>{tooltip}</plasticity-tooltip>}
+                    <crane3d-icon name={name}></crane3d-icon>
+                    {tooltip !== undefined && <crane3d-tooltip command={`command:${command.identifier}`} placement={this.tooltipPlacement}>{tooltip}</crane3d-tooltip>}
                 </div >, this);
         }
 
@@ -56,7 +56,7 @@ export default (editor: Editor) => {
             editor.enqueue(new klass(editor));
         }
     }
-    customElements.define('plasticity-command', CommandButton);
+    customElements.define('crane3d-command', CommandButton);
 
     type ButtonGroupState = { tag: 'none' } | { tag: 'down', downEvent: PointerEvent, disposable: CompositeDisposable } | { tag: 'open', downEvent: PointerEvent, disposable: CompositeDisposable };
     class ButtonGroup extends HTMLElement {
@@ -176,7 +176,7 @@ export default (editor: Editor) => {
             }
         }
     }
-    customElements.define('plasticity-button-group', ButtonGroup);
+    customElements.define('crane3d-button-group', ButtonGroup);
 
     class Palette extends HTMLElement {
         connectedCallback() { this.render() }
@@ -185,46 +185,46 @@ export default (editor: Editor) => {
             return render(
                 <div class="flex absolute right-2 top-1/2 z-40 flex-col space-y-2 -translate-y-1/2">
                     <section class="flex flex-col space-y-0.5">
-                        <plasticity-command name="line" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                        <plasticity-command name="curve" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                        <plasticity-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
-                            <plasticity-command name="center-circle" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                            <plasticity-command name="two-point-circle" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                            <plasticity-command name="three-point-circle" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                        </plasticity-button-group>
-                        <plasticity-command name="polygon"></plasticity-command>
-                        <plasticity-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
-                            <plasticity-command name="corner-rectangle" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                            <plasticity-command name="center-rectangle" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                            <plasticity-command name="three-point-rectangle" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                        </plasticity-button-group>
-                        <plasticity-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
-                            <plasticity-command name="three-point-arc" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                            <plasticity-command name="center-point-arc" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                        </plasticity-button-group>
-                        <plasticity-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
-                            <plasticity-command name="center-ellipse" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                            <plasticity-command name="three-point-ellipse" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                        </plasticity-button-group>
-                        <plasticity-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
-                            <plasticity-command name="spiral" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                            <plasticity-command name="character-curve" class="first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                        </plasticity-button-group>
-                        <plasticity-command name="trim" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                        <plasticity-command name="bridge-curves" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
+                        <crane3d-command name="line" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        <crane3d-command name="curve" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                            <crane3d-command name="center-circle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                            <crane3d-command name="two-point-circle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                            <crane3d-command name="three-point-circle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        </crane3d-button-group>
+                        <crane3d-command name="polygon"></crane3d-command>
+                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                            <crane3d-command name="corner-rectangle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                            <crane3d-command name="center-rectangle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                            <crane3d-command name="three-point-rectangle" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        </crane3d-button-group>
+                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                            <crane3d-command name="three-point-arc" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                            <crane3d-command name="center-point-arc" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        </crane3d-button-group>
+                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                            <crane3d-command name="center-ellipse" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                            <crane3d-command name="three-point-ellipse" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        </crane3d-button-group>
+                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                            <crane3d-command name="spiral" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                            <crane3d-command name="character-curve" class="first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        </crane3d-button-group>
+                        <crane3d-command name="trim" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        <crane3d-command name="bridge-curves" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                     </section>
                     <section class="flex flex-col space-y-0.5">
-                        <plasticity-command name="sphere" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                        <plasticity-command name="cylinder" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
-                        <plasticity-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
-                            <plasticity-command name="corner-box"></plasticity-command>
-                            <plasticity-command name="center-box"></plasticity-command>
-                            <plasticity-command name="three-point-box"></plasticity-command>
-                        </plasticity-button-group>
-                        <plasticity-command name="slot" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></plasticity-command>
+                        <crane3d-command name="sphere" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        <crane3d-command name="cylinder" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
+                        <crane3d-button-group class="shadow-lg first:rounded-t last:rounded-b overflow-clip">
+                            <crane3d-command name="corner-box"></crane3d-command>
+                            <crane3d-command name="center-box"></crane3d-command>
+                            <crane3d-command name="three-point-box"></crane3d-command>
+                        </crane3d-button-group>
+                        <crane3d-command name="slot" class="shadow-lg first:rounded-t last:rounded-b overflow-clip"></crane3d-command>
                     </section>
                 </div>, this);
         }
     }
-    customElements.define('plasticity-palette', Palette);
+    customElements.define('crane3d-palette', Palette);
 }

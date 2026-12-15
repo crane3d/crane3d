@@ -21,7 +21,7 @@ export class MultilineDialog extends AbstractDialog<MultilineParams> {
                         <label for="radius">Radius</label>
 
                         <div class="fields">
-                            <plasticity-number-scrubber name="radius" value={radius} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></plasticity-number-scrubber>
+                            <crane3d-number-scrubber name="radius" value={radius} min={0} onchange={this.onChange} onscrub={this.onChange} onfinish={this.onChange}></crane3d-number-scrubber>
                         </div>
                     </li>
                     <li>
@@ -48,4 +48,4 @@ export class MultilineDialog extends AbstractDialog<MultilineParams> {
             </>, this);
     }
 }
-customElements.define('plasticity-multiline-dialog', MultilineDialog);
+customElements.define('crane3d-multiline-dialog', MultilineDialog);

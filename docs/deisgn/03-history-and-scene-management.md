@@ -1,13 +1,13 @@
 # 03. 历史撤销系统与场景层级管理 (History & Scene Management)
 
 > 对齐 DeepWiki 章节：`History and Undo System`, `Scene Management`  
-> 核心源码：`src/editor/History.ts`, `src/editor/Scene.ts`, `src/editor/Groups.ts`, `src/editor/Nodes.ts`, `src/editor/serialization/PlasticityDocument.ts`
+> 核心源码：`src/editor/History.ts`, `src/editor/Scene.ts`, `src/editor/Groups.ts`, `src/editor/Nodes.ts`, `src/editor/serialization/Crane3DDocument.ts`
 
 ---
 
 ## 1. 历史与撤销系统 (`src/editor/History.ts`)
 
-Plasticity 采用 **Memento（备忘录）模式** 实现全状态快照式的撤销（Undo）与重做（Redo），并复用同一套 `Memento` 结构完成 `.plasticity` 项目文件的保存与加载。
+Crane3D 采用 **Memento（备忘录）模式** 实现全状态快照式的撤销（Undo）与重做（Redo），并复用同一套 `Memento` 结构完成 `.crane` 项目文件的保存与加载。
 
 ### 1.1 Memento 聚合层级
 `EditorOriginator` 负责遍历所有实现了 `MementoOriginator` 接口的子系统，收集并组装完整的不可变 `Memento` 快照：
@@ -61,10 +61,10 @@ classDiagram
 
 ## 2. 文档序列化与分块存储 (`src/editor/serialization/`)
 
-* **`PlasticityDocument.ts` & `Chunkifier.ts`**：
+* **`Crane3DDocument.ts` & `Chunkifier.ts`**：
   * **保存 (`serialize`)**：通过 `EditorOriginator.saveToMemento()` 抓取全量状态，将 C3D 几何体序列化为原生二进制流块，将场景层级、材质、图层、名称与视图设置序列化为 JSON 块，由 `Chunkifier` 封装为分块文件。
   * **加载 (`load`)**：解析分块数据，重建 C3D 实体与 `VisualModel` 实例，再通过 `originator.restoreFromMemento()` 精确还原历史快照与场景树。
-* **`Backup.ts` & `TempDir.ts`**：定时在临时目录写入 `backup.<env>.plasticity`，支持异常退出后的自动现场恢复。
+* **`Backup.ts` & `TempDir.ts`**：定时在临时目录写入 `backup.<env>.crane`，支持异常退出后的自动现场恢复。
 
 ---
 

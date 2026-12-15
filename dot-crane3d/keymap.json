@@ -1,4 +1,4 @@
-// For the purpose of keybindings, it's important to understand that plasticity can be in three states:
+// For the purpose of keybindings, it's important to understand that crane3d can be in three states:
 // 1. When no command is running
 // 2. When a command, like fillet is running
 // 3. When a command is running AND you're actively using the gizmo (like dragging a handle)

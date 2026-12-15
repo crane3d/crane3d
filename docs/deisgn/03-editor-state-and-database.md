@@ -54,8 +54,8 @@ EditorOriginator
 
 ## 5. 文件序列化与自动备份 (`src/editor/serialization/`)
 
-* **二进制分块格式 (`Chunkifier.ts` & `PlasticityDocument.ts`)**：
-  * `.plasticity` 文件采用自定义二进制分块容器（Magic Header + Version + JSON 元数据块 + C3D 原生二进制几何流块）。
+* **二进制分块格式 (`Chunkifier.ts` & `Crane3DDocument.ts`)**：
+  * `.crane` 文件采用自定义二进制分块容器（Magic Header + Version + JSON 元数据块 + C3D 原生二进制几何流块）。
   * JSON 块存储名称、材质、图层、分组、相机与辅助信息；C3D 块直接调用 C3D 内核的流式序列化接口保存精确 NURBS 拓扑。
 * **外部格式导入导出 (`ImporterExporter.ts`)**：支持 STEP、IGES、SAT、OBJ、STL 等工业 CAD 与网格格式互操作。
-* **崩溃恢复 (`Backup.ts` & `TempDir.ts`)**：定期在系统临时目录写入 `backup.<env>.plasticity`，异常退出后重启可自动恢复工作现场。
+* **崩溃恢复 (`Backup.ts` & `TempDir.ts`)**：定期在系统临时目录写入 `backup.<env>.crane`，异常退出后重启可自动恢复工作现场。

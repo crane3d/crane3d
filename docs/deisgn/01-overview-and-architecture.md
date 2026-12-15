@@ -2,7 +2,7 @@
 
 ## 1. 项目定位与技术选型
 
-Plasticity（现作为 **Crane3D** 的上游基线）是一款面向工业设计与硬表面建模的 NURBS / B-Rep 桌面 CAD 软件，核心设计理念是**以艺术家友好的直接建模交互驱动工业级 C3D 实体几何内核**。
+Crane3D（现作为 **Crane3D** 的上游基线）是一款面向工业设计与硬表面建模的 NURBS / B-Rep 桌面 CAD 软件，核心设计理念是**以艺术家友好的直接建模交互驱动工业级 C3D 实体几何内核**。
 
 | 架构层次 | 核心技术 | 职责边界 |
 | :--- | :--- | :--- |
@@ -11,7 +11,7 @@ Plasticity（现作为 **Crane3D** 的上游基线）是一款面向工业设计
 | **状态与模型层** | TypeScript (`^5.9.3`) + `signals` | `Editor` 中央协调器、`GeometryDatabase`、拓扑选区、撤销/重做栈 |
 | **交互与命令层** | 可取消异步流 (`CancellablePromise`) + `GeometryFactory` | 多步骤拾取状态机、实时参数预览、3D Gizmo 操纵器 |
 | **三维渲染层** | Three.js (`^0.140.0`) | 实体/面/边/顶点可视化代理、射线与框选加速、MatCap/HDRI 材质与轮廓后处理 |
-| **界面与快捷键层** | Preact (`^10.29.8`) Web Components + Tailwind CSS + `atom-keymap-plasticity` | 无框架侵入的自定义元素 UI、动态命令面板、上下文快捷键映射 |
+| **界面与快捷键层** | Preact (`^10.29.8`) Web Components + Tailwind CSS + `atom-keymap-crane3d` | 无框架侵入的自定义元素 UI、动态命令面板、上下文快捷键映射 |
 
 ---
 
@@ -19,9 +19,9 @@ Plasticity（现作为 **Crane3D** 的上游基线）是一款面向工业设计
 
 ### 2.1 Electron 主进程 (`src/index.ts`)
 1. 启动 `crashReporter`（Backtrace minidump 上报）。
-2. 初始化 `@electron/remote/main` 并创建主窗口（隐藏原生标题栏，集成自定义 `<plasticity-titlebar>`）。
+2. 初始化 `@electron/remote/main` 并创建主窗口（隐藏原生标题栏，集成自定义 `<crane3d-titlebar>`）。
 3. 通过 `buildMenu(mainWindow)` (`src/Menu.ts`) 注册原生菜单（支持切换 Blender / Moi3D / Maya / Fusion360 等 `OrbitMode` 导航习惯）。
-4. 将 `dot-plasticity/` 默认配置目录随 `webpack.main.config.js` 的 `CopyPlugin` 复制到产物目录。
+4. 将 `dot-crane3d/` 默认配置目录随 `webpack.main.config.js` 的 `CopyPlugin` 复制到产物目录。
 
 ### 2.2 渲染进程装配 (`src/renderer.ts` & `src/editor/Editor.ts`)
 渲染进程是整个 CAD 引擎的运行主体，启动按以下顺序装配依赖：
@@ -41,7 +41,7 @@ renderer.ts
  │    └── History             (基于 Memento 模式的 Undo/Redo 栈)
  ├── 3. 注册所有建模命令 (GeometryCommands.ts -> CommandRegistrar)
  ├── 4. 加载默认快捷键与自定义 keymap.json
- └── 5. 挂载 Preact 根视图与 Web Components (<plasticity-viewport>, <plasticity-toolbar>, <plasticity-outliner> 等)
+ └── 5. 挂载 Preact 根视图与 Web Components (<crane3d-viewport>, <crane3d-toolbar>, <crane3d-outliner> 等)
 ```
 
 ---

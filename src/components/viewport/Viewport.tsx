@@ -722,7 +722,7 @@ export default (editor: Editor) => {
         }
     }
 
-    customElements.define('plasticity-viewport', ViewportElement);
+    customElements.define('crane3d-viewport', ViewportElement);
 }
 
 function makeRenderTarget(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {

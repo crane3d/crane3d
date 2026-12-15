@@ -13,7 +13,7 @@ export class TrimDialog extends AbstractDialog<{}> {
         render(
             <>
                 <ol>
-                    <plasticity-prompt name="Select curve segments" description="to trim away"></plasticity-prompt>
+                    <crane3d-prompt name="Select curve segments" description="to trim away"></crane3d-prompt>
                 </ol>
             </>, this);
     }

@@ -29,7 +29,7 @@
 flowchart LR
     A["generate/api.mjs<br>(仅含 vendor/c3d 时)"] -->|"yarn generate"| B["lib/c3d/<br>(C++ 绑定与 TS 枚举)"]
     B -->|"yarn rebuild"| C["build/Release/c3d.node"]
-    D["src/index.ts"] -->|"webpack.main.config.js"| E["Main Bundle + dot-plasticity/"]
+    D["src/index.ts"] -->|"webpack.main.config.js"| E["Main Bundle + dot-crane3d/"]
     F["src/renderer.ts"] -->|"webpack.renderer.config.js"| G["Renderer Bundle + CSS/HDRI/MatCap"]
     C & E & G -->|"electron-forge package/make"| H["跨平台桌面分发产物 (out/)"]
 ```

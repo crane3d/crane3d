@@ -37,7 +37,7 @@
 ## 一、总体架构与目录树
 
 ```text
-plasticity/
+crane3d/
 ├── external/                           # [外部库] 第三方 C++ 源码（M0.1 从 vendor/ 迁移）
 │   └── usd-brep/                       #   NVIDIA usd-brep (SMLib + SM_API)
 ├── backends/                           # [纯 C++] 与 src/ 平级，仅含 C++/CMake，产出 build/Release/smlib.node
@@ -779,18 +779,18 @@ private:
 - **前置条件**：`T2.4` 通过。
 - **必读文件**：
   - `external/usd-brep/source/SM_API/inc/SmApiImportExport.h`
-  - `src/editor/serialization/PlasticityDocument.ts`
+  - `src/editor/serialization/Crane3DDocument.ts`
   - `src/editor/serialization/Chunkifier.ts`
   - `src/editor/serialization/Backup.ts`
   - `src/editor/Clipboard.ts`
 - **新建/修改文件**：
   - 新建 `backends/smlib/src/ops_io.h` & `ops_io.cc`（通过临时文件或内存流封装 `SmApiWriteBrepToFile` / `SmApiReadBrepFromFile`，以 V8 托管 `Uint8Array` 返回，同时支持序列化/反序列化该实体的 `topologyIdTable`）
   - 新建 `src/kernel/smlib/io.ts`
-  - 修改 `src/editor/serialization/PlasticityDocument.ts`（支持 `schemaVersion: 2, kernel: 'smlib'`，保存 `.smb` Chunk + 拓扑 ID 表；打开 v1 旧档时给出明确提示）
+  - 修改 `src/editor/serialization/Crane3DDocument.ts`（支持 `schemaVersion: 2, kernel: 'smlib'`，保存 `.smb` Chunk + 拓扑 ID 表；打开 v1 旧档时给出明确提示）
   - 修改 `src/editor/Clipboard.ts`（改为基于 `cloneHandle` / `serializeToSmb`）
 - **验证命令与完成标准**：
   - 新增 `__tests__/kernel/invariants/serialization-roundtrip.test.ts`：复杂布尔实体 → `serializeToSmb` → `disposeHandle` → `deserializeFromSmb` → 校验体积、面数、包围盒、全部 `faceId` 严格一致。
-  - 跑通完整 MVP 端到端集成测试（创建 → 拉伸 → 布尔 → 选面 → 复制粘贴 → 撤销重做 → 保存 `.plasticity` → 重载验证）。
+  - 跑通完整 MVP 端到端集成测试（创建 → 拉伸 → 布尔 → 选面 → 复制粘贴 → 撤销重做 → 保存 `.crane` → 重载验证）。
 
 ---
 

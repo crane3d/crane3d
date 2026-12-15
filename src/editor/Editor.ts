@@ -136,7 +136,7 @@ export class Editor {
         const { filePaths } = await ipcRenderer.invoke('show-open-dialog', {
             properties: ['openFile'],
             filters: [
-                { name: 'Plasticity files', extensions: ['plasticity'] },
+                { name: 'Crane3D files', extensions: ['crane'] },
             ]
         });
         const filePath = filePaths[0];
@@ -168,7 +168,7 @@ export class Editor {
     async export() {
         const { canceled, filePath } = await ipcRenderer.invoke('show-save-dialog', {
             filters: [
-                { name: 'Plasticity files', extensions: ['plasticity'] },
+                { name: 'Crane3D files', extensions: ['crane'] },
                 { name: 'SMLib files', extensions: ['smb'] },
                 { name: 'STEP files', extensions: ['stp', 'step'] },
                 { name: 'IGES files', extensions: ['igs', 'iges'] },

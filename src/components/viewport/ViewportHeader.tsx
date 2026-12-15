@@ -54,8 +54,8 @@ export default (editor: Editor) => {
                                     onClick={e => this.onClick(e, SelectionMode.ControlPoint)}
                                 />
                                 <label for={`control-point_${uid}`} class="block p-2 shadow-lg transform cursor-pointer group-first:rounded-l group-last:rounded-r bg-neutral-800 peer-checked:bg-accent-600 peer-checked:hover:bg-accent-700 text-accent-200 hover:text-accent-100 hover:bg-accent-600">
-                                    <plasticity-icon name='control-point'></plasticity-icon>
-                                    <plasticity-tooltip placement="bottom" command="selection:mode:set:control-point">Control-Point select</plasticity-tooltip>
+                                    <crane3d-icon name='control-point'></crane3d-icon>
+                                    <crane3d-tooltip placement="bottom" command="selection:mode:set:control-point">Control-Point select</crane3d-tooltip>
                                 </label>
                             </li>
 
@@ -64,8 +64,8 @@ export default (editor: Editor) => {
                                     onClick={e => this.onClick(e, SelectionMode.CurveEdge, SelectionMode.Curve)}
                                 />
                                 <label for={`edge_${uid}`} class="block p-2 shadow-lg transform cursor-pointer group-first:rounded-l group-last:rounded-r bg-neutral-800 peer-checked:bg-accent-600 peer-checked:hover:bg-accent-700 text-accent-200 hover:text-accent-100 hover:bg-accent-600">
-                                    <plasticity-icon name='edge'></plasticity-icon>
-                                    <plasticity-tooltip placement="bottom" command="selection:mode:set:edge">Edge select</plasticity-tooltip>
+                                    <crane3d-icon name='edge'></crane3d-icon>
+                                    <crane3d-tooltip placement="bottom" command="selection:mode:set:edge">Edge select</crane3d-tooltip>
                                 </label>
                             </li>
 
@@ -74,8 +74,8 @@ export default (editor: Editor) => {
                                     onClick={e => this.onClick(e, SelectionMode.Face, SelectionMode.Region)}
                                 />
                                 <label for={`face_${uid}`} class="block p-2 shadow-lg transform cursor-pointer group-first:rounded-l group-last:rounded-r bg-neutral-800 peer-checked:bg-accent-600 peer-checked:hover:bg-accent-700 text-accent-200 hover:text-accent-100 hover:bg-accent-600">
-                                    <plasticity-icon name='face'></plasticity-icon>
-                                    <plasticity-tooltip placement="bottom" command="selection:mode:set:face">Face select</plasticity-tooltip>
+                                    <crane3d-icon name='face'></crane3d-icon>
+                                    <crane3d-tooltip placement="bottom" command="selection:mode:set:face">Face select</crane3d-tooltip>
                                 </label>
                             </li>
 
@@ -84,8 +84,8 @@ export default (editor: Editor) => {
                                     onClick={e => this.onClick(e, SelectionMode.Solid, SelectionMode.Empty)}
                                 />
                                 <label for={`solid_${uid}`} class="block p-2 shadow-lg transform cursor-pointer group-first:rounded-l group-last:rounded-r bg-neutral-800 peer-checked:bg-accent-600 peer-checked:hover:bg-accent-700 text-accent-200 hover:text-accent-100 hover:bg-accent-600">
-                                    <plasticity-icon name='solid'></plasticity-icon>
-                                    <plasticity-tooltip placement="bottom" command="selection:mode:set:solid">Solid select</plasticity-tooltip>
+                                    <crane3d-icon name='solid'></crane3d-icon>
+                                    <crane3d-tooltip placement="bottom" command="selection:mode:set:solid">Solid select</crane3d-tooltip>
                                 </label>
                             </li>
                         </ol>
@@ -100,15 +100,15 @@ export default (editor: Editor) => {
                                     for={`ortho_${uid}`}
                                     class="block p-2 shadow-lg transform cursor-pointer group-first:rounded-l group-last:rounded-r bg-neutral-800 peer-checked:bg-accent-600 peer-checked:hover:bg-accent-700 text-accent-200 hover:text-accent-100 hover:bg-accent-600"
                                 >
-                                    <plasticity-icon key={viewport.camera.isOrthographicCamera ? 'orthographic-view' : 'perspective-view'} name={viewport.camera.isOrthographicCamera ? 'orthographic-view' : 'perspective-view'}></plasticity-icon>
-                                    <plasticity-tooltip placement="bottom" command="viewport:toggle-orthographic">Perspective/Orthographic</plasticity-tooltip>
-                                    <plasticity-menu placement="bottom">
+                                    <crane3d-icon key={viewport.camera.isOrthographicCamera ? 'orthographic-view' : 'perspective-view'} name={viewport.camera.isOrthographicCamera ? 'orthographic-view' : 'perspective-view'}></crane3d-icon>
+                                    <crane3d-tooltip placement="bottom" command="viewport:toggle-orthographic">Perspective/Orthographic</crane3d-tooltip>
+                                    <crane3d-menu placement="bottom">
                                         <div class="w-60 border-[0.5px] rounded-lg text-neutral-50 bg-neutral-900 border-neutral-800 shadow-black/20 shadow-md">
                                             <ul>
                                                 <li>
                                                     <label for="fov">FOV</label>
                                                     <div class="fields">
-                                                        <plasticity-number-scrubber
+                                                        <crane3d-number-scrubber
                                                             name="fov"
                                                             precision={1}
                                                             min={1}
@@ -117,12 +117,12 @@ export default (editor: Editor) => {
                                                             onscrub={e => viewport.fov = e.value}
                                                             onchange={e => viewport.fov = e.value}
                                                             onfinish={() => { }}
-                                                        ></plasticity-number-scrubber>
+                                                        ></crane3d-number-scrubber>
                                                     </div>
                                                 </li>
                                             </ul>
                                         </div>
-                                    </plasticity-menu>
+                                    </crane3d-menu>
                                 </label>
                             </li>
 
@@ -131,8 +131,8 @@ export default (editor: Editor) => {
                                     onClick={e => viewport.toggleOverlays()}
                                 />
                                 <label for={`overlays_${uid}`} class="block p-2 shadow-lg transform cursor-pointer group-first:rounded-l group-last:rounded-r bg-neutral-800 peer-checked:bg-accent-600 peer-checked:hover:bg-accent-700 text-accent-200 hover:text-accent-100 hover:bg-accent-600">
-                                    <plasticity-icon name='overlays'></plasticity-icon>
-                                    <plasticity-tooltip placement="bottom" command="viewport:toggle-overlays">Toggle overlays</plasticity-tooltip>
+                                    <crane3d-icon name='overlays'></crane3d-icon>
+                                    <crane3d-tooltip placement="bottom" command="viewport:toggle-overlays">Toggle overlays</crane3d-tooltip>
                                 </label>
                             </li>
 
@@ -141,8 +141,8 @@ export default (editor: Editor) => {
                                     onClick={e => viewport.toggleXRay()}
                                 />
                                 <label for={`xray_${uid}`} class="block p-2 shadow-lg transform cursor-pointer group-first:rounded-l group-last:rounded-r bg-neutral-800 peer-checked:bg-accent-600 peer-checked:hover:bg-accent-700 text-accent-200 hover:text-accent-100 hover:bg-accent-600">
-                                    <plasticity-icon name='xray'></plasticity-icon>
-                                    <plasticity-tooltip placement="bottom" command="viewport:toggle-x-ray">Toggle X-Ray mode</plasticity-tooltip>
+                                    <crane3d-icon name='xray'></crane3d-icon>
+                                    <crane3d-tooltip placement="bottom" command="viewport:toggle-x-ray">Toggle X-Ray mode</crane3d-tooltip>
                                 </label>
                             </li>
 
@@ -151,9 +151,9 @@ export default (editor: Editor) => {
                                     onClick={e => viewport.isRenderMode = !viewport.isRenderMode}
                                 />
                                 <label for={`render-mode_${uid}`} class="block p-2 shadow-lg transform cursor-pointer group-first:rounded-l group-last:rounded-r bg-neutral-800 peer-checked:bg-accent-600 peer-checked:hover:bg-accent-700 text-accent-200 hover:text-accent-100 hover:bg-accent-600">
-                                    <plasticity-icon name='render-mode'></plasticity-icon>
-                                    <plasticity-tooltip placement="bottom" command="viewport:toggle-render-mode">Toggle render mode</plasticity-tooltip>
-                                    <plasticity-menu placement="bottom">
+                                    <crane3d-icon name='render-mode'></crane3d-icon>
+                                    <crane3d-tooltip placement="bottom" command="viewport:toggle-render-mode">Toggle render mode</crane3d-tooltip>
+                                    <crane3d-menu placement="bottom">
                                         <div class="min-w-60 border-[0.5px] rounded-lg text-neutral-50 bg-neutral-900 border-neutral-800 shadow-black/20 shadow-md">
                                             <ul>
                                                 {!viewport.isRenderMode &&
@@ -187,7 +187,7 @@ export default (editor: Editor) => {
                                                 </li>
                                             </ul>
                                         </div>
-                                    </plasticity-menu>
+                                    </crane3d-menu>
                                 </label>
                             </li>
 
@@ -199,7 +199,7 @@ export default (editor: Editor) => {
                                 <div class="p-1 text-xs text-neutral-300 group-hover:text-neutral-100">{constructionPlane.isTemp ? "Temporary" : constructionPlane.name}</div>
                                 {constructionPlane.isTemp &&
                                     <button class="p-1 rounded group text-neutral-300">
-                                        <plasticity-icon name="save"></plasticity-icon>
+                                        <crane3d-icon name="save"></crane3d-icon>
                                     </button>
                                 }
                             </div>
@@ -219,5 +219,5 @@ export default (editor: Editor) => {
         }
     }
 
-    customElements.define('plasticity-viewport-header', Header);
+    customElements.define('crane3d-viewport-header', Header);
 }

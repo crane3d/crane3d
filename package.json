@@ -1,8 +1,8 @@
 {
-    "name": "plasticity",
-    "productName": "plasticity",
+    "name": "crane3d",
+    "productName": "Crane3D",
     "version": "0.6.30",
-    "description": "Plasticity",
+    "description": "Crane3D",
     "main": ".webpack/main",
     "scripts": {
         "echo-version": "echo $npm_package_version",

@@ -1,4 +1,4 @@
-# Plasticity / Crane3D 架构与设计文档索引
+# Crane3D 架构与设计文档索引
 
 > 本目录严格对齐 [DeepWiki (`nkallen/plasticity`)](https://deepwiki.com/nkallen/plasticity) 的 23 个原始章节结构，并融合当前 `crane3d/plasticity` 仓库的最新技术栈基线（Node 22、TypeScript 5.9、Electron 19.1.9 兼容边界与 CI 配置），以中文重新整理归档于 `docs/deisgn/` 下。
 

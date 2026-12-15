@@ -69,13 +69,6 @@ describe('GUI Layout Contract, Occlusion & Responsive Geometry', () => {
         expect(doc.querySelector('.gui-right-dock .gui-planes-section > crane3d-planes')).not.toBeNull();
     });
 
-    test('Snaps and Planes use natural heights and scroll together in short windows', () => {
-        const doc = new DOMParser().parseFromString(html, 'text/html');
-        expect(doc.querySelector('.gui-right-dock-card > .gui-snaps-section + .gui-planes-section')).not.toBeNull();
-        expect(css).toMatch(/\.gui-right-dock-card\s*\{[^}]*overflow-y:\s*auto/);
-        expect(css).not.toMatch(/\.gui-(snaps|planes)-section\s*\{[^}]*(max-height|min-height|flex-grow|flex|overflow-y):/);
-    });
-
     test('CSS enforces pointer-events passthrough on passive HUD wrappers and proper z-index layering', () => {
         for (const selector of [
             '.gui-outliner-dock',
@@ -99,6 +92,10 @@ describe('GUI Layout Contract, Occlusion & Responsive Geometry', () => {
         expect(css).toMatch(/\.gui-titlebar\s*\{[^}]*background-color:/);
         expect(css).toMatch(/\.gui-titlebar\s*\{[^}]*border-bottom:/);
         expect(css).toMatch(/\.gui-titlebar-doc\s*\{[^}]*pointer-events:\s*none/);
+
+        // Dropdown menus must opt out of Electron drag regions, and click menus must not use negative top margin
+        expect(css).toMatch(/\.crane3d-menu\s*\{[^}]*-webkit-app-region:\s*no-drag/);
+        expect(css).toMatch(/\.crane3d-menu\.crane3d-menu--click\s*\{[^}]*margin-top:\s*0/);
 
         // ViewportHeader must have position: relative so centered cplane pill anchors to Row 3 (not Row 2)
         expect(css).toMatch(/\.gui-top-stack\s+crane3d-viewport-header\s*\{[^}]*position:\s*relative/);

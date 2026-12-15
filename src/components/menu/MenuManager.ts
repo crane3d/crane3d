@@ -7,6 +7,7 @@ export type MenuTrigger = 'onclick' | 'oncontextmenu';
 interface MenuOptions {
     content: Node;
     placement: MenuPlacement;
+    trigger?: MenuTrigger;
 }
 
 type MenuOffset = {
@@ -14,27 +15,50 @@ type MenuOffset = {
     left: number;
 };
 
+let activeClickMenu: Menu | undefined;
+
 export class Menu {
     private readonly disposable = new CompositeDisposable();
-    dispose() { this.disposable.dispose() }
+    private openDisposable?: CompositeDisposable;
+    private _isOpen = false;
+    private readonly trigger: MenuTrigger;
+
+    get isOpen() { return this._isOpen; }
+
+    dispose() {
+        this.hide();
+        this.disposable.dispose();
+    }
 
     private readonly div = document.createElement('div');
 
     constructor(private readonly target: HTMLElement, private readonly options: MenuOptions) {
         const { div } = this;
+        this.trigger = options.trigger ?? 'oncontextmenu';
         div.appendChild(options.content);
-        div.setAttribute('class', 'crane3d-menu');
-        this.disposable.add(
-            listen(
-                div,
-                'mouseleave',
-                undefined,
-                this.leave
-            )
-        );
+        div.setAttribute('class', this.trigger === 'onclick' ? 'crane3d-menu crane3d-menu--click' : 'crane3d-menu');
+        if (this.trigger !== 'onclick') {
+            this.disposable.add(
+                listen(
+                    div,
+                    'mouseleave',
+                    undefined,
+                    this.leave
+                )
+            );
+        }
+    }
+
+    toggle() {
+        if (this._isOpen) this.hide();
+        else this.show();
     }
 
     show() {
+        if (this.trigger === 'onclick' && activeClickMenu && activeClickMenu !== this) {
+            activeClickMenu.hide();
+        }
+
         const { target, options: { placement }, div } = this;
         const pos = target.getBoundingClientRect();
 
@@ -50,6 +74,33 @@ export class Menu {
         );
 
         this.applyPlacement(calculatedOffset, placement);
+
+        this._isOpen = true;
+        if (this.trigger === 'onclick') {
+            activeClickMenu = this;
+            this.attachClickDismissListeners();
+        }
+    }
+
+    private attachClickDismissListeners() {
+        this.openDisposable?.dispose();
+        const onPointerDown = (e: Event) => {
+            const eventTarget = e.target as Node | null;
+            if (!eventTarget) return;
+            if (this.div.contains(eventTarget) || this.target.contains(eventTarget)) return;
+            this.hide();
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') this.hide();
+        };
+        document.addEventListener('pointerdown', onPointerDown, true);
+        document.addEventListener('keydown', onKeyDown, true);
+        this.openDisposable = new CompositeDisposable({
+            dispose: () => {
+                document.removeEventListener('pointerdown', onPointerDown, true);
+                document.removeEventListener('keydown', onKeyDown, true);
+            }
+        });
     }
 
     private calculateOffset(placement: MenuPlacement, pos: DOMRect, actualWidth: number, actualHeight: number): MenuOffset {
@@ -84,8 +135,8 @@ export class Menu {
 
         // manually read margins because getBoundingClientRect includes difference
         const computedStyle = window.getComputedStyle(div);
-        const marginTop = parseInt(computedStyle.marginTop, 10);
-        const marginLeft = parseInt(computedStyle.marginLeft, 10);
+        const marginTop = parseInt(computedStyle.marginTop, 10) || 0;
+        const marginLeft = parseInt(computedStyle.marginLeft, 10) || 0;
 
         offset.top += marginTop;
         offset.left += marginLeft;
@@ -150,11 +201,15 @@ export class Menu {
     }
 
     private leave = () => {
-        this.div.remove();
+        this.hide();
     }
 
     hide = () => {
-        this.leave();
+        this._isOpen = false;
+        this.openDisposable?.dispose();
+        this.openDisposable = undefined;
+        if (activeClickMenu === this) activeClickMenu = undefined;
+        this.div.remove();
     }
 }
 

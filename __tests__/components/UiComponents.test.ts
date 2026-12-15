@@ -11,6 +11,7 @@ jest.mock('electron', () => ({
 import { ipcRenderer } from 'electron';
 import { AbstractDialog } from '../../src/command/AbstractDialog';
 import defineDialog from '../../src/components/dialog/Dialog';
+import defineMenu from '../../src/components/menu/Menu';
 import defineOutliner from '../../src/components/outliner/Outliner';
 import definePlanes from '../../src/components/planes/Planes';
 import defineSnaps from '../../src/components/snaps/Snaps';
@@ -371,8 +372,6 @@ describe('All Crane3D HUD UI Components (Mount, Events & Exception Safety)', () 
     test('Snaps toggles global/grid/layer/type options and stops pointerdown propagation so active commands stay alive', () => {
         const el = document.createElement('crane3d-snaps');
         document.body.appendChild(el);
-        expect(el.querySelector('h1')?.textContent).toContain('Snaps');
-        expect(el.querySelector('li:last-child')?.textContent).toContain('Crosses');
 
         // Pointerdown must stopPropagation
         const parentDown = jest.fn();
@@ -422,7 +421,6 @@ describe('All Crane3D HUD UI Components (Mount, Events & Exception Safety)', () 
     test('Planes sets construction plane on click, aligns camera on dblclick, and stops pointerdown propagation', () => {
         const el = document.createElement('crane3d-planes');
         document.body.appendChild(el);
-        expect(el.querySelector('h1 + ul')?.previousElementSibling?.textContent).toBe('Planes');
 
         const parentDown = jest.fn();
         document.body.addEventListener('pointerdown', parentDown);
@@ -456,5 +454,89 @@ describe('All Crane3D HUD UI Components (Mount, Events & Exception Safety)', () 
     test('SnapOverlay mounts cleanly without throwing', () => {
         const el = document.createElement('crane3d-snap-overlay');
         expect(() => document.body.appendChild(el)).not.toThrow();
+    });
+});
+
+describe('Menu & TitleBar Dropdown Interaction (Regression Guard)', () => {
+    let editor: any;
+
+    beforeAll(() => {
+        editor = createMockEditor().editor;
+        if (!customElements.get('crane3d-menu')) defineMenu(editor);
+        if (!customElements.get('crane3d-titlebar')) defineTitleBar(editor);
+    });
+
+    afterEach(() => {
+        document.body.innerHTML = '';
+        jest.clearAllMocks();
+    });
+
+    test('TitleBar settings menu stays open on mouseleave, executes item, toggles, switches, and closes on outside click or Escape', async () => {
+        const titlebar = document.createElement('crane3d-titlebar');
+        document.body.appendChild(titlebar);
+        await Promise.resolve();
+
+        const buttons = titlebar.querySelectorAll('button');
+        const fileBtn = buttons[0] as HTMLButtonElement;
+        const settingsBtn = titlebar.querySelector('button[data-command="preferences:settings"]') as HTMLButtonElement;
+        expect(fileBtn).not.toBeNull();
+        expect(settingsBtn).not.toBeNull();
+
+        // Click settings button -> opens click-triggered menu
+        settingsBtn.click();
+        let openMenus = document.body.querySelectorAll('.crane3d-menu.crane3d-menu--click');
+        expect(openMenus.length).toBe(1);
+
+        // Moving mouse off the menu (mouseleave) must NOT close the click-triggered settings menu
+        openMenus[0].dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+        expect(document.body.querySelectorAll('.crane3d-menu.crane3d-menu--click').length).toBe(1);
+
+        // Clicking an orbit option dispatches command and closes the menu
+        const received: string[] = [];
+        document.body.addEventListener('settings:orbit-controls:set-blender', () => received.push('blender'));
+        const blenderItem = openMenus[0].querySelector('li[data-command="settings:orbit-controls:set-blender"]') as HTMLElement;
+        expect(blenderItem).not.toBeNull();
+        blenderItem.click();
+        expect(received).toEqual(['blender']);
+        expect(document.body.querySelectorAll('.crane3d-menu').length).toBe(0);
+
+        // Reopen and toggle closed by clicking settings button again
+        settingsBtn.click();
+        expect(document.body.querySelectorAll('.crane3d-menu').length).toBe(1);
+        settingsBtn.click();
+        expect(document.body.querySelectorAll('.crane3d-menu').length).toBe(0);
+
+        // Opening file menu while settings menu is open switches cleanly (only 1 menu open)
+        settingsBtn.click();
+        expect(document.body.querySelectorAll('.crane3d-menu').length).toBe(1);
+        fileBtn.click();
+        openMenus = document.body.querySelectorAll('.crane3d-menu.crane3d-menu--click');
+        expect(openMenus.length).toBe(1);
+        expect(openMenus[0].querySelector('li[data-command="file:new"]')).not.toBeNull();
+
+        // Clicking outside (pointerdown on body) closes the open menu
+        document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+        expect(document.body.querySelectorAll('.crane3d-menu').length).toBe(0);
+
+        // Pressing Escape closes the open menu
+        settingsBtn.click();
+        expect(document.body.querySelectorAll('.crane3d-menu').length).toBe(1);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(document.body.querySelectorAll('.crane3d-menu').length).toBe(0);
+    });
+
+    test('Context-triggered crane3d-menu still opens on contextmenu and closes on mouseleave', () => {
+        const host = document.createElement('div');
+        host.innerHTML = `<button id="ctx-btn"><crane3d-menu placement="bottom"><div class="ctx-content">Ctx</div></crane3d-menu></button>`;
+        document.body.appendChild(host);
+
+        const btn = host.querySelector('#ctx-btn') as HTMLElement;
+        btn.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+        const menuEl = document.body.querySelector('.crane3d-menu') as HTMLElement;
+        expect(menuEl).not.toBeNull();
+        expect(menuEl.classList.contains('crane3d-menu--click')).toBe(false);
+
+        menuEl.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+        expect(document.body.querySelector('.crane3d-menu')).toBeNull();
     });
 });

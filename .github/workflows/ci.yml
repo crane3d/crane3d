@@ -35,7 +35,10 @@ jobs:
 
       - name: Enable Corepack
         shell: bash
-        run: corepack enable
+        run: |
+          npm install -g corepack
+          corepack enable
+          yarn --version
 
       - name: Install dependencies
         shell: bash

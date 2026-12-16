@@ -6,7 +6,7 @@
 
 ![Crane3D 界面预览](./img/crane3d-2026-12-15.png)
 
-**Crane3D** 是一款基于 [Plasticity](https://github.com/nkallen/plasticity) 持续演进的开源 3D NURBS/B-Rep CAD 建模软件，采用 **Electron 45 + TypeScript 6.0 + Preact 10 + Three.js r140 + 开源 SMLib C++ 几何内核 (`external/usd-brep`)**。
+**Crane3D** 是一款基于 [Plasticity](https://github.com/nkallen/plasticity) 持续演进的开源 3D NURBS/B-Rep CAD 建模软件，采用 **Electron 45 + TypeScript 6.0 + Preact 10 + Three.js r140 + 开源 [SMLib](https://github.com/NVIDIA-Omniverse/usd-brep) C++ 几何内核 (`external/usd-brep`)**。
 
 - 官网：[crane3d.com](https://crane3d.com/)
 - 架构与设计文档：[docs/deisgn/README.md](./docs/deisgn/README.md)

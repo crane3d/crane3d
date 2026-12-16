@@ -16,7 +16,11 @@ struct TessellationConfig {
     bool hasChordHeightTolerance = false;
     double chordHeightTolerance = 0.0;
     bool hasNormalAngleDegrees = false;
-    double normalAngleDegrees = 8.0;
+    double normalAngleDegrees = 15.0;
+    bool hasMaxEdgeLength = false;
+    double maxEdgeLength = 0.0;
+    bool hasMaxAspectRatio = false;
+    double maxAspectRatio = 0.0;
 };
 
 struct FaceMeshData {

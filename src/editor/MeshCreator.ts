@@ -77,10 +77,15 @@ export class CachedSerialMeshCreator implements KernelMeshCreator {
 
     private makeKey(handle: RawHandle, options: TessellationOptions): string {
         const base = `${handle.id}:${handle.generation}:${options.quality}`;
-        if (options.chordHeightTolerance === undefined && options.normalAngleDegrees === undefined) {
+        if (
+            options.chordHeightTolerance === undefined &&
+            options.normalAngleDegrees === undefined &&
+            options.maxEdgeLength === undefined &&
+            options.maxAspectRatio === undefined
+        ) {
             return base;
         }
-        return `${base}:${options.chordHeightTolerance ?? ''}:${options.normalAngleDegrees ?? ''}`;
+        return `${base}:${options.chordHeightTolerance ?? ''}:${options.normalAngleDegrees ?? ''}:${options.maxEdgeLength ?? ''}:${options.maxAspectRatio ?? ''}`;
     }
 
     createKernelMesh(
@@ -92,6 +97,8 @@ export class CachedSerialMeshCreator implements KernelMeshCreator {
             quality,
             chordHeightTolerance: options?.chordHeightTolerance,
             normalAngleDegrees: options?.normalAngleDegrees,
+            maxEdgeLength: options?.maxEdgeLength,
+            maxAspectRatio: options?.maxAspectRatio,
         };
         const key = this.makeKey(handle, tessOpts);
         const existing = this.cache.get(key);

@@ -894,6 +894,145 @@ void TestQueriesAndIO() {
     Check(stats.activeBrepCount == 0 && stats.activeCurveCount == 0, "Zero leaks after TestQueriesAndIO");
 }
 
+
+// ============================================================================
+// 5. Tessellation Strategy (adaptive scale, indexed sharing, sharp normals, watertight edges, overrides)
+// ============================================================================
+void TestTessellationStrategy() {
+    std::cout << "[unit_tests] Running TestTessellationStrategy..." << std::endl;
+    MappedError err;
+
+    // 1. Scale-adaptive chord tolerance: R=1 vs R=100 sphere should produce comparable triangle counts
+    SmBrep* smallSphere = nullptr;
+    SmBrep* largeSphere = nullptr;
+    Check(CreateSphereBrep({0, 0, 0}, 1.0, smallSphere, err), "Create small sphere R=1");
+    Check(CreateSphereBrep({0, 0, 0}, 100.0, largeSphere, err), "Create large sphere R=100");
+    KernelHandle hSmall = HandleTable::Instance().InsertBrep(smallSphere);
+    KernelHandle hLarge = HandleTable::Instance().InsertBrep(largeSphere);
+
+    auto countTris = [](const TessellationResult& m) -> size_t {
+        size_t t = 0;
+        for (const auto& f : m.faces) t += f.indices.size() / 3;
+        return t;
+    };
+    auto countVerts = [](const TessellationResult& m) -> size_t {
+        size_t v = 0;
+        for (const auto& f : m.faces) v += f.positions.size() / 3;
+        return v;
+    };
+    auto countIndices = [](const TessellationResult& m) -> size_t {
+        size_t idx = 0;
+        for (const auto& f : m.faces) idx += f.indices.size();
+        return idx;
+    };
+
+    TessellationConfig stdCfg;
+    stdCfg.quality = "standard";
+    TessellationResult mSmall, mLarge;
+    Check(TessellateBrep(smallSphere, stdCfg, mSmall, err), "Tessellate small sphere");
+    Check(TessellateBrep(largeSphere, stdCfg, mLarge, err), "Tessellate large sphere");
+    size_t trisSmall = countTris(mSmall);
+    size_t trisLarge = countTris(mLarge);
+    Check(trisSmall > 20 && trisLarge > 20, "Spheres produce curved triangles");
+    double ratio = static_cast<double>(trisLarge) / static_cast<double>(trisSmall);
+    Check(ratio > 0.5 && ratio < 2.0, "Scale-adaptive chord tolerance keeps triangle density stable across 100x scale");
+    Check(countVerts(mSmall) < countIndices(mSmall), "Indexed vertex sharing reduces vertex duplication");
+    Check(ComputeSignedVolume(mSmall) > 0.0 && ComputeSignedVolume(mLarge) > 0.0, "Spheres have positive signed volume");
+
+    // 2. Quality preset monotonicity (preview <= standard <= fine) on a torus
+    SmBrep* torus = nullptr;
+    Check(CreateTorusBrep({0, 0, 0}, {0, 0, 1}, 10.0, 3.0, torus, err), "Create torus");
+    KernelHandle hTorus = HandleTable::Instance().InsertBrep(torus);
+
+    TessellationConfig prevCfg; prevCfg.quality = "preview";
+    TessellationConfig fineCfg; fineCfg.quality = "fine";
+    TessellationResult mPrev, mStd, mFine;
+    Check(TessellateBrep(torus, prevCfg, mPrev, err), "Torus preview tessellation");
+    Check(TessellateBrep(torus, stdCfg, mStd, err), "Torus standard tessellation");
+    Check(TessellateBrep(torus, fineCfg, mFine, err), "Torus fine tessellation");
+    Check(countTris(mPrev) <= countTris(mStd) && countTris(mStd) <= countTris(mFine), "Torus quality preset monotonicity");
+    Check(countTris(mFine) > countTris(mPrev), "Torus fine preset refines beyond preview");
+
+    // 3. Sharp-edge per-face normals on box + watertight edge vertices
+    SmBrep* box = nullptr;
+    Check(CreateBoxBrep({0, 0, 0}, {10, 20, 30}, box, err), "Create box for sharp normal check");
+    KernelHandle hBox = HandleTable::Instance().InsertBrep(box);
+    TessellationResult mBox;
+    Check(TessellateBrep(box, stdCfg, mBox, err), "Tessellate box");
+    bool allNormalsUnitAndPure = true;
+    for (const auto& f : mBox.faces) {
+        size_t nv = f.normals.size() / 3;
+        if (nv < 4) { allNormalsUnitAndPure = false; break; }
+        double nx0 = f.normals[0], ny0 = f.normals[1], nz0 = f.normals[2];
+        double maxC = std::max({std::abs(nx0), std::abs(ny0), std::abs(nz0)});
+        if (maxC < 0.999) { allNormalsUnitAndPure = false; break; }
+        for (size_t v = 0; v < nv; ++v) {
+            double nx = f.normals[3 * v], ny = f.normals[3 * v + 1], nz = f.normals[3 * v + 2];
+            double len = std::sqrt(nx * nx + ny * ny + nz * nz);
+            double dot = nx * nx0 + ny * ny0 + nz * nz0;
+            if (std::abs(len - 1.0) > 1.0e-2 || dot < 0.999) {
+                allNormalsUnitAndPure = false;
+                break;
+            }
+        }
+    }
+    Check(allNormalsUnitAndPure, "Box faces have exact axis-aligned unit normals with zero sharp-edge bleeding");
+
+    // 4. Watertight edge-to-face vertex alignment on cylinder
+    SmBrep* cyl = nullptr;
+    Check(CreateCylinderBrep({0, 0, 0}, {0, 0, 1}, 5.0, 12.0, cyl, err), "Create cylinder for watertight edge check");
+    KernelHandle hCyl = HandleTable::Instance().InsertBrep(cyl);
+    TessellationResult mCyl;
+    Check(TessellateBrep(cyl, stdCfg, mCyl, err), "Tessellate cylinder");
+    size_t unmatchedCylEdgePts = 0;
+    for (const auto& e : mCyl.edges) {
+        for (size_t i = 0; i + 2 < e.positions.size(); i += 3) {
+            double ex = e.positions[i], ey = e.positions[i + 1], ez = e.positions[i + 2];
+            bool matched = false;
+            for (const auto& f : mCyl.faces) {
+                for (size_t j = 0; j + 2 < f.positions.size(); j += 3) {
+                    double dx = f.positions[j] - ex;
+                    double dy = f.positions[j + 1] - ey;
+                    double dz = f.positions[j + 2] - ez;
+                    if (dx * dx + dy * dy + dz * dz < 1.0e-8) {
+                        matched = true;
+                        break;
+                    }
+                }
+                if (matched) break;
+            }
+            if (!matched) unmatchedCylEdgePts++;
+        }
+    }
+    Check(unmatchedCylEdgePts == 0, "Cylinder SmPolyBrep edge polylines match face mesh vertices exactly");
+
+    // 5. Explicit overrides (maxEdgeLength, maxAspectRatio) & invalid input rejection
+    TessellationConfig overCfg;
+    overCfg.quality = "preview";
+    overCfg.hasMaxEdgeLength = true;
+    overCfg.maxEdgeLength = 2.0;
+    overCfg.hasMaxAspectRatio = true;
+    overCfg.maxAspectRatio = 4.0;
+    TessellationResult mCylPrev, mCylOver;
+    Check(TessellateBrep(cyl, prevCfg, mCylPrev, err), "Cylinder preview tessellation");
+    Check(TessellateBrep(cyl, overCfg, mCylOver, err), "Cylinder override tessellation");
+    Check(countTris(mCylOver) > countTris(mCylPrev), "maxEdgeLength/maxAspectRatio overrides refine mesh");
+
+    TessellationConfig badChord; badChord.hasChordHeightTolerance = true; badChord.chordHeightTolerance = -0.1;
+    TessellationConfig badAngle; badAngle.hasNormalAngleDegrees = true; badAngle.normalAngleDegrees = 0.0;
+    TessellationConfig badAspect; badAspect.hasMaxAspectRatio = true; badAspect.maxAspectRatio = -1.0;
+    TessellationResult mDummy;
+    Check(!TessellateBrep(box, badChord, mDummy, err), "Negative chordHeightTolerance rejected");
+    Check(!TessellateBrep(box, badAngle, mDummy, err), "Zero normalAngleDegrees rejected");
+    Check(!TessellateBrep(box, badAspect, mDummy, err), "Negative maxAspectRatio rejected");
+
+    for (KernelHandle h : {hSmall, hLarge, hTorus, hBox, hCyl}) {
+        Check(HandleTable::Instance().Dispose(h), "Dispose tessellation test handle");
+    }
+    auto stats = HandleTable::Instance().GetStats();
+    Check(stats.activeBrepCount == 0 && stats.activeCurveCount == 0, "Zero leaks after TestTessellationStrategy");
+}
+
 }  // namespace
 
 int main() {
@@ -902,6 +1041,7 @@ int main() {
     TestCurves();
     TestSolids();
     TestQueriesAndIO();
+    TestTessellationStrategy();
     if (gFailures > 0) {
         std::cerr << "[unit_tests] FAILED with " << gFailures << " error(s) out of " << gChecks << " check(s)." << std::endl;
         return 1;

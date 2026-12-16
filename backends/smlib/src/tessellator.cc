@@ -9,29 +9,27 @@
 #include <SmApiTessellationParams.h>
 #include <SmBrep.h>
 #include <SmEdge.h>
+#include <SmEdgeuse.h>
 #include <SmFace.h>
 #include <SmPoly.h>
 #include <SmSurface.h>
 #include <SmVertex.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
-#include <limits>
 #include <cstdint>
-#include <queue>
+#include <limits>
 #include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace crane::smlib {
 
 namespace {
 
 constexpr double kMinTriangleArea = 1.0e-12;
-
-double DefaultAngleForQuality(const std::string& quality) {
-    if (quality == "preview") return 20.0;
-    if (quality == "fine") return 3.0;
-    return 8.0;  // "standard"
-}
 
 bool IsFinitePoint(const SmPoint3d& p) {
     return std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]);
@@ -46,84 +44,253 @@ bool NormalizeVec(double& x, double& y, double& z) {
     return true;
 }
 
-bool ComputeAnalyticOutwardNormal(
-    const SmFace* origFace,
-    const SmPoint3d& samplePt,
-    double outwardSign,
-    double& nx,
-    double& ny,
-    double& nz
+double ComputeBrepDiagonal(SmBrep* brep) {
+    SmExtent3d bbox;
+    brep->CalculateBoundingBox(bbox);
+    if (bbox.IsInit()) return 1.0;
+    double diag = bbox.GetSize().Length();
+    if (!std::isfinite(diag) || diag <= 1.0e-9 || diag >= 1.0e15) {
+        return 1.0;
+    }
+    return diag;
+}
+
+SmTessellationParams BuildTessellationParams(
+    const TessellationConfig& config,
+    double bboxDiag
 ) {
-    if (origFace == nullptr) return false;
-    SmSurface* surf = origFace->GetSurface();
-    if (surf == nullptr) return false;
+    SmTessellationParams params;
 
-    SmPoint3d closest;
-    SmTArray<SmPoint2d> uvs;
-    double dist = 0.0;
-    if (SmApiSurfaceClosestPoint(surf, samplePt, closest, uvs, dist) != SM_SUCCESS ||
-        uvs.GetSize() == 0) {
-        return false;
+    if (config.quality == "preview") {
+        params.dChordHeightTol = std::max(1.0e-4, 0.002 * bboxDiag);
+        params.dCurveAngleTolDeg = 25.0;
+        params.dSurfaceAngleTolDeg = 30.0;
+        params.dMaxEdgeLength = 0.0;
+        params.dMaxAspectRatio = 0.0;
+    } else if (config.quality == "fine") {
+        params.dChordHeightTol = std::max(1.0e-6, 0.0001 * bboxDiag);
+        params.dCurveAngleTolDeg = 5.0;
+        params.dSurfaceAngleTolDeg = 8.0;
+        params.dMaxEdgeLength = 0.0;
+        params.dMaxAspectRatio = 0.0;
+    } else {
+        // "standard"
+        params.dChordHeightTol = std::max(1.0e-5, 0.0005 * bboxDiag);
+        params.dCurveAngleTolDeg = 12.0;
+        params.dSurfaceAngleTolDeg = 15.0;
+        params.dMaxEdgeLength = 0.0;
+        params.dMaxAspectRatio = 0.0;
     }
 
-    SmVector3d surfNorm;
-    if (surf->EvaluateNormal(uvs[0], TRUE, TRUE, surfNorm) != SM_SUCCESS) {
-        return false;
+    if (config.hasNormalAngleDegrees) {
+        params.dCurveAngleTolDeg = config.normalAngleDegrees;
+        params.dSurfaceAngleTolDeg = config.normalAngleDegrees;
     }
-    nx = surfNorm[0] * outwardSign;
-    ny = surfNorm[1] * outwardSign;
-    nz = surfNorm[2] * outwardSign;
-    return NormalizeVec(nx, ny, nz);
+    if (config.hasChordHeightTolerance) {
+        params.dChordHeightTol = config.chordHeightTolerance;
+    }
+    if (config.hasMaxEdgeLength) {
+        params.dMaxEdgeLength = config.maxEdgeLength;
+    }
+    if (config.hasMaxAspectRatio) {
+        params.dMaxAspectRatio = config.maxAspectRatio;
+    }
+
+    return params;
 }
 
-struct QuantizedVertexKey {
-    int64_t x, y, z;
-    bool operator==(const QuantizedVertexKey& o) const {
-        return x == o.x && y == o.y && z == o.z;
-    }
-    bool operator<(const QuantizedVertexKey& o) const {
-        if (x != o.x) return x < o.x;
-        if (y != o.y) return y < o.y;
-        return z < o.z;
-    }
-};
+// Extract exact face-varying vertex normal from SmPolyVertex using official
+// SMLib convention (matching SmuTessellate.cpp & SmPyPolyBrep.cpp):
+// match crFaces[k] against origFace (or polyFace if stored directly), without
+// blindly falling back to vNormals[0] across sharp edges.
+bool ExtractFaceVaryingNormal(
+    SmPolyVertex* pv,
+    const SmFace* origFace,
+    const SmPolyFace* polyFace,
+    double outN[3]
+) {
+    if (pv == nullptr) return false;
+    const auto& vFaces = pv->GetFacesRef();
+    const auto& vNormals = pv->GetNormalsRef();
+    const ULONG count = std::min(vFaces.GetSize(), vNormals.GetSize());
 
-inline QuantizedVertexKey QuantizePoint(const SmPoint3d& p) {
-    constexpr double kScale = 1.0e5;
-    return {
-        static_cast<int64_t>(std::llround(p[0] * kScale)),
-        static_cast<int64_t>(std::llround(p[1] * kScale)),
-        static_cast<int64_t>(std::llround(p[2] * kScale)),
+    if (origFace != nullptr) {
+        const auto* target = static_cast<const SmTopology*>(origFace);
+        for (ULONG k = 0; k < count; ++k) {
+            if (vFaces[k] == target) {
+                double nx = vNormals[k][0];
+                double ny = vNormals[k][1];
+                double nz = vNormals[k][2];
+                if (NormalizeVec(nx, ny, nz)) {
+                    outN[0] = nx;
+                    outN[1] = ny;
+                    outN[2] = nz;
+                    return true;
+                }
+            }
+        }
+    }
+
+    if (polyFace != nullptr) {
+        const auto* target = static_cast<const SmTopology*>(polyFace);
+        for (ULONG k = 0; k < count; ++k) {
+            if (vFaces[k] == target) {
+                double nx = vNormals[k][0];
+                double ny = vNormals[k][1];
+                double nz = vNormals[k][2];
+                if (NormalizeVec(nx, ny, nz)) {
+                    outN[0] = nx;
+                    outN[1] = ny;
+                    outN[2] = nz;
+                    return true;
+                }
+            }
+        }
+    }
+
+    return false;
+}
+
+// Compute Newell polygon normal for 2D projection during ear-clipping.
+bool ComputeNewellNormal(const std::vector<SmPoint3d>& pts, double outN[3]) {
+    const size_t n = pts.size();
+    if (n < 3) return false;
+    double nx = 0.0, ny = 0.0, nz = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        const SmPoint3d& a = pts[i];
+        const SmPoint3d& b = pts[(i + 1) % n];
+        nx += (a[1] - b[1]) * (a[2] + b[2]);
+        ny += (a[2] - b[2]) * (a[0] + b[0]);
+        nz += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    if (!NormalizeVec(nx, ny, nz)) return false;
+    outN[0] = nx;
+    outN[1] = ny;
+    outN[2] = nz;
+    return true;
+}
+
+// Ear-clipping triangulation for n-gon (n > 3) projected onto its Newell plane.
+// Preserves original loop winding and handles concave polygons safely.
+void TriangulatePolygonLoop(
+    const std::vector<SmPoint3d>& pts,
+    std::vector<std::array<size_t, 3>>& outTris
+) {
+    outTris.clear();
+    const size_t n = pts.size();
+    if (n < 3) return;
+    if (n == 3) {
+        outTris.push_back({0, 1, 2});
+        return;
+    }
+
+    double normal[3];
+    if (!ComputeNewellNormal(pts, normal)) {
+        // Degenerate polygon: fall back to fan.
+        for (size_t j = 1; j + 1 < n; ++j) {
+            outTris.push_back({0, j, j + 1});
+        }
+        return;
+    }
+
+    // Build orthonormal 2D basis (uAxis, vAxis) perpendicular to normal.
+    double ux = 0.0, uy = 0.0, uz = 0.0;
+    if (std::abs(normal[0]) <= std::abs(normal[1]) && std::abs(normal[0]) <= std::abs(normal[2])) {
+        ux = 0.0; uy = -normal[2]; uz = normal[1];
+    } else if (std::abs(normal[1]) <= std::abs(normal[2])) {
+        ux = -normal[2]; uy = 0.0; uz = normal[0];
+    } else {
+        ux = -normal[1]; uy = normal[0]; uz = 0.0;
+    }
+    NormalizeVec(ux, uy, uz);
+    double vx = normal[1] * uz - normal[2] * uy;
+    double vy = normal[2] * ux - normal[0] * uz;
+    double vz = normal[0] * uy - normal[1] * ux;
+
+    std::vector<double> px(n), py(n);
+    const SmPoint3d& origin = pts[0];
+    for (size_t i = 0; i < n; ++i) {
+        double dx = pts[i][0] - origin[0];
+        double dy = pts[i][1] - origin[1];
+        double dz = pts[i][2] - origin[2];
+        px[i] = dx * ux + dy * uy + dz * uz;
+        py[i] = dx * vx + dy * vy + dz * vz;
+    }
+
+    auto cross2d = [&](size_t a, size_t b, size_t c) -> double {
+        return (px[b] - px[a]) * (py[c] - py[a]) - (py[b] - py[a]) * (px[c] - px[a]);
     };
+
+    auto pointInTri2d = [&](size_t p, size_t a, size_t b, size_t c) -> bool {
+        double c1 = cross2d(a, b, p);
+        double c2 = cross2d(b, c, p);
+        double c3 = cross2d(c, a, p);
+        constexpr double kEps = -1.0e-12;
+        return (c1 >= kEps && c2 >= kEps && c3 >= kEps);
+    };
+
+    // Newell normal aligns with positive 2D signed area.
+    double signedArea2 = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        size_t j = (i + 1) % n;
+        signedArea2 += px[i] * py[j] - px[j] * py[i];
+    }
+    const double orientSign = (signedArea2 >= 0.0) ? 1.0 : -1.0;
+
+    std::vector<size_t> remaining(n);
+    for (size_t i = 0; i < n; ++i) remaining[i] = i;
+
+    size_t guard = n * n;
+    while (remaining.size() > 3 && guard-- > 0) {
+        bool earFound = false;
+        const size_t m = remaining.size();
+        for (size_t i = 0; i < m; ++i) {
+            size_t prev = remaining[(i + m - 1) % m];
+            size_t curr = remaining[i];
+            size_t next = remaining[(i + 1) % m];
+
+            double area2 = cross2d(prev, curr, next) * orientSign;
+            if (area2 <= 1.0e-14) continue;  // Reflex or collinear
+
+            bool containsOther = false;
+            for (size_t k = 0; k < m; ++k) {
+                size_t testIdx = remaining[k];
+                if (testIdx == prev || testIdx == curr || testIdx == next) continue;
+                if (orientSign > 0.0
+                        ? pointInTri2d(testIdx, prev, curr, next)
+                        : pointInTri2d(testIdx, prev, next, curr)) {
+                    containsOther = true;
+                    break;
+                }
+            }
+            if (!containsOther) {
+                outTris.push_back({prev, curr, next});
+                remaining.erase(remaining.begin() + static_cast<std::ptrdiff_t>(i));
+                earFound = true;
+                break;
+            }
+        }
+        if (!earFound) break;
+    }
+
+    if (remaining.size() == 3) {
+        outTris.push_back({remaining[0], remaining[1], remaining[2]});
+    } else if (remaining.size() > 3) {
+        // Fallback fan for any residual degenerate polygon.
+        for (size_t j = 1; j + 1 < remaining.size(); ++j) {
+            outTris.push_back({remaining[0], remaining[j], remaining[j + 1]});
+        }
+    }
 }
-
-struct UndirectedEdgeKey {
-    QuantizedVertexKey a, b;
-    bool operator==(const UndirectedEdgeKey& o) const {
-        return a == o.a && b == o.b;
-    }
-};
-
-struct UndirectedEdgeKeyHash {
-    size_t operator()(const UndirectedEdgeKey& k) const noexcept {
-        auto h1 = std::hash<int64_t>{}(k.a.x) ^ (std::hash<int64_t>{}(k.a.y) * 2654435761u) ^ (std::hash<int64_t>{}(k.a.z) * 40503u);
-        auto h2 = std::hash<int64_t>{}(k.b.x) ^ (std::hash<int64_t>{}(k.b.y) * 2654435761u) ^ (std::hash<int64_t>{}(k.b.z) * 40503u);
-        return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
-    }
-};
-
-struct RawTri {
-    SmPoint3d p0, p1, p2;
-    double n0[3], n1[3], n2[3];
-    double triN[3];
-    double anaVote;  // area-weighted dot(triN, analyticOutwardNormal)
-};
 
 struct FaceAccumulator {
     FaceMeshData data;
     bool hasBounds = false;
-    double outwardSign = 1.0;
-    std::vector<RawTri> rawTris;
+    std::unordered_map<const SmPolyVertex*, uint32_t> vertIndexMap;
+
+    // Area-weighted vote comparing triangle geometric normal against SMLib's
+    // exact face-varying vertex normals on this face.
+    double windingVote = 0.0;
 
     void ExpandBounds(double x, double y, double z) {
         if (!hasBounds) {
@@ -139,320 +306,184 @@ struct FaceAccumulator {
         }
     }
 
-    void AppendVertex(double px, double py, double pz, double nx, double ny, double nz) {
-        data.positions.push_back(static_cast<float>(px));
-        data.positions.push_back(static_cast<float>(py));
-        data.positions.push_back(static_cast<float>(pz));
-        data.normals.push_back(static_cast<float>(nx));
-        data.normals.push_back(static_cast<float>(ny));
-        data.normals.push_back(static_cast<float>(nz));
-        ExpandBounds(px, py, pz);
+    uint32_t GetOrAddVertex(
+        const SmPolyVertex* pv,
+        const SmPoint3d& pt,
+        const double norm[3]
+    ) {
+        auto it = vertIndexMap.find(pv);
+        if (it != vertIndexMap.end()) {
+            return it->second;
+        }
+        uint32_t idx = static_cast<uint32_t>(data.positions.size() / 3);
+        data.positions.push_back(static_cast<float>(pt[0]));
+        data.positions.push_back(static_cast<float>(pt[1]));
+        data.positions.push_back(static_cast<float>(pt[2]));
+        data.normals.push_back(static_cast<float>(norm[0]));
+        data.normals.push_back(static_cast<float>(norm[1]));
+        data.normals.push_back(static_cast<float>(norm[2]));
+        ExpandBounds(pt[0], pt[1], pt[2]);
+        vertIndexMap.emplace(pv, idx);
+        return idx;
     }
 
-    // Enforce consistent winding per connected component of the face, then orient
-    // the entire component using the area-weighted analytic outward normal vote.
-    // This prevents individual triangles on thin curved NURBS surfaces (e.g. wings)
-    // from being flipped when 3D closest-point snaps to the opposite side of the surface.
-    void FinalizeTriangles() {
-        const size_t n = rawTris.size();
-        if (n == 0) return;
-
-        struct EdgeRef {
-            size_t triIdx;
-            bool forward;  // true if directed edge goes from minKey -> maxKey
-        };
-
-        std::unordered_map<UndirectedEdgeKey, std::vector<EdgeRef>, UndirectedEdgeKeyHash> edgeMap;
-        edgeMap.reserve(n * 2);
-
-        for (size_t i = 0; i < n; ++i) {
-            QuantizedVertexKey vk[3] = {
-                QuantizePoint(rawTris[i].p0),
-                QuantizePoint(rawTris[i].p1),
-                QuantizePoint(rawTris[i].p2),
-            };
-            for (int e = 0; e < 3; ++e) {
-                const auto& u = vk[e];
-                const auto& v = vk[(e + 1) % 3];
-                if (u == v) continue;
-                bool fwd = (u < v);
-                UndirectedEdgeKey key = fwd ? UndirectedEdgeKey{u, v} : UndirectedEdgeKey{v, u};
-                edgeMap[key].push_back({i, fwd});
+    void FinalizeWinding() {
+        // Only flip the entire face consistently if its geometric winding clearly
+        // opposes SMLib's outward face-varying normals.
+        if (windingVote < 0.0) {
+            for (size_t i = 0; i + 2 < data.indices.size(); i += 3) {
+                std::swap(data.indices[i + 1], data.indices[i + 2]);
             }
         }
-
-        std::vector<std::vector<std::pair<size_t, bool>>> adj(n);
-        for (const auto& kv : edgeMap) {
-            const auto& refs = kv.second;
-            if (refs.size() != 2) continue;  // manifold shared edge only
-            size_t t0 = refs[0].triIdx;
-            size_t t1 = refs[1].triIdx;
-            if (t0 == t1) continue;
-            // Consistent winding means opposite edge directions (fwd0 != fwd1).
-            bool needFlipRelative = (refs[0].forward == refs[1].forward);
-            adj[t0].push_back({t1, needFlipRelative});
-            adj[t1].push_back({t0, needFlipRelative});
-        }
-
-        std::vector<uint8_t> visited(n, 0);
-        std::vector<uint8_t> finalFlip(n, 0);
-        std::vector<size_t> comp;
-        std::queue<size_t> q;
-
-        for (size_t start = 0; start < n; ++start) {
-            if (visited[start]) continue;
-            comp.clear();
-            visited[start] = 1;
-            finalFlip[start] = 0;
-            q.push(start);
-
-            double totalVote = 0.0;
-            while (!q.empty()) {
-                size_t cur = q.front();
-                q.pop();
-                comp.push_back(cur);
-                totalVote += finalFlip[cur] ? -rawTris[cur].anaVote : rawTris[cur].anaVote;
-
-                for (const auto& [nb, needFlipRel] : adj[cur]) {
-                    if (!visited[nb]) {
-                        visited[nb] = 1;
-                        finalFlip[nb] = needFlipRel ? (1 - finalFlip[cur]) : finalFlip[cur];
-                        q.push(nb);
-                    }
-                }
-            }
-
-            if (totalVote < 0.0) {
-                for (size_t idx : comp) {
-                    finalFlip[idx] = 1 - finalFlip[idx];
-                }
-            }
-        }
-
-        data.positions.reserve(n * 9);
-        data.normals.reserve(n * 9);
-        data.indices.reserve(n * 3);
-
-        for (size_t i = 0; i < n; ++i) {
-            const RawTri& t = rawTris[i];
-            bool flipped = (finalFlip[i] != 0);
-            double fNx = flipped ? -t.triN[0] : t.triN[0];
-            double fNy = flipped ? -t.triN[1] : t.triN[1];
-            double fNz = flipped ? -t.triN[2] : t.triN[2];
-
-            auto alignNormal = [&](const double inN[3], double& ox, double& oy, double& oz) {
-                ox = inN[0]; oy = inN[1]; oz = inN[2];
-                if (!NormalizeVec(ox, oy, oz)) {
-                    ox = fNx; oy = fNy; oz = fNz;
-                } else if (ox * fNx + oy * fNy + oz * fNz < 0.0) {
-                    ox = -ox; oy = -oy; oz = -oz;
-                }
-            };
-
-            double n0x, n0y, n0z, n1x, n1y, n1z, n2x, n2y, n2z;
-            alignNormal(t.n0, n0x, n0y, n0z);
-            alignNormal(t.n1, n1x, n1y, n1z);
-            alignNormal(t.n2, n2x, n2y, n2z);
-
-            uint32_t baseIdx = static_cast<uint32_t>(data.positions.size() / 3);
-            if (!flipped) {
-                AppendVertex(t.p0[0], t.p0[1], t.p0[2], n0x, n0y, n0z);
-                AppendVertex(t.p1[0], t.p1[1], t.p1[2], n1x, n1y, n1z);
-                AppendVertex(t.p2[0], t.p2[1], t.p2[2], n2x, n2y, n2z);
-            } else {
-                AppendVertex(t.p0[0], t.p0[1], t.p0[2], n0x, n0y, n0z);
-                AppendVertex(t.p2[0], t.p2[1], t.p2[2], n2x, n2y, n2z);
-                AppendVertex(t.p1[0], t.p1[1], t.p1[2], n1x, n1y, n1z);
-            }
-            data.indices.push_back(baseIdx);
-            data.indices.push_back(baseIdx + 1);
-            data.indices.push_back(baseIdx + 2);
-        }
-        rawTris.clear();
     }
 };
 
-}  // namespace
+struct PolyVertexPairHash {
+    size_t operator()(const std::pair<const SmPolyVertex*, const SmPolyVertex*>& p) const noexcept {
+        auto h1 = std::hash<const void*>{}(p.first);
+        auto h2 = std::hash<const void*>{}(p.second);
+        return h1 ^ (h2 + 0x9e3779b97f4a7c15ULL + (h1 << 6) + (h1 >> 2));
+    }
+};
 
-bool TessellateBrep(
+double DistSq(const SmPoint3d& a, const SmPoint3d& b) {
+    double dx = a[0] - b[0];
+    double dy = a[1] - b[1];
+    double dz = a[2] - b[2];
+    return dx * dx + dy * dy + dz * dz;
+}
+
+// Extract watertight edge polylines directly from SmPolyBrep so boundary
+// wireframes share exact vertices with face triangles.
+void ExtractWatertightEdges(
     SmBrep* brep,
-    const TessellationConfig& config,
-    TessellationResult& outResult,
-    MappedError& outError
+    SmPolyBrep* polyBrep,
+    double fallbackAngleDeg,
+    std::vector<EdgePolylineData>& outEdges
 ) {
-    if (brep == nullptr) {
-        outError = {"INVALID_HANDLE", "tessellate: invalid handle", 0};
-        return false;
-    }
+    outEdges.clear();
 
-    AssignInitialTopologyIds(brep);
+    // 1. Collect unique undirected SmPolyEdge segments grouped by original SmEdge*.
+    using UndirectedSeg = std::pair<const SmPolyVertex*, const SmPolyVertex*>;
+    struct EdgeSegBucket {
+        std::unordered_set<UndirectedSeg, PolyVertexPairHash> seen;
+        std::vector<std::pair<const SmPolyVertex*, const SmPolyVertex*>> segs;
+    };
 
-    double angleDeg = config.hasNormalAngleDegrees
-        ? config.normalAngleDegrees
-        : DefaultAngleForQuality(config.quality);
-    if (!std::isfinite(angleDeg) || angleDeg <= 0.0) {
-        outError = {"INVALID_INPUT", "tessellate: normalAngleDegrees must be > 0", 0};
-        return false;
-    }
+    SmTArray<SmEdge*> brepEdges;
+    brep->GetEdges(brepEdges);
 
-    SmTessellationParams params;
-    params.dCurveAngleTolDeg = angleDeg;
-    params.dSurfaceAngleTolDeg = angleDeg;
-    if (config.hasChordHeightTolerance && config.chordHeightTolerance > 0.0) {
-        params.dChordHeightTol = config.chordHeightTolerance;
-    }
-
-    SmPolyBrep* rawPoly = nullptr;
-    SmApiStatus status = SmApiTessellate(brep, rawPoly, params);
-    ScopedPolyBrep polyBrep(rawPoly);
-    if (status != SM_SUCCESS || !polyBrep) {
-        outError = MapSmStatus(status, "tessellate", "TESSELLATION_FAILED");
-        return false;
-    }
-
-    // Build face order & outward normal sign map from BRep faces.
-    std::unordered_map<uint32_t, size_t> faceIdToIdx;
-    std::vector<FaceAccumulator> accumulators;
-
-    SmTArray<SmFace*> brepFaces;
-    brep->GetFaces(brepFaces);
-    accumulators.reserve(brepFaces.GetSize());
-    for (ULONG i = 0; i < brepFaces.GetSize(); ++i) {
-        uint32_t fid = GetTopologyId(brepFaces[i]);
-        if (fid == 0) fid = static_cast<uint32_t>(i + 1);
-        if (faceIdToIdx.find(fid) == faceIdToIdx.end()) {
-            FaceAccumulator acc;
-            acc.data.faceId = fid;
-            acc.outwardSign = GetFaceOutwardNormalSign(brepFaces[i]);
-            faceIdToIdx[fid] = accumulators.size();
-            accumulators.push_back(std::move(acc));
+    // Map unique unordered (SmFace*, SmFace*) pairs to their shared SmEdge*
+    // so PolyEdges whose m_pOriginalEdgeuse was cleared during SMLib mesh
+    // subdivision/stitching can still be matched to their exact B-Rep edge.
+    using FacePair = std::pair<const SmFace*, const SmFace*>;
+    struct FacePairHash {
+        size_t operator()(const FacePair& fp) const noexcept {
+            size_t h1 = std::hash<const void*>{}(fp.first);
+            size_t h2 = std::hash<const void*>{}(fp.second);
+            return h1 ^ (h2 * 0x9e3779b97f4a7c15ULL + 0x9e3779b9 + (h1 << 6) + (h1 >> 2));
+        }
+    };
+    std::unordered_map<FacePair, SmEdge*, FacePairHash> facePairToUniqueEdge;
+    for (ULONG i = 0; i < brepEdges.GetSize(); ++i) {
+        SmEdge* e = brepEdges[i];
+        if (e == nullptr) continue;
+        SmTArray<SmFace*> adjFaces;
+        e->GetFaces(adjFaces);
+        const SmFace* f0 = nullptr;
+        const SmFace* f1 = nullptr;
+        for (ULONG j = 0; j < adjFaces.GetSize(); ++j) {
+            const SmFace* f = adjFaces[j];
+            if (f == nullptr) continue;
+            if (f0 == nullptr) {
+                f0 = f;
+            } else if (f != f0) {
+                f1 = f;
+                break;
+            }
+        }
+        if (f0 != nullptr && f1 != nullptr) {
+            FacePair key = (f0 < f1) ? FacePair{f0, f1} : FacePair{f1, f0};
+            auto it = facePairToUniqueEdge.find(key);
+            if (it == facePairToUniqueEdge.end()) {
+                facePairToUniqueEdge.emplace(key, e);
+            } else {
+                // Ambiguous (multiple edges share the same two faces) -> mark null.
+                it->second = nullptr;
+            }
         }
     }
 
-    SmTArray<SmPolyFace*> polyFaces;
-    polyBrep->GetPolyFaces(polyFaces);
+    std::unordered_map<const SmEdge*, EdgeSegBucket> edgeBuckets;
 
-    for (ULONG i = 0; i < polyFaces.GetSize(); ++i) {
-        SmPolyFace* polyFace = polyFaces[i];
-        if (polyFace == nullptr) continue;
-
-        SmFace* origFace = polyFace->GetOriginalFace();
-        uint32_t fid = origFace != nullptr ? GetTopologyId(origFace) : 0;
-        if (fid == 0) fid = 1;
-
-        auto it = faceIdToIdx.find(fid);
-        if (it == faceIdToIdx.end()) {
-            FaceAccumulator acc;
-            acc.data.faceId = fid;
-            acc.outwardSign = GetFaceOutwardNormalSign(origFace);
-            faceIdToIdx[fid] = accumulators.size();
-            accumulators.push_back(std::move(acc));
-            it = faceIdToIdx.find(fid);
-        }
-        FaceAccumulator& acc = accumulators[it->second];
-
-        SmTArray<SmPolyVertex*> polyVerts;
-        polyFace->GetPolyVertices(polyVerts);
-        if (polyVerts.GetSize() < 3) continue;
-
-        // Fan triangulate polygon face (typically already a triangle).
-        SmPolyVertex* pv0 = polyVerts[0];
-        if (pv0 == nullptr) continue;
-        SmPoint3d p0 = pv0->GetPoint();
-        if (!IsFinitePoint(p0)) continue;
-
-        for (ULONG j = 1; j + 1 < polyVerts.GetSize(); ++j) {
-            SmPolyVertex* pv1 = polyVerts[j];
-            SmPolyVertex* pv2 = polyVerts[j + 1];
-            if (pv1 == nullptr || pv2 == nullptr) continue;
-
-            SmPoint3d p1 = pv1->GetPoint();
-            SmPoint3d p2 = pv2->GetPoint();
-            if (!IsFinitePoint(p1) || !IsFinitePoint(p2)) continue;
-
-            double e1x = p1[0] - p0[0], e1y = p1[1] - p0[1], e1z = p1[2] - p0[2];
-            double e2x = p2[0] - p0[0], e2y = p2[1] - p0[1], e2z = p2[2] - p0[2];
-            double cx = e1y * e2z - e1z * e2y;
-            double cy = e1z * e2x - e1x * e2z;
-            double cz = e1x * e2y - e1y * e2x;
-            double crossLen = std::sqrt(cx * cx + cy * cy + cz * cz);
-            double area = 0.5 * crossLen;
-            if (!std::isfinite(area) || area < kMinTriangleArea) {
-                continue;  // Filter degenerate pole/sliver triangles.
+    if (polyBrep != nullptr) {
+        SmTArray<SmPolyEdge*> polyEdges;
+        polyBrep->GetPolyEdges(polyEdges);
+        for (ULONG i = 0; i < polyEdges.GetSize(); ++i) {
+            SmPolyEdge* pe = polyEdges[i];
+            if (pe == nullptr) continue;
+            SmEdge* origEdge = nullptr;
+            SmEdgeuse* eu = pe->GetOriginalEdgeuse();
+            if (eu != nullptr) {
+                origEdge = eu->GetEdge();
             }
-
-            double triNx = cx / crossLen;
-            double triNy = cy / crossLen;
-            double triNz = cz / crossLen;
-
-            // Accumulate area-weighted analytic outward normal vote at the face level
-            // instead of flipping individual triangles via 3D closest-point.
-            SmPoint3d centroid(
-                (p0[0] + p1[0] + p2[0]) / 3.0,
-                (p0[1] + p1[1] + p2[1]) / 3.0,
-                (p0[2] + p1[2] + p2[2]) / 3.0
-            );
-            double anaNx = triNx, anaNy = triNy, anaNz = triNz;
-            double anaVote = 0.0;
-            if (ComputeAnalyticOutwardNormal(origFace, centroid, acc.outwardSign, anaNx, anaNy, anaNz)) {
-                anaVote = (triNx * anaNx + triNy * anaNy + triNz * anaNz) * area;
-            }
-
-            auto extractRawVertexNormal = [&](SmPolyVertex* pv, double outN[3]) {
-                outN[0] = 0.0;
-                outN[1] = 0.0;
-                outN[2] = 0.0;
-                const auto& vFaces = pv->GetFacesRef();
-                const auto& vNormals = pv->GetNormalsRef();
-                ULONG nCount = vNormals.GetSize();
-                ULONG fCount = vFaces.GetSize();
-                bool found = false;
-                for (ULONG k = 0; k < fCount && k < nCount; ++k) {
-                    if (vFaces[k] == polyFace || vFaces[k] == origFace) {
-                        outN[0] = vNormals[k][0];
-                        outN[1] = vNormals[k][1];
-                        outN[2] = vNormals[k][2];
-                        found = true;
+            if (origEdge == nullptr) {
+                SmTArray<SmPolyEdge*> radials;
+                pe->GetAllRadials(radials);
+                const SmFace* f0 = nullptr;
+                const SmFace* f1 = nullptr;
+                for (ULONG r = 0; r < radials.GetSize(); ++r) {
+                    SmPolyEdge* re = radials[r];
+                    if (re == nullptr) continue;
+                    SmPolyLoop* pl = re->GetPolyLoop();
+                    if (pl == nullptr) continue;
+                    SmPolyFace* pf = pl->GetPolyFace();
+                    if (pf == nullptr) continue;
+                    const SmFace* of = pf->GetOriginalFace();
+                    if (of == nullptr) continue;
+                    if (f0 == nullptr) {
+                        f0 = of;
+                    } else if (of != f0) {
+                        f1 = of;
                         break;
                     }
                 }
-                if (!found && nCount > 0) {
-                    outN[0] = vNormals[0][0];
-                    outN[1] = vNormals[0][1];
-                    outN[2] = vNormals[0][2];
+                if (f0 != nullptr && f1 != nullptr) {
+                    FacePair key = (f0 < f1) ? FacePair{f0, f1} : FacePair{f1, f0};
+                    auto it = facePairToUniqueEdge.find(key);
+                    if (it != facePairToUniqueEdge.end() && it->second != nullptr) {
+                        origEdge = it->second;
+                    }
                 }
-            };
+            }
+            if (origEdge == nullptr) continue;
 
-            RawTri rt;
-            rt.p0 = p0;
-            rt.p1 = p1;
-            rt.p2 = p2;
-            rt.triN[0] = triNx;
-            rt.triN[1] = triNy;
-            rt.triN[2] = triNz;
-            rt.anaVote = anaVote;
-            extractRawVertexNormal(pv0, rt.n0);
-            extractRawVertexNormal(pv1, rt.n1);
-            extractRawVertexNormal(pv2, rt.n2);
-            acc.rawTris.push_back(rt);
+            const SmPolyVertex* v0 = pe->GetStartPolyVertex();
+            const SmPolyVertex* v1 = pe->GetEndPolyVertex();
+            if (v0 == nullptr || v1 == nullptr || v0 == v1) continue;
+
+            UndirectedSeg key = (v0 < v1) ? UndirectedSeg{v0, v1} : UndirectedSeg{v1, v0};
+            auto& bucket = edgeBuckets[origEdge];
+            if (bucket.seen.insert(key).second) {
+                bucket.segs.emplace_back(v0, v1);
+            }
         }
     }
 
-    outResult.faces.clear();
-    outResult.faces.reserve(accumulators.size());
-    for (auto& acc : accumulators) {
-        acc.FinalizeTriangles();
-        outResult.faces.push_back(std::move(acc.data));
-    }
+    // 2. Chain segments per B-Rep edge in topological order.
+    std::unordered_map<const SmEdge*, EdgePolylineData> fallbackMap;
+    bool fallbackComputed = false;
 
-    // Extract ordered boundary polylines per BRep edge.
-    outResult.edges.clear();
-    SmTArray<SmPoint3d> edgePoints;
-    SmTArray<ULONG> edgeCounts;
-    SmTArray<SmEdge*> sampledEdges;
-    if (SmApiTessellateBoundaries(brep, angleDeg, edgePoints, edgeCounts, sampledEdges) == SM_SUCCESS) {
+    auto ensureFallback = [&]() {
+        if (fallbackComputed) return;
+        fallbackComputed = true;
+        SmTArray<SmPoint3d> edgePoints;
+        SmTArray<ULONG> edgeCounts;
+        SmTArray<SmEdge*> sampledEdges;
+        if (SmApiTessellateBoundaries(brep, fallbackAngleDeg, edgePoints, edgeCounts, sampledEdges) != SM_SUCCESS) {
+            return;
+        }
         ULONG offset = 0;
-        outResult.edges.reserve(sampledEdges.GetSize());
         for (ULONG i = 0; i < sampledEdges.GetSize(); ++i) {
             ULONG count = (i < edgeCounts.GetSize()) ? edgeCounts[i] : 0;
             SmEdge* edge = sampledEdges[i];
@@ -472,11 +503,370 @@ bool TessellateBrep(
                 }
             }
             offset += count;
-            outResult.edges.push_back(std::move(chunk));
+            if (edge != nullptr) {
+                fallbackMap.emplace(edge, std::move(chunk));
+            }
+        }
+    };
+
+    outEdges.reserve(brepEdges.GetSize());
+    for (ULONG i = 0; i < brepEdges.GetSize(); ++i) {
+        SmEdge* edge = brepEdges[i];
+        if (edge == nullptr) continue;
+
+        EdgePolylineData chunk;
+        chunk.edgeId = GetTopologyId(edge);
+        if (chunk.edgeId == 0) chunk.edgeId = static_cast<uint32_t>(i + 1);
+        SmVertex* sv = edge->GetStartVertex();
+        SmVertex* ev = edge->GetEndVertex();
+        chunk.startVertexId = GetTopologyId(sv);
+        chunk.endVertexId = GetTopologyId(ev);
+
+        auto bucketIt = edgeBuckets.find(edge);
+        if (bucketIt != edgeBuckets.end() && !bucketIt->second.segs.empty()) {
+            const auto& segs = bucketIt->second.segs;
+
+            // Build vertex -> incident segment indices adjacency list.
+            std::unordered_map<const SmPolyVertex*, std::vector<size_t>> adj;
+            adj.reserve(segs.size() + 1);
+            for (size_t s = 0; s < segs.size(); ++s) {
+                adj[segs[s].first].push_back(s);
+                adj[segs[s].second].push_back(s);
+            }
+
+            // Pick start vertex: prefer degree-1 endpoint closest to edge's start vertex.
+            SmPoint3d startPt(0.0, 0.0, 0.0);
+            bool hasStartPt = (sv != nullptr && SmApiVertexGetPoint(sv, startPt) == SM_SUCCESS && IsFinitePoint(startPt));
+
+            const SmPolyVertex* startPolyVert = nullptr;
+            double bestDist = std::numeric_limits<double>::infinity();
+            for (const auto& kv : adj) {
+                if (kv.second.size() == 1) {
+                    if (hasStartPt) {
+                        double d = DistSq(kv.first->GetPoint(), startPt);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            startPolyVert = kv.first;
+                        }
+                    } else if (startPolyVert == nullptr) {
+                        startPolyVert = kv.first;
+                    }
+                }
+            }
+            if (startPolyVert == nullptr) {
+                // Closed edge loop (all vertices have degree 2): pick closest to start vertex or first.
+                for (const auto& kv : adj) {
+                    if (hasStartPt) {
+                        double d = DistSq(kv.first->GetPoint(), startPt);
+                        if (d < bestDist) {
+                            bestDist = d;
+                            startPolyVert = kv.first;
+                        }
+                    } else {
+                        startPolyVert = kv.first;
+                        break;
+                    }
+                }
+            }
+
+            // Walk chained segments starting from startPolyVert.
+            std::vector<uint8_t> used(segs.size(), 0);
+            std::vector<const SmPolyVertex*> chain;
+            chain.reserve(segs.size() + 1);
+            if (startPolyVert != nullptr) {
+                const SmPolyVertex* cur = startPolyVert;
+                chain.push_back(cur);
+                while (true) {
+                    auto adjIt = adj.find(cur);
+                    if (adjIt == adj.end()) break;
+                    bool advanced = false;
+                    for (size_t segIdx : adjIt->second) {
+                        if (used[segIdx]) continue;
+                        used[segIdx] = 1;
+                        const auto& sg = segs[segIdx];
+                        cur = (sg.first == cur) ? sg.second : sg.first;
+                        chain.push_back(cur);
+                        advanced = true;
+                        break;
+                    }
+                    if (!advanced) break;
+                }
+            }
+
+            if (chain.size() >= 2) {
+                chunk.positions.reserve(chain.size() * 3);
+                for (const SmPolyVertex* pv : chain) {
+                    const SmPoint3d& pt = pv->GetPoint();
+                    if (IsFinitePoint(pt)) {
+                        chunk.positions.push_back(static_cast<float>(pt[0]));
+                        chunk.positions.push_back(static_cast<float>(pt[1]));
+                        chunk.positions.push_back(static_cast<float>(pt[2]));
+                    }
+                }
+            }
+        }
+
+        // Fallback to SmApiTessellateBoundaries if this edge was not present in PolyBrep
+        // (e.g. standalone wire edge or a face omitted during partial tessellation).
+        if (chunk.positions.size() < 6) {
+            ensureFallback();
+            auto fbIt = fallbackMap.find(edge);
+            if (fbIt != fallbackMap.end() && fbIt->second.positions.size() >= 6) {
+                chunk.positions = fbIt->second.positions;
+            }
+        }
+
+        outEdges.push_back(std::move(chunk));
+    }
+}
+
+}  // namespace
+
+bool TessellateBrep(
+    SmBrep* brep,
+    const TessellationConfig& config,
+    TessellationResult& outResult,
+    MappedError& outError
+) {
+    if (brep == nullptr) {
+        outError = {"INVALID_HANDLE", "tessellate: invalid handle", 0, {}};
+        return false;
+    }
+
+    AssignInitialTopologyIds(brep);
+
+    if (config.hasNormalAngleDegrees &&
+        (!std::isfinite(config.normalAngleDegrees) || config.normalAngleDegrees <= 0.0)) {
+        outError = {"INVALID_INPUT", "tessellate: normalAngleDegrees must be > 0", 0, {}};
+        return false;
+    }
+    if (config.hasChordHeightTolerance &&
+        (!std::isfinite(config.chordHeightTolerance) || config.chordHeightTolerance < 0.0)) {
+        outError = {"INVALID_INPUT", "tessellate: chordHeightTolerance must be >= 0", 0, {}};
+        return false;
+    }
+    if (config.hasMaxEdgeLength && !std::isfinite(config.maxEdgeLength)) {
+        outError = {"INVALID_INPUT", "tessellate: maxEdgeLength must be finite", 0, {}};
+        return false;
+    }
+    if (config.hasMaxAspectRatio &&
+        (!std::isfinite(config.maxAspectRatio) || config.maxAspectRatio < 0.0)) {
+        outError = {"INVALID_INPUT", "tessellate: maxAspectRatio must be >= 0", 0, {}};
+        return false;
+    }
+
+    const double bboxDiag = ComputeBrepDiagonal(brep);
+    SmTessellationParams params = BuildTessellationParams(config, bboxDiag);
+
+    SmPolyBrep* rawPoly = nullptr;
+    SmTArray<SmTessellationFailure> failures;
+    SmTessellationReport report;
+
+    // 1) Primary pass: require complete watertight tessellation.
+    SmApiStatus status = SmApiTessellate(brep, rawPoly, params, FALSE, &failures, &report);
+
+    // 2) Resilience fallback: allow partial output when a single degenerate face fails.
+    if (status != SM_SUCCESS || rawPoly == nullptr) {
+        failures.RemoveAll();
+        report = SmTessellationReport();
+        status = SmApiTessellate(brep, rawPoly, params, TRUE, &failures, &report);
+    }
+
+    // 3) Secondary fallback: relax optional edge/aspect caps if they triggered failure.
+    if ((status != SM_SUCCESS || rawPoly == nullptr) &&
+        (params.dMaxAspectRatio > 0.0 || params.dMaxEdgeLength != 0.0)) {
+        SmTessellationParams relaxed = params;
+        relaxed.dMaxAspectRatio = 0.0;
+        relaxed.dMaxEdgeLength = 0.0;
+        failures.RemoveAll();
+        report = SmTessellationReport();
+        status = SmApiTessellate(brep, rawPoly, relaxed, TRUE, &failures, &report);
+    }
+
+    ScopedPolyBrep polyBrep(rawPoly);
+    if (status != SM_SUCCESS || !polyBrep) {
+        outError = MapSmStatus(status, "tessellate", "TESSELLATION_FAILED");
+        return false;
+    }
+
+    // Build face accumulator table ordered by B-Rep faces.
+    std::unordered_map<uint32_t, size_t> faceIdToIdx;
+    std::vector<FaceAccumulator> accumulators;
+
+    SmTArray<SmFace*> brepFaces;
+    brep->GetFaces(brepFaces);
+    accumulators.reserve(brepFaces.GetSize());
+    for (ULONG i = 0; i < brepFaces.GetSize(); ++i) {
+        uint32_t fid = GetTopologyId(brepFaces[i]);
+        if (fid == 0) fid = static_cast<uint32_t>(i + 1);
+        if (faceIdToIdx.find(fid) == faceIdToIdx.end()) {
+            FaceAccumulator acc;
+            acc.data.faceId = fid;
+            faceIdToIdx[fid] = accumulators.size();
+            accumulators.push_back(std::move(acc));
         }
     }
 
-    // Extract BRep vertices.
+    SmTArray<SmPolyFace*> polyFaces;
+    polyBrep->GetPolyFaces(polyFaces);
+
+    SmTArray<SmPolyEdge*> loopEdges;
+    std::vector<SmPolyVertex*> loopVerts;
+    std::vector<SmPoint3d> loopPts;
+    std::vector<std::array<size_t, 3>> polyTris;
+
+    for (ULONG i = 0; i < polyFaces.GetSize(); ++i) {
+        SmPolyFace* polyFace = polyFaces[i];
+        if (polyFace == nullptr) continue;
+
+        SmPolyLoop* outerLoop = polyFace->GetOuterPolyLoop();
+        if (outerLoop == nullptr) continue;
+
+        loopEdges.RemoveAll();
+        outerLoop->GetPolyEdges(loopEdges);
+        const ULONG nEdges = loopEdges.GetSize();
+        if (nEdges < 3) continue;
+
+        loopVerts.clear();
+        loopPts.clear();
+        loopVerts.reserve(nEdges);
+        loopPts.reserve(nEdges);
+
+        bool hasInvalidPt = false;
+        for (ULONG j = 0; j < nEdges; ++j) {
+            SmPolyEdge* pe = loopEdges[j];
+            if (pe == nullptr) {
+                hasInvalidPt = true;
+                break;
+            }
+            SmPolyVertex* pv = pe->GetStartPolyVertex();
+            if (pv == nullptr) {
+                hasInvalidPt = true;
+                break;
+            }
+            const SmPoint3d& pt = pv->GetPoint();
+            if (!IsFinitePoint(pt)) {
+                hasInvalidPt = true;
+                break;
+            }
+            if (!loopVerts.empty() && loopVerts.back() == pv) continue;
+            loopVerts.push_back(pv);
+            loopPts.push_back(pt);
+        }
+        if (hasInvalidPt) continue;
+        if (loopVerts.size() > 1 && loopVerts.front() == loopVerts.back()) {
+            loopVerts.pop_back();
+            loopPts.pop_back();
+        }
+        if (loopVerts.size() < 3) continue;
+
+        SmFace* origFace = polyFace->GetOriginalFace();
+        uint32_t fid = origFace != nullptr ? GetTopologyId(origFace) : 0;
+        if (fid == 0) fid = 1;
+
+        auto it = faceIdToIdx.find(fid);
+        if (it == faceIdToIdx.end()) {
+            FaceAccumulator acc;
+            acc.data.faceId = fid;
+            faceIdToIdx[fid] = accumulators.size();
+            accumulators.push_back(std::move(acc));
+            it = faceIdToIdx.find(fid);
+        }
+        FaceAccumulator& acc = accumulators[it->second];
+
+        // Fallback polygon normal from SmPolyFace if a vertex lacks an exact face-varying normal.
+        double polyFallbackN[3] = {0.0, 0.0, 1.0};
+        SmVector3d pfNorm = polyFace->GetNormal(TRUE, FALSE);
+        double pfnx = pfNorm[0], pfny = pfNorm[1], pfnz = pfNorm[2];
+        bool hasPolyFallbackN = NormalizeVec(pfnx, pfny, pfnz);
+        if (hasPolyFallbackN) {
+            polyFallbackN[0] = pfnx;
+            polyFallbackN[1] = pfny;
+            polyFallbackN[2] = pfnz;
+        }
+
+        TriangulatePolygonLoop(loopPts, polyTris);
+
+        for (const auto& tri : polyTris) {
+            SmPolyVertex* pv0 = loopVerts[tri[0]];
+            SmPolyVertex* pv1 = loopVerts[tri[1]];
+            SmPolyVertex* pv2 = loopVerts[tri[2]];
+            const SmPoint3d& p0 = loopPts[tri[0]];
+            const SmPoint3d& p1 = loopPts[tri[1]];
+            const SmPoint3d& p2 = loopPts[tri[2]];
+
+            double e1x = p1[0] - p0[0], e1y = p1[1] - p0[1], e1z = p1[2] - p0[2];
+            double e2x = p2[0] - p0[0], e2y = p2[1] - p0[1], e2z = p2[2] - p0[2];
+            double cx = e1y * e2z - e1z * e2y;
+            double cy = e1z * e2x - e1x * e2z;
+            double cz = e1x * e2y - e1y * e2x;
+            double crossLen = std::sqrt(cx * cx + cy * cy + cz * cz);
+            double area = 0.5 * crossLen;
+            if (!std::isfinite(area) || area < kMinTriangleArea) {
+                continue;  // Filter degenerate pole/sliver triangles.
+            }
+
+            double triNx = cx / crossLen;
+            double triNy = cy / crossLen;
+            double triNz = cz / crossLen;
+
+            double n0[3], n1[3], n2[3];
+            bool ok0 = ExtractFaceVaryingNormal(pv0, origFace, polyFace, n0);
+            bool ok1 = ExtractFaceVaryingNormal(pv1, origFace, polyFace, n1);
+            bool ok2 = ExtractFaceVaryingNormal(pv2, origFace, polyFace, n2);
+
+            if (!ok0) {
+                if (hasPolyFallbackN) {
+                    n0[0] = polyFallbackN[0]; n0[1] = polyFallbackN[1]; n0[2] = polyFallbackN[2];
+                } else {
+                    n0[0] = triNx; n0[1] = triNy; n0[2] = triNz;
+                }
+            }
+            if (!ok1) {
+                if (hasPolyFallbackN) {
+                    n1[0] = polyFallbackN[0]; n1[1] = polyFallbackN[1]; n1[2] = polyFallbackN[2];
+                } else {
+                    n1[0] = triNx; n1[1] = triNy; n1[2] = triNz;
+                }
+            }
+            if (!ok2) {
+                if (hasPolyFallbackN) {
+                    n2[0] = polyFallbackN[0]; n2[1] = polyFallbackN[1]; n2[2] = polyFallbackN[2];
+                } else {
+                    n2[0] = triNx; n2[1] = triNy; n2[2] = triNz;
+                }
+            }
+
+            if (ok0 || ok1 || ok2) {
+                double avgNx = (ok0 ? n0[0] : 0.0) + (ok1 ? n1[0] : 0.0) + (ok2 ? n2[0] : 0.0);
+                double avgNy = (ok0 ? n0[1] : 0.0) + (ok1 ? n1[1] : 0.0) + (ok2 ? n2[1] : 0.0);
+                double avgNz = (ok0 ? n0[2] : 0.0) + (ok1 ? n1[2] : 0.0) + (ok2 ? n2[2] : 0.0);
+                if (NormalizeVec(avgNx, avgNy, avgNz)) {
+                    acc.windingVote += (triNx * avgNx + triNy * avgNy + triNz * avgNz) * area;
+                }
+            }
+
+            uint32_t idx0 = acc.GetOrAddVertex(pv0, p0, n0);
+            uint32_t idx1 = acc.GetOrAddVertex(pv1, p1, n1);
+            uint32_t idx2 = acc.GetOrAddVertex(pv2, p2, n2);
+
+            acc.data.indices.push_back(idx0);
+            acc.data.indices.push_back(idx1);
+            acc.data.indices.push_back(idx2);
+        }
+    }
+
+    outResult.faces.clear();
+    outResult.faces.reserve(accumulators.size());
+    for (auto& acc : accumulators) {
+        acc.FinalizeWinding();
+        outResult.faces.push_back(std::move(acc.data));
+    }
+
+    // Extract watertight boundary polylines directly from SmPolyBrep.
+    ExtractWatertightEdges(brep, polyBrep.get(), params.dCurveAngleTolDeg, outResult.edges);
+
+    // Extract B-Rep vertices.
     outResult.vertices.clear();
     SmTArray<SmVertex*> brepVerts;
     brep->GetVertices(brepVerts);

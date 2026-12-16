@@ -146,6 +146,10 @@ export interface TessellationOptions {
     readonly chordHeightTolerance?: number;
     /** Optional override: normal angle tolerance (degrees) */
     readonly normalAngleDegrees?: number;
+    /** Optional override: max 3D edge length (>0 absolute world units, <0 relative to bbox diagonal, 0 ignore) */
+    readonly maxEdgeLength?: number;
+    /** Optional override: max polygon aspect ratio (0 ignore) */
+    readonly maxAspectRatio?: number;
 }
 
 export interface HandleStats {

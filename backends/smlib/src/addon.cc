@@ -242,6 +242,14 @@ Napi::Value Tessellate(const Napi::CallbackInfo& info) {
                 cfg.hasNormalAngleDegrees = true;
                 cfg.normalAngleDegrees = opts.Get("normalAngleDegrees").As<Napi::Number>().DoubleValue();
             }
+            if (opts.Has("maxEdgeLength") && opts.Get("maxEdgeLength").IsNumber()) {
+                cfg.hasMaxEdgeLength = true;
+                cfg.maxEdgeLength = opts.Get("maxEdgeLength").As<Napi::Number>().DoubleValue();
+            }
+            if (opts.Has("maxAspectRatio") && opts.Get("maxAspectRatio").IsNumber()) {
+                cfg.hasMaxAspectRatio = true;
+                cfg.maxAspectRatio = opts.Get("maxAspectRatio").As<Napi::Number>().DoubleValue();
+            }
         }
 
         TessellationResult result;

@@ -2,7 +2,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
 import { v3, v3Dot, v3Norm } from '../../kernel/math';
 import { delegate, derive } from "../../command/FactoryBuilder";
-import { NoOpError } from '../../command/GeometryFactory';
+import { KernelOperationError, NoOpError } from '../../command/GeometryFactory';
 import { MultiGeometryFactory, MultiplyableFactory } from "../../command/MultiFactory";
 import * as visual from '../../visual_model/VisualModel';
 import { MultiBooleanFactory } from "../boolean/BooleanFactory";
@@ -41,7 +41,7 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
         const { direction, distance1 } = this;
         const { race1, distance2 } = this;
 
-        if (distance1 === 0 && distance2 === 0) throw new NoOpError();
+        if (Math.abs(distance1) < 1e-4 && Math.abs(distance2) < 1e-4) throw new NoOpError();
 
         if (this.kernelProfileHandle !== undefined) {
             const profileRef = this.kernelProfileHandle;
@@ -64,7 +64,7 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
                         faceId,
                         distance: distance1,
                     });
-                    if (!ppRes.ok) throw new Error(ppRes.error.message);
+                    if (!ppRes.ok) throw new KernelOperationError(ppRes.error.message, ppRes.error.code);
                     return new HandleRef(ppRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
                 }
                 let effectiveDistanceBack = distance2;
@@ -80,7 +80,7 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
                     draftAngleRad: race1,
                     capEnds: true,
                 });
-                if (!extRes.ok) throw new Error(extRes.error.message);
+                if (!extRes.ok) throw new KernelOperationError(extRes.error.message, extRes.error.code);
                 const extHandle = extRes.value.handle;
                 if (targetModel instanceof HandleRef) {
                     const boolRes = opType === gk.OperationType.Union
@@ -89,7 +89,7 @@ abstract class AbstractExtrudeFactory extends SweepFactory implements ExtrudePar
                             ? kernel.solids.booleanIntersect({ target: targetModel.raw, tools: [extHandle] })
                             : kernel.solids.booleanSubtract({ target: targetModel.raw, tools: [extHandle] });
                     kernel.lifecycle.disposeHandle(extHandle);
-                    if (!boolRes.ok) throw new Error(boolRes.error.message);
+                    if (!boolRes.ok) throw new KernelOperationError(boolRes.error.message, boolRes.error.code);
                     return new HandleRef(boolRes.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
                 }
                 return new HandleRef(extHandle, (h) => { kernel.lifecycle.disposeHandle(h); });

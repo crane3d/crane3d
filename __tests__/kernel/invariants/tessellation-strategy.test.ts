@@ -1,8 +1,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { CachedSerialMeshCreator } from '../../../src/editor/MeshCreator';
 import { Chunkifier } from '../../../src/editor/serialization/Chunkifier';
 import { getKernel } from '../../../src/kernel/index';
-import type { TessellationOptions, TessellationQuality, TessellationResult } from '../../../src/kernel/types';
+import type { RawHandle, TessellationOptions, TessellationQuality, TessellationResult } from '../../../src/kernel/types';
 
 interface MeshMetrics {
     triangleCount: number;
@@ -392,5 +393,117 @@ describe('SMLib adaptive solid & surface tessellation strategy', () => {
         } finally {
             kernel.lifecycle.disposeHandle(sphere.value);
         }
+    });
+
+    test('circle-extrude cylinder + overlapping hexagon extrude across mouse-drag tiny and full distances never fails with SmApiStatus=1001', () => {
+        const cleanup: RawHandle[] = [];
+        try {
+            const circle = kernel.curves.createCircle({ center: [0, 0, 0], normal: [0, 0, 1], radius: 1.5 });
+            expect(circle.ok).toBe(true);
+            if (!circle.ok) return;
+            cleanup.push(circle.value);
+
+            const circleReg = kernel.solids.createPlanarRegion({
+                planeOrigin: [0, 0, 0],
+                planeNormal: [0, 0, 1],
+                outerLoopCurves: [circle.value],
+            });
+            expect(circleReg.ok).toBe(true);
+            if (!circleReg.ok) return;
+            cleanup.push(circleReg.value.handle);
+
+            const cyl = kernel.solids.extrude({
+                profileHandle: circleReg.value.handle,
+                direction: [0, 0, 1],
+                distance: 1.2,
+                capEnds: true,
+            });
+            expect(cyl.ok).toBe(true);
+            if (!cyl.ok) return;
+            cleanup.push(cyl.value.handle);
+
+            const hex = kernel.curves.createPolygonFromCenterPoint({
+                center: [0.8, -0.5, 0],
+                vertexPoint: [2.0, -0.5, 0],
+                normal: [0, 0, 1],
+                sides: 6,
+                inscribed: true,
+            });
+            expect(hex.ok).toBe(true);
+            if (!hex.ok) return;
+            cleanup.push(hex.value);
+
+            const hexReg = kernel.solids.createPlanarRegion({
+                planeOrigin: [0, 0, 0],
+                planeNormal: [0, 0, 1],
+                outerLoopCurves: [hex.value],
+            });
+            expect(hexReg.ok).toBe(true);
+            if (!hexReg.ok) return;
+            cleanup.push(hexReg.value.handle);
+
+            // Simulate mouse drag passing through tiny micro-distances, coplanar height, and full overlap
+            for (const distance of [-1e-8, 1e-6, 1e-5, 0.5, 1.2, 1.73]) {
+                const prism = kernel.solids.extrude({
+                    profileHandle: hexReg.value.handle,
+                    direction: [0, 0, 1],
+                    distance,
+                    capEnds: true,
+                });
+                if (!prism.ok) continue;
+                try {
+                    const sub = kernel.solids.booleanSubtract({
+                        target: cyl.value.handle,
+                        tools: [prism.value.handle],
+                    });
+                    if (!sub.ok) continue;
+                    try {
+                        for (const quality of ['preview', 'standard'] as const) {
+                            const tess = kernel.tessellation.tessellate(sub.value.handle, { quality });
+                            expect(tess.ok).toBe(true);
+                            if (tess.ok && distance >= 0.5) {
+                                const m = analyzeTessellation(tess.value);
+                                expect(m.triangleCount).toBeGreaterThan(0);
+                                expect(m.nonFiniteValues).toBe(0);
+                            }
+                        }
+                    } finally {
+                        kernel.lifecycle.disposeHandle(sub.value.handle);
+                    }
+                } finally {
+                    kernel.lifecycle.disposeHandle(prism.value.handle);
+                }
+            }
+        } finally {
+            for (const h of cleanup) {
+                kernel.lifecycle.disposeHandle(h);
+            }
+        }
+    });
+
+    test('CachedSerialMeshCreator tags tessellation failures with isKernelError=true for graceful factory preview recovery', () => {
+        const fakeKernel = {
+            tessellation: {
+                tessellate: () => ({
+                    ok: false as const,
+                    error: {
+                        code: 'TESSELLATION_FAILED' as const,
+                        operation: 'tessellate',
+                        message: 'tessellate failed with SmApiStatus=1001',
+                        smStatus: 1001,
+                    },
+                }),
+            },
+        };
+        const creator = new CachedSerialMeshCreator(16, () => fakeKernel as any);
+        let caught: any;
+        try {
+            creator.createKernelMesh({ id: 999, generation: 1, kind: 'solid' }, 'preview');
+        } catch (err) {
+            caught = err;
+        }
+        expect(caught).toBeInstanceOf(Error);
+        expect(caught.isKernelError).toBe(true);
+        expect(caught.code).toBe('TESSELLATION_FAILED');
     });
 });

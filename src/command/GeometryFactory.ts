@@ -122,6 +122,10 @@ export abstract class AbstractGeometryFactory extends AbstractFactory<visual.Ite
             // The specific order of operations is designed to avoid any flicker: compute
             // everything async, then sync show/hide objects when all data is ready.
             var finished = await Promise.all(temps);
+        } catch (e) {
+            this.restoreOriginalItems();
+            this.signals.factoryUpdated.dispatch();
+            throw e;
         } finally {
             for (const g of geometries) {
                 if (g instanceof HandleRef) g.release();
@@ -405,6 +409,15 @@ function dearray<S, T>(array: S[], antecedent: T | T[]): S | S[] {
 }
 
 export class ValidationError extends Error { }
+export class KernelOperationError extends Error {
+    readonly isKernelError = true;
+    readonly code?: string;
+    constructor(message: string, code?: string) {
+        super(message);
+        this.name = 'KernelOperationError';
+        this.code = code;
+    }
+}
 export class NoOpError extends ValidationError {
     constructor() {
         super("Operation has no effect");

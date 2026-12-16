@@ -179,36 +179,43 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
 
         if (model instanceof HandleRef) {
             retainedHandle = model.retain();
-            if (model.raw.kind === 'curve') {
-                const sampleRes = getKernel().curves.sampleCurve({ handle: model.raw, chordTolerance: 0.05 });
-                if (!sampleRes.ok) throw new Error(sampleRes.error.message);
-                view = build.SpaceInstanceBuilder.fromKernelCurve(
-                    sampleRes.value.positions,
-                    tempId,
-                    {
-                        line: materials?.line ?? this.materials.line(),
-                        occludedLine: this.materials.lineDashed(),
-                        controlPoint: this.materials.controlPoint(),
-                    },
-                );
-            } else if (model.raw.kind === 'region') {
-                const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'preview');
-                view = build.PlaneInstanceBuilder.fromKernelMesh(
-                    meshData,
-                    tempId,
-                    materials?.region ?? this.materials.region(),
-                );
-            } else {
-                const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'preview');
-                view = build.SolidBuilder.fromKernelMesh(
-                    meshData,
-                    tempId,
-                    {
-                        face: materials?.mesh ?? this.materials.mesh(),
-                        line: materials?.line ?? this.materials.line(),
-                        occludedLine: this.materials.lineDashed(),
-                    },
-                );
+            try {
+                if (model.raw.kind === 'curve') {
+                    const sampleRes = getKernel().curves.sampleCurve({ handle: model.raw, chordTolerance: 0.05 });
+                    if (!sampleRes.ok) {
+                        throw Object.assign(new Error(sampleRes.error.message), { isKernelError: true, code: sampleRes.error.code });
+                    }
+                    view = build.SpaceInstanceBuilder.fromKernelCurve(
+                        sampleRes.value.positions,
+                        tempId,
+                        {
+                            line: materials?.line ?? this.materials.line(),
+                            occludedLine: this.materials.lineDashed(),
+                            controlPoint: this.materials.controlPoint(),
+                        },
+                    );
+                } else if (model.raw.kind === 'region') {
+                    const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'preview');
+                    view = build.PlaneInstanceBuilder.fromKernelMesh(
+                        meshData,
+                        tempId,
+                        materials?.region ?? this.materials.region(),
+                    );
+                } else {
+                    const meshData = this.kernelMeshCreator.createKernelMesh(model.raw, 'preview');
+                    view = build.SolidBuilder.fromKernelMesh(
+                        meshData,
+                        tempId,
+                        {
+                            face: materials?.mesh ?? this.materials.mesh(),
+                            line: materials?.line ?? this.materials.line(),
+                            occludedLine: this.materials.lineDashed(),
+                        },
+                    );
+                }
+            } catch (err) {
+                retainedHandle.release();
+                throw err;
             }
         } else {
             throw new Error("SMLib HandleRef required for addTemporaryItem");

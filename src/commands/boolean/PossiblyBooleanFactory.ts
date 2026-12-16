@@ -114,14 +114,22 @@ export abstract class PossiblyBooleanFactory<GF extends GeometryFactory> extends
         }
     }
 
+    private releasePhantomHandles(phantoms: gk.Solid[]) {
+        for (const p of phantoms) {
+            if ((p as unknown) instanceof HandleRef) {
+                (p as unknown as HandleRef).release();
+            }
+        }
+    }
+
     async calculatePhantoms(): Promise<PhantomInfo[]> {
         if (this.targets.length === 0 || this.newBody)
             return [];
-        const { phantoms, isOverlapping, isSurface } = await this.beforeCalculate();
-        if (this.operationType === gk.OperationType.Union)
+        const { phantoms, isOverlapping } = await this.beforeCalculate();
+        if (this.operationType === gk.OperationType.Union || !isOverlapping) {
+            this.releasePhantomHandles(phantoms);
             return [];
-        if (!isOverlapping)
-            return [];
+        }
 
         let material: MaterialOverride;
         if (this.operationType === gk.OperationType.Difference)
@@ -132,6 +140,27 @@ export abstract class PossiblyBooleanFactory<GF extends GeometryFactory> extends
             material = phantom_blue;
 
         return phantoms.map(phantom => ({ phantom, material }));
+    }
+
+    protected override async doPhantoms(abortEarly: () => boolean) {
+        const infos = await this.calculatePhantoms();
+        try {
+            if (abortEarly()) return [];
+            const promises = infos.map(({ phantom, material }) => this.db.addPhantom(phantom, material));
+            const phantoms = await Promise.all(promises);
+            (this as any).cleanupPhantoms();
+            if (abortEarly()) {
+                for (const p of phantoms) p.cancel();
+                return [];
+            }
+            return (this as any).phants = this.showTemps(phantoms);
+        } finally {
+            for (const { phantom } of infos) {
+                if ((phantom as unknown) instanceof HandleRef) {
+                    (phantom as unknown as HandleRef).release();
+                }
+            }
+        }
     }
 
     get originalItem() { return this.targets }

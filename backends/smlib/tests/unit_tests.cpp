@@ -1026,6 +1026,31 @@ void TestTessellationStrategy() {
     Check(!TessellateBrep(box, badAngle, mDummy, err), "Zero normalAngleDegrees rejected");
     Check(!TessellateBrep(box, badAspect, mDummy, err), "Negative maxAspectRatio rejected");
 
+    // 6. Empty B-Rep (e.g. boolean subtract consuming entire target or tiny sliver boolean)
+    //    must tessellate cleanly to empty faces instead of returning SmApiStatus=1001.
+    SmBrep* smallCyl = nullptr;
+    SmBrep* engulfBox = nullptr;
+    Check(CreateCylinderBrep({0, 0, 0}, {0, 0, 1}, 1.5, 1.2, smallCyl, err), "Create cylinder for empty boolean tessellation test");
+    Check(CreateBoxBrep({0, 0, 0.5}, {6, 6, 4.0}, engulfBox, err), "Create engulfing box for empty boolean tessellation test");
+    SolidOpResult emptySub;
+    Check(BooleanOp(BooleanOpKind::Subtract, smallCyl, {engulfBox}, emptySub, err), "Engulfing boolean subtract succeeds");
+    TessellationResult mEmptyPrev, mEmptyStd;
+    Check(TessellateBrep(emptySub.brep, prevCfg, mEmptyPrev, err), "Empty boolean result preview tessellation succeeds (no SmApiStatus=1001)");
+    Check(TessellateBrep(emptySub.brep, stdCfg, mEmptyStd, err), "Empty boolean result standard tessellation succeeds");
+    Check(mEmptyPrev.faces.empty() && mEmptyStd.faces.empty(), "Empty boolean result yields empty faces array");
+    if (emptySub.brep != nullptr) {
+        auto h = HandleTable::Instance().InsertBrep(emptySub.brep);
+        Check(HandleTable::Instance().Dispose(h), "Dispose empty boolean result");
+    }
+    if (smallCyl != nullptr) {
+        auto h = HandleTable::Instance().InsertBrep(smallCyl);
+        Check(HandleTable::Instance().Dispose(h), "Dispose cylinder for empty boolean test");
+    }
+    if (engulfBox != nullptr) {
+        auto h = HandleTable::Instance().InsertBrep(engulfBox);
+        Check(HandleTable::Instance().Dispose(h), "Dispose box for empty boolean test");
+    }
+
     for (KernelHandle h : {hSmall, hLarge, hTorus, hBox, hCyl}) {
         Check(HandleTable::Instance().Dispose(h), "Dispose tessellation test handle");
     }

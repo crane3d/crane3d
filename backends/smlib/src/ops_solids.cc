@@ -329,6 +329,10 @@ bool BooleanOp(
         return false;
     }
 
+    SmTArray<SmFace*> initialTargetFaces;
+    targetGuard->GetFaces(initialTargetFaces);
+    const bool targetHadFaces = (initialTargetFaces.GetSize() > 0);
+
     auto session = BeginTopologyTracking(targetGuard.get());
 
     for (const SmBrep* tool : tools) {
@@ -372,6 +376,15 @@ bool BooleanOp(
         // rawResult normally aliases targetGuard.get(); handle re-assignment safely if different.
         if (rawResult != targetGuard.get()) {
             targetGuard.reset(rawResult);
+        }
+    }
+
+    if (kind == BooleanOpKind::Union && targetHadFaces) {
+        SmTArray<SmFace*> finalFaces;
+        targetGuard->GetFaces(finalFaces);
+        if (finalFaces.GetSize() == 0) {
+            outError = {"BOOLEAN_FAILED", std::string(opName) + ": union produced empty B-Rep", 0};
+            return false;
         }
     }
 

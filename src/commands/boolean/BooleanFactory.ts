@@ -2,7 +2,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
 import { v3, v3Manhattan } from '../../kernel/math';
 import { delegate, derive } from "../../command/FactoryBuilder";
-import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
+import { GeometryFactory, KernelOperationError, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
 import { MultiGeometryFactory } from "../../command/MultiFactory";
 import { DatabaseLike, MaterialOverride, TemporaryObject } from "../../editor/DatabaseLike";
 import { AtomicRef } from "../../util/Util";
@@ -76,7 +76,7 @@ export class BooleanFactory extends GeometryFactory implements BooleanParams {
                     : opType === gk.OperationType.Intersect
                         ? kernel.solids.booleanIntersect({ target: targetRef.raw, tools: rawTools })
                         : kernel.solids.booleanSubtract({ target: targetRef.raw, tools: rawTools });
-                if (!res.ok) throw new Error(res.error.message);
+                if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                 return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
             this._isOverlapping = true;
@@ -172,7 +172,7 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
                     const rawTools = toolRefs.map(t => {
                         if (!hasMove) return t.raw;
                         const tr = kernel.lifecycle.translateHandle({ handle: t.raw, delta: [move.x, move.y, move.z] });
-                        if (!tr.ok) throw new Error(tr.error.message);
+                        if (!tr.ok) throw new KernelOperationError(tr.error.message, tr.error.code);
                         tempHandles.push(tr.value);
                         return tr.value;
                     });
@@ -181,7 +181,7 @@ export class MovingBooleanFactory extends BooleanFactory implements MoveParams {
                         : operationType === gk.OperationType.Intersect
                             ? kernel.solids.booleanIntersect({ target: targetRef.raw, tools: rawTools })
                             : kernel.solids.booleanSubtract({ target: targetRef.raw, tools: rawTools });
-                    if (!res.ok) throw new Error(res.error.message);
+                    if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                     return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
                 } finally {
                     for (const h of tempHandles) {

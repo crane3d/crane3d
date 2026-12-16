@@ -111,7 +111,10 @@ export class CachedSerialMeshCreator implements KernelMeshCreator {
 
         const result = this.kernelProvider().tessellation.tessellate(handle, tessOpts);
         if (!result.ok) {
-            throw new Error(`Tessellation failed (${result.error.code}): ${result.error.message}`);
+            throw Object.assign(
+                new Error(`Tessellation failed (${result.error.code}): ${result.error.message}`),
+                { isKernelError: true, code: result.error.code },
+            );
         }
 
         if (this.cache.size >= this.maxEntries) {

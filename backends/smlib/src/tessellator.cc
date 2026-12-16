@@ -658,6 +658,33 @@ bool TessellateBrep(
     const double bboxDiag = ComputeBrepDiagonal(brep);
     SmTessellationParams params = BuildTessellationParams(config, bboxDiag);
 
+    SmTArray<SmFace*> brepFaces;
+    brep->GetFaces(brepFaces);
+
+    // Empty B-Rep (e.g. a boolean subtract that consumed the entire target, or an empty
+    // intersection) or wire-only B-Rep has zero faces; SmApiTessellate returns SM_ERR (1001)
+    // on zero-face B-Reps. Return empty faces cleanly and still extract any edges/vertices.
+    if (brepFaces.GetSize() == 0) {
+        outResult.faces.clear();
+        ExtractWatertightEdges(brep, nullptr, params.dCurveAngleTolDeg, outResult.edges);
+        outResult.vertices.clear();
+        SmTArray<SmVertex*> brepVerts;
+        brep->GetVertices(brepVerts);
+        outResult.vertices.reserve(brepVerts.GetSize());
+        for (ULONG i = 0; i < brepVerts.GetSize(); ++i) {
+            SmVertex* v = brepVerts[i];
+            if (v == nullptr) continue;
+            SmPoint3d pt;
+            if (SmApiVertexGetPoint(v, pt) == SM_SUCCESS && IsFinitePoint(pt)) {
+                VertexPointData vp;
+                vp.vertexId = GetTopologyId(v);
+                vp.position = {pt[0], pt[1], pt[2]};
+                outResult.vertices.push_back(vp);
+            }
+        }
+        return true;
+    }
+
     SmPolyBrep* rawPoly = nullptr;
     SmTArray<SmTessellationFailure> failures;
     SmTessellationReport report;
@@ -683,6 +710,27 @@ bool TessellateBrep(
         status = SmApiTessellate(brep, rawPoly, relaxed, TRUE, &failures, &report);
     }
 
+    // 4) Angle-only fallback: disable chord-height cap (can fail on sliver boolean faces at coarse preview tol).
+    if (status != SM_SUCCESS || rawPoly == nullptr) {
+        SmTessellationParams angleOnly;
+        angleOnly.dChordHeightTol = 0.0;
+        angleOnly.dCurveAngleTolDeg = 15.0;
+        angleOnly.dSurfaceAngleTolDeg = 15.0;
+        angleOnly.dMaxEdgeLength = 0.0;
+        angleOnly.dMaxAspectRatio = 0.0;
+        failures.RemoveAll();
+        report = SmTessellationReport();
+        status = SmApiTessellate(brep, rawPoly, angleOnly, TRUE, &failures, &report);
+    }
+
+    // 5) SMLib default parameters fallback.
+    if (status != SM_SUCCESS || rawPoly == nullptr) {
+        SmTessellationParams defaults;
+        failures.RemoveAll();
+        report = SmTessellationReport();
+        status = SmApiTessellate(brep, rawPoly, defaults, TRUE, &failures, &report);
+    }
+
     ScopedPolyBrep polyBrep(rawPoly);
     if (status != SM_SUCCESS || !polyBrep) {
         outError = MapSmStatus(status, "tessellate", "TESSELLATION_FAILED");
@@ -692,9 +740,6 @@ bool TessellateBrep(
     // Build face accumulator table ordered by B-Rep faces.
     std::unordered_map<uint32_t, size_t> faceIdToIdx;
     std::vector<FaceAccumulator> accumulators;
-
-    SmTArray<SmFace*> brepFaces;
-    brep->GetFaces(brepFaces);
     accumulators.reserve(brepFaces.GetSize());
     for (ULONG i = 0; i < brepFaces.GetSize(); ++i) {
         uint32_t fid = GetTopologyId(brepFaces[i]);

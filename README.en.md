@@ -6,7 +6,7 @@
 
 ![Crane3D preview](./img/crane3d-2026-12-15.png)
 
-**Crane3D** is an actively maintained open-source 3D NURBS/B-Rep CAD modeling application forked from [Plasticity](https://github.com/nkallen/plasticity), powered by **Electron 45 + TypeScript 6.0 + Preact 10 + Three.js r140 + the open-source [SMLib](https://github.com/NVIDIA-Omniverse/usd-brep)  C++ geometric kernel (`external/usd-brep`)**.
+**Crane3D** is an actively maintained open-source 3D NURBS/B-Rep CAD modeling application forked from [Plasticity](https://github.com/nkallen/plasticity), powered by **Electron 45 + TypeScript 6.0 + Preact 10 + Three.js r140 + the open-source SMLib C++ geometric kernel (`external/usd-brep`)**.
 
 - Website: [crane3d.com](https://crane3d.com/)
 - Architecture & Design Docs: [docs/deisgn/README.md](./docs/deisgn/README.md)
@@ -67,11 +67,15 @@ Crane3D replaced the legacy `binding.gyp` / `@electron/rebuild` flow with a CMak
 | `yarn ensure:smlib` | Run `tools/ensure-smlib.cjs`: build `build/Release/smlib.node` only if missing |
 | `yarn build:smlib` | Run `tools/ensure-smlib.cjs --force`: force incremental CMake build of `build/Release/smlib.node` |
 | `yarn clean:smlib` | Remove `backends/smlib/build` and `build/Release/smlib.node` |
-| `yarn test:smlib:cpp` | Build and run pure C++ smoke & unit tests (`smlib_smoke` + `smlib_unit_tests`, 348 checks) |
+| `yarn test:smlib:cpp` | Build and run pure C++ smoke & unit tests (`smlib_smoke` + `smlib_unit_tests`, 414 checks) |
 | `yarn start` | `ensure:smlib` + launch Electron Forge dev server (Webpack Main/Renderer) |
 | `yarn typecheck` | Run TypeScript `6.0.3` strict typecheck (`tsc --noEmit`) |
 | `yarn lint` | Run ESLint v10 flat config checks |
-| `yarn ci` | `ensure:smlib` + run the full CI Jest suite (69 suites: kernel, memory stress, commands & UI) |
+| `yarn ci` | `ensure:smlib` + run the full CI Jest suite (74 suites: kernel, diagnostics, memory stress, commands & UI) |
+| `yarn check:asan` | Run all 414 C++ unit tests locally under AddressSanitizer to catch UAF/OOB bugs (supports `--full` / `--leaks`) |
+| `yarn check:leaks` | Run 200-round native modeling, tessellation & SMB stress test asserting zero handle leaks and stable RSS / ArrayBuffers |
+| `yarn check:local` | Fast local pre-commit check (`typecheck` -> `ensure:smlib` -> `check:leaks` -> `check:asan` -> core Jest suites) |
+| `yarn diag:collect` | Collect a symbolized `diagnostic-report.txt` for the latest session (or `--crash` for the latest crash session) |
 | `yarn bench` | Run performance benchmarks (`__tests__/Performance.test.ts`) |
 | `yarn package` | `ensure:smlib` + bundle standalone Electron 45 app into `out/` (embedding `smlib.node`) |
 | `yarn make` | `ensure:smlib` + build platform installers (Windows Squirrel, macOS ZIP, Linux DEB/RPM, etc.) |
@@ -81,6 +85,7 @@ Crane3D replaced the legacy `binding.gyp` / `@electron/rebuild` flow with a CMak
 1. **`Missing external/usd-brep submodule`**: Run `git submodule update --init --recursive`.
 2. **C++ edits under `backends/smlib/` are not reflected after `yarn start`**: `ensure:smlib` fast-skips when `smlib.node` already exists; run `yarn build:smlib` explicitly to recompile.
 3. **Cross-platform lockfile checksum warning on `yarn install --immutable`**: Fall back to `yarn install` locally if needed.
+4. **Reporting crashes or memory issues**: Use `Help -> Export Diagnostic Report...` in the app or run `yarn diag:collect --crash` to attach a diagnostic report to your GitHub Issue. See [docs/deisgn/09-diagnostics-logging-and-crash-reporting.md](./docs/deisgn/09-diagnostics-logging-and-crash-reporting.md) for architecture details.
 
 ## License & Attribution
 

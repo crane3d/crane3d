@@ -15,7 +15,7 @@
 - [x] Upgrade TypeScript from `5.9.3` to `6.0.3` and modernize `tsconfig.json` (`moduleResolution: "bundler"`, explicit `rootDir`/`types`, remove deprecated `baseUrl`, add `src/types.d.ts` ambient asset declarations)  
 - [x] Upgrade Jest (`30.5.2`), `jest-environment-jsdom` (`30.5.2`), `@types/jest` (`30.0.0`), ESLint (`10.17.0`), `@typescript-eslint/*` (`8.76.0`), `canvas` (`3.2.5`), `node-gyp` (`13.2.0`), `webpack-cli` (`7.3.3`), `webpack-dev-server` (`5.2.4`), and `json5` (`2.2.3`); fix Jest 30 matcher aliases, native ESM `.ts` config import, and jsdom 26 `canvas` compatibility  
 
-[0.6.30]
+[0.7.1]
 
 - [x] Remove right-side `crane3d-stats` panel and `stats.js` dependency  
 - [x] Rebrand application, `.crane` file format (`Crane3DDocument`), `dot-crane3d/` config dir, and all 48 `crane3d-*` Web Components to Crane3D  

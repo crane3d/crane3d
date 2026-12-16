@@ -52,6 +52,7 @@ export default {
         '<rootDir>/__tests__/components/GuiLayout.test.ts',
         '<rootDir>/__tests__/components/Outliner.test.ts',
         '<rootDir>/__tests__/components/UiComponents.test.ts',
+        '<rootDir>/__tests__/diagnostics/**/*.test.ts',
         '<rootDir>/__tests__/editor/Groups.test.ts',
         '<rootDir>/__tests__/editor/NewDocument.test.ts',
         '<rootDir>/__tests__/editor/Nodes.test.ts',

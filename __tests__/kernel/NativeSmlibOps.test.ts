@@ -291,4 +291,36 @@ describe('Native SMLib Phase A–B precision regression suite', () => {
             expect(afterMp.value.surfaceArea).toBeGreaterThan(beforeMp.value.surfaceArea * 2);
         }
     });
+
+    test('getProcessMemoryStats and getRecentNativeCalls expose live diagnostics', () => {
+        const memRes = kernel.lifecycle.getProcessMemoryStats();
+        expect(memRes.ok).toBe(true);
+        if (memRes.ok) {
+            expect(memRes.value.rssBytes).toBeGreaterThan(0);
+            expect(memRes.value.virtualBytes).toBeGreaterThanOrEqual(0);
+        }
+
+        const box = kernel.primitives.createBox({ center: [0, 0, 0], size: [1, 1, 1] });
+        expect(box.ok).toBe(true);
+        if (!box.ok) return;
+        track(box.value);
+
+        const mesh = kernel.tessellation.tessellate(box.value, { quality: 'preview' });
+        expect(mesh.ok).toBe(true);
+
+        const callsRes = kernel.lifecycle.getRecentNativeCalls();
+        expect(callsRes.ok).toBe(true);
+        if (callsRes.ok) {
+            expect(callsRes.value.length).toBeGreaterThanOrEqual(2);
+            expect(callsRes.value.length).toBeLessThanOrEqual(64);
+            const names = callsRes.value.map((r) => r.opName);
+            expect(names).toContain('createBox');
+            expect(names).toContain('tessellate');
+            const lastCall = callsRes.value[callsRes.value.length - 1];
+            expect(lastCall.opName).toBe('tessellate');
+            expect(lastCall.statusCode).toBe(1);
+            expect(lastCall.primaryHandleId).toBe(box.value.id);
+            expect(lastCall.durationUs).toBeGreaterThanOrEqual(0);
+        }
+    });
 });

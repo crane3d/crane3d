@@ -1,13 +1,21 @@
-import { app, BrowserWindow, crashReporter, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, crashReporter, dialog, ipcMain, shell } from 'electron';
 import window from 'electron-window-state';
 import * as fs from 'fs';
 import os from 'os';
 import * as path from 'path';
 import pkg from '../package.json';
+import { configureMainLogger, logger } from './diagnostics/Logger';
+import {
+    formatExitCode,
+    SessionManager,
+    type LogEntry,
+    type MemorySnapshot,
+} from './diagnostics/SessionManager';
 import { buildMenu } from './Menu';
 import { ConfigFiles } from './startup/ConfigFiles';
 if (require('electron-squirrel-startup')) app.quit();
 
+export { formatExitCode };
 export const isMac = process.platform === 'darwin';
 
 const idealNumberOfThreads = Math.max(4, Math.min(8, os.cpus().length / 2));
@@ -21,19 +29,116 @@ process.env.APP_VERSION = appVersion;
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
 
-export function formatExitCode(exitCode: number): string {
-    const unsigned = exitCode >>> 0;
-    const hex = `0x${unsigned.toString(16).toUpperCase().padStart(8, '0')}`;
-    return `${exitCode} (${hex})`;
+function resolveLogsRootDir(): string {
+    if (process.env.CRANE3D_LOG_DIR) {
+        return process.env.CRANE3D_LOG_DIR;
+    }
+    try {
+        return app.getPath('logs');
+    } catch {
+        return path.join(os.tmpdir(), 'crane3d-logs');
+    }
 }
+
+export const sessionManager = new SessionManager({
+    logsRootDir: resolveLogsRootDir(),
+    appVersion,
+    electronVersion: process.versions.electron,
+    nodeVersion: process.versions.node,
+});
+sessionManager.init();
+configureMainLogger(sessionManager, true);
+logger.info('Main', `Session initialized: ${sessionManager.sessionId}`, {
+    sessionDir: sessionManager.sessionDir,
+    previousCrashSessionDir: sessionManager.previousCrashSessionDir ?? undefined,
+});
+
+process.on('uncaughtException', (err) => {
+    logger.fatal('Main', `Uncaught exception: ${err.message}`, {
+        name: err.name,
+        stack: err.stack,
+    });
+});
+
+process.on('unhandledRejection', (reason) => {
+    const message = reason instanceof Error ? reason.message : String(reason);
+    const stack = reason instanceof Error ? reason.stack : undefined;
+    logger.error('Main', `Unhandled rejection: ${message}`, { stack });
+});
+
+app.on('child-process-gone', (_event, details) => {
+    logger.error('Main', `Child process gone: type=${details.type} reason=${details.reason} exitCode=${formatExitCode(details.exitCode)}`, {
+        serviceName: details.serviceName,
+        name: details.name,
+    });
+});
 
 const lastStartupStageByWebContents = new Map<number, string>();
 
 ipcMain.on('startup-stage', (event, stage: string) => {
     const id = event.sender.id;
     lastStartupStageByWebContents.set(id, stage);
+    sessionManager.recordStartupStage(stage);
     console.log(`[Startup] ${stage}`);
     event.returnValue = true;
+});
+
+ipcMain.on('diag:log', (_event, entry: LogEntry) => {
+    if (entry && typeof entry.message === 'string') {
+        sessionManager.writeLog(entry);
+    }
+});
+
+ipcMain.on('diag:log-sync', (event, entry: LogEntry) => {
+    if (entry && typeof entry.message === 'string') {
+        sessionManager.writeLog(entry);
+    }
+    event.returnValue = true;
+});
+
+ipcMain.on('diag:memory', (_event, snapshot: MemorySnapshot) => {
+    if (snapshot && typeof snapshot.ts === 'string') {
+        sessionManager.writeMemorySnapshot(snapshot);
+    }
+});
+
+export async function exportDiagnosticReportInteractive(targetWindow?: BrowserWindow | null): Promise<string | null> {
+    const defaultName = `crane3d-diagnostic-${sessionManager.sessionId}.txt`;
+    const defaultPath = path.join(os.homedir(), defaultName);
+    const result = targetWindow && !targetWindow.isDestroyed()
+        ? await dialog.showSaveDialog(targetWindow, {
+            title: 'Export Diagnostic Report',
+            defaultPath,
+            filters: [{ name: 'Text Report', extensions: ['txt'] }],
+        })
+        : await dialog.showSaveDialog({
+            title: 'Export Diagnostic Report',
+            defaultPath,
+            filters: [{ name: 'Text Report', extensions: ['txt'] }],
+        });
+
+    if (result.canceled || !result.filePath) {
+        return null;
+    }
+
+    const exportedPath = sessionManager.exportDiagnosticReport(result.filePath);
+    logger.info('Main', `Diagnostic report exported to ${exportedPath}`);
+    return exportedPath;
+}
+
+export async function openLogsFolder(): Promise<string> {
+    const targetDir = sessionManager.sessionsRootDir;
+    fs.mkdirSync(targetDir, { recursive: true });
+    return shell.openPath(targetDir);
+}
+
+ipcMain.handle('diag:export-report', async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    return exportDiagnosticReportInteractive(win);
+});
+
+ipcMain.handle('diag:open-logs', async () => {
+    return openLogsFolder();
 });
 
 function hasPendingBackupLoadLock(): boolean {
@@ -139,7 +244,7 @@ const createWindow = () => {
             }, 500);
             return;
         }
-        console.error(`Failed to load main window (${errorCode}: ${errorDescription}) from ${validatedURL}`);
+        logger.error('Main', `Failed to load main window (${errorCode}: ${errorDescription}) from ${validatedURL}`);
     });
 
     mainWindow.webContents.on('render-process-gone', (_event, details) => {
@@ -147,6 +252,13 @@ const createWindow = () => {
         console.error(
             `Renderer process gone: reason=${details.reason} exitCode=${formatExitCode(details.exitCode)} lastStartupStage=${lastStage}`
         );
+        const reportPath = sessionManager.recordCrash({
+            reason: details.reason,
+            exitCode: details.exitCode,
+        });
+        if (reportPath) {
+            console.error(`[App] Diagnostic report written to: ${reportPath}`);
+        }
 
         // If the renderer crashed while restoring a backup, reload once so
         // Backup.load() detects the lingering .loading.lock and quarantines it.
@@ -157,7 +269,7 @@ const createWindow = () => {
             !mainWindow.isDestroyed()
         ) {
             crashRecoveryCount += 1;
-            console.warn('[App] Detected crash during backup restore; reloading renderer in safe recovery mode...');
+            logger.warn('Main', 'Detected crash during backup restore; reloading renderer in safe recovery mode...');
             setTimeout(() => {
                 if (!mainWindow.isDestroyed()) {
                     mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
@@ -170,6 +282,7 @@ const createWindow = () => {
     mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 
     mainWindow.webContents.on('unresponsive', () => {
+        logger.warn('Main', 'Renderer became unresponsive; forcing reload');
         mainWindow.webContents.forcefullyCrashRenderer();
         mainWindow.webContents.devToolsWebContents?.reload();
         mainWindow.webContents.reload();
@@ -219,6 +332,14 @@ ipcMain.on('window-event', (event, eventName: String) => {
 })
 
 app.on('ready', createWindow);
+
+app.on('before-quit', () => {
+    sessionManager.markExited();
+});
+
+app.on('will-quit', () => {
+    sessionManager.markExited();
+});
 
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {

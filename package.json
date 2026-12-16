@@ -22,7 +22,11 @@
         "test": "yarn ensure:smlib && node --expose-gc ./node_modules/jest/bin/jest --maxWorkers=45% --silent",
         "ci": "yarn ensure:smlib && node ./node_modules/jest/bin/jest --config jest.ci.config.ts --maxWorkers=2",
         "watch-test": "yarn ensure:smlib && node --expose-gc ./node_modules/jest/bin/jest --maxWorkers=55% --watchAll",
-        "bench": "yarn test Performance"
+        "bench": "yarn test Performance",
+        "check:asan": "node tools/check-asan.cjs",
+        "check:leaks": "node --expose-gc tools/check-leaks.cjs",
+        "check:local": "node tools/check-local.cjs",
+        "diag:collect": "node tools/collect-diagnostics.cjs"
     },
     "keywords": [],
     "author": {

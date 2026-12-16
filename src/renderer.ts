@@ -26,6 +26,8 @@ import Keybindings from './components/viewport/Keybindings';
 import SnapOverlay from './components/viewport/SnapOverlay';
 import Viewport from './components/viewport/Viewport';
 import ViewportHeader from './components/viewport/ViewportHeader';
+import { DiagnosticsMonitor } from './diagnostics/DiagnosticsMonitor';
+import { logger } from './diagnostics/Logger';
 import { Editor } from './editor/Editor';
 import { supportedExtensions } from './editor/ImporterExporter';
 import { ConfigFiles } from './startup/ConfigFiles';
@@ -38,6 +40,30 @@ function reportStartupStage(stage: string) {
     }
 }
 
+window.addEventListener('error', (event) => {
+    logger.error('Renderer', `Uncaught error: ${event.message}`, {
+        filename: event.filename,
+        lineno: event.lineno,
+        colno: event.colno,
+        stack: event.error instanceof Error ? event.error.stack : undefined,
+    });
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+    const reason = event.reason;
+    logger.error('Renderer', `Unhandled promise rejection: ${reason instanceof Error ? reason.message : String(reason)}`, {
+        stack: reason instanceof Error ? reason.stack : undefined,
+    });
+});
+
+document.addEventListener('webglcontextlost', () => {
+    logger.error('WebGL', 'WebGL context lost');
+}, true);
+
+document.addEventListener('webglcontextrestored', () => {
+    logger.info('WebGL', 'WebGL context restored');
+}, true);
+
 reportStartupStage('renderer-start');
 
 const appName = pkg.productName || 'Crane3D';
@@ -45,11 +71,13 @@ const appVersion = process.env.APP_VERSION || pkg.version;
 document.title = appVersion ? `${appName} ${appVersion}` : appName;
 
 reportStartupStage('kernel-init-begin');
-const kernelInit = getKernel().lifecycle.init();
+const kernel = getKernel();
+const kernelInit = kernel.lifecycle.init();
 if (!kernelInit.ok) {
-    console.error('Failed to initialize SMLib kernel:', kernelInit.error);
+    logger.error('Startup', 'Failed to initialize SMLib kernel', { error: kernelInit.error });
     reportStartupStage(`kernel-init-failed:${kernelInit.error?.code ?? 'unknown'}`);
 } else {
+    logger.info('Startup', 'SMLib kernel initialized', { version: kernelInit.value.version });
     reportStartupStage('kernel-init-done');
 }
 
@@ -102,6 +130,9 @@ Clipboard(editor);
 Menu(editor);
 reportStartupStage('ui-components-done');
 
+const diagnosticsMonitor = new DiagnosticsMonitor(editor, kernel);
+diagnosticsMonitor.start();
+
 reportStartupStage('backup-load-begin');
 editor.backup.load()
     .then((status) => {
@@ -109,10 +140,14 @@ editor.backup.load()
             editor.restoreDocumentPathFromBackup();
         }
         reportStartupStage(`backup-load-${status}`);
+        diagnosticsMonitor.captureSnapshot(`startup:backup-load-${status}`);
     })
     .catch((err) => {
-        console.warn('[Startup] Backup restore failed:', err);
+        logger.warn('Startup', 'Backup restore failed', {
+            error: err instanceof Error ? err.message : String(err),
+        });
         reportStartupStage('backup-load-error');
+        diagnosticsMonitor.captureSnapshot('startup:backup-load-error');
     });
 
 const dropExtensions = ['crane', ...supportedExtensions];

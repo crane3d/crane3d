@@ -16,6 +16,8 @@ import type {
     CurveIntersectionPoint,
     FilletCurvesResult,
     HandleStats,
+    NativeCallRecord,
+    ProcessMemoryStats,
     KernelEdgeInfo,
     KernelFaceInfo,
     KernelMassProperties,
@@ -63,6 +65,8 @@ export interface SmlibNativeBinding {
     disposeHandle(handle: RawHandle): KernelResult<boolean>;
     disposeAll(): KernelResult<void>;
     getHandleStats(): KernelResult<HandleStats>;
+    getProcessMemoryStats(): KernelResult<ProcessMemoryStats>;
+    getRecentNativeCalls(): KernelResult<NativeCallRecord[]>;
     createBox(params: CreateBoxParams): KernelResult<RawHandle>;
     createSphere(params: CreateSphereParams): KernelResult<RawHandle>;
     createCylinder(params: CreateCylinderParams): KernelResult<RawHandle>;

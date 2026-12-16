@@ -1,4 +1,5 @@
 #include "handle_table.h"
+#include "crash_diagnostics.h"
 #include "ops_curves.h"
 #include "ops_io.h"
 #include "ops_primitives.h"
@@ -1095,6 +1096,41 @@ void TestTessellationStrategy() {
     Check(stats.activeBrepCount == 0 && stats.activeCurveCount == 0, "Zero leaks after TestTessellationStrategy");
 }
 
+
+void TestCrashDiagnostics() {
+    std::cout << "[unit_tests] Running TestCrashDiagnostics..." << std::endl;
+
+    InitCrashDiagnostics("/tmp/crane3d-unit-test-crash.log");
+    Check(std::string(GetCrashLogPath()) == "/tmp/crane3d-unit-test-crash.log",
+          "InitCrashDiagnostics sets custom crash log path");
+
+    ResetNativeCallHistory();
+    NativeCallRecord emptyBuf[kNativeCallRingCapacity];
+    Check(GetRecentNativeCalls(emptyBuf, kNativeCallRingCapacity) == 0,
+          "ResetNativeCallHistory clears flight recorder");
+
+    // Push 80 calls to verify 64-slot ring wrap-around (oldest should be seq 17, newest seq 80).
+    for (int i = 1; i <= 80; ++i) {
+        NativeCallScope scope((i % 2 == 0) ? "tessellate" : "createBox", i);
+        if (i == 80) {
+            scope.MarkError();
+        }
+    }
+
+    NativeCallRecord buf[kNativeCallRingCapacity];
+    size_t count = GetRecentNativeCalls(buf, kNativeCallRingCapacity);
+    Check(count == kNativeCallRingCapacity, "Ring buffer returns exactly 64 records after wrap-around");
+    Check(buf[0].seq == 17, "Oldest retained seq after 80 calls is 17");
+    Check(buf[count - 1].seq == 80, "Newest retained seq after 80 calls is 80");
+    Check(std::string(buf[count - 1].opName) == "tessellate", "Newest opName matches tessellate");
+    Check(buf[count - 1].primaryHandleId == 80, "Newest primaryHandleId matches 80");
+    Check(buf[count - 1].statusCode == -1, "MarkError sets statusCode to -1");
+    Check(buf[count - 2].statusCode == 1, "Default NativeCallScope sets statusCode to 1");
+
+    ProcessMemoryStats mem = GetProcessMemoryStats();
+    Check(mem.rssBytes > 0, "GetProcessMemoryStats reports positive rssBytes");
+}
+
 }  // namespace
 
 int main() {
@@ -1104,6 +1140,7 @@ int main() {
     TestSolids();
     TestQueriesAndIO();
     TestTessellationStrategy();
+    TestCrashDiagnostics();
     if (gFailures > 0) {
         std::cerr << "[unit_tests] FAILED with " << gFailures << " error(s) out of " << gChecks << " check(s)." << std::endl;
         return 1;

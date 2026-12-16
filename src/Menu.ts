@@ -1,6 +1,6 @@
 import { app, BrowserWindow, Menu, MenuItemConstructorOptions } from 'electron';
 import { TempDir } from './editor/serialization/TempDir';
-import { isMac } from './index';
+import { exportDiagnosticReportInteractive, isMac, openLogsFolder } from './index';
 import { ConfigFiles, OrbitMode } from './startup/ConfigFiles';
 
 export function buildMenu(mainWindow: BrowserWindow) {
@@ -112,6 +112,20 @@ export function buildMenu(mainWindow: BrowserWindow) {
         role: 'help',
         submenu: [
             { label: `Version: ${app.getVersion()}` },
+            { type: 'separator' },
+            {
+                label: 'Export Diagnostic Report...',
+                click: () => {
+                    void exportDiagnosticReportInteractive(mainWindow);
+                },
+            },
+            {
+                label: 'Open Logs Folder',
+                click: () => {
+                    void openLogsFolder();
+                },
+            },
+            { type: 'separator' },
             {
                 accelerator: 'Ctrl+Shift+Alt+N',
                 label: 'Emergency clear backup', click: e => {
@@ -132,4 +146,3 @@ export function updateOrbitControls(mode: OrbitMode): Electron.MenuItemConstruct
         BrowserWindow.getFocusedWindow()?.webContents.reload();
     };
 }
-

@@ -8,7 +8,7 @@ import type {
     IKernelSolids,
     IKernelTessellation,
 } from '../interfaces';
-import type { HandleStats, KernelResult, Mat4, RawHandle, Vec3 } from '../types';
+import type { HandleStats, KernelResult, Mat4, NativeCallRecord, ProcessMemoryStats, RawHandle, Vec3 } from '../types';
 import { loadSmlibBinding, type SmlibNativeBinding } from './binding';
 import { SmlibCurves } from './curves';
 import { SmlibIO } from './io';
@@ -45,6 +45,14 @@ class SmlibLifecycle implements IKernelLifecycle {
 
     getHandleStats(): KernelResult<HandleStats> {
         return this.binding.getHandleStats();
+    }
+
+    getProcessMemoryStats(): KernelResult<ProcessMemoryStats> {
+        return this.binding.getProcessMemoryStats();
+    }
+
+    getRecentNativeCalls(): KernelResult<NativeCallRecord[]> {
+        return this.binding.getRecentNativeCalls();
     }
 
     cloneHandle(handle: RawHandle): KernelResult<RawHandle> {

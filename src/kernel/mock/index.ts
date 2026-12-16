@@ -212,6 +212,14 @@ export class MockKernel implements IKernel {
                 totalDisposed: this.totalDisposed,
             },
         }),
+        getProcessMemoryStats: () => ({
+            ok: true,
+            value: { rssBytes: 0, privateBytes: 0, virtualBytes: 0 },
+        }),
+        getRecentNativeCalls: () => ({
+            ok: true,
+            value: [],
+        }),
         cloneHandle: (handle) => {
             const rec = this.lookup(handle);
             if (!rec) return invalidHandle('cloneHandle');

@@ -14,6 +14,8 @@ import type {
     CurveIntersectionPoint,
     FilletCurvesResult,
     HandleStats,
+    NativeCallRecord,
+    ProcessMemoryStats,
     KernelEdgeInfo,
     KernelFaceInfo,
     KernelMassProperties,
@@ -63,6 +65,8 @@ export interface IKernelLifecycle {
     disposeHandle(handle: RawHandle): KernelResult<boolean>;
     disposeAll(): KernelResult<void>;
     getHandleStats(): KernelResult<HandleStats>;
+    getProcessMemoryStats(): KernelResult<ProcessMemoryStats>;
+    getRecentNativeCalls(): KernelResult<NativeCallRecord[]>;
     cloneHandle(handle: RawHandle): KernelResult<RawHandle>;
     transformHandle(handle: RawHandle, matrix: Mat4): KernelResult<RawHandle>;
     translateHandle(params: { readonly handle: RawHandle; readonly delta: Vec3 }): KernelResult<RawHandle>;

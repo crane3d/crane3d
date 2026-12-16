@@ -1,4 +1,5 @@
 #include "common.h"
+#include "crash_diagnostics.h"
 #include "error_mapper.h"
 #include "handle_table.h"
 #include "ops_curves.h"
@@ -22,6 +23,7 @@ using namespace crane::smlib;
 Napi::Value InitContext(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
     try {
+        InitCrashDiagnostics();
         SmApiCreateContext();
         if (SmApiGetOrCreateContext() == nullptr) {
             return MakeErrorResult(env, "INTERNAL_ERROR", "initContext", "Failed to initialize SmContext");
@@ -65,6 +67,91 @@ Napi::Value GetHandleStats(const Napi::CallbackInfo& info) {
     obj.Set("totalAllocated", Napi::Number::New(env, static_cast<double>(stats.totalAllocated)));
     obj.Set("totalDisposed", Napi::Number::New(env, static_cast<double>(stats.totalDisposed)));
     return MakeOkResult(env, obj);
+}
+
+Napi::Value GetProcessMemoryStatsFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        ProcessMemoryStats stats = GetProcessMemoryStats();
+        Napi::Object obj = Napi::Object::New(env);
+        obj.Set("rssBytes", Napi::Number::New(env, static_cast<double>(stats.rssBytes)));
+        obj.Set("privateBytes", Napi::Number::New(env, static_cast<double>(stats.privateBytes)));
+        obj.Set("virtualBytes", Napi::Number::New(env, static_cast<double>(stats.virtualBytes)));
+        return MakeOkResult(env, obj);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getProcessMemoryStats", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getProcessMemoryStats", "Unknown native exception");
+    }
+}
+
+Napi::Value GetRecentNativeCallsFn(const Napi::CallbackInfo& info) {
+    Napi::Env env = info.Env();
+    try {
+        NativeCallRecord records[kNativeCallRingCapacity];
+        size_t count = GetRecentNativeCalls(records, kNativeCallRingCapacity);
+        Napi::Array arr = Napi::Array::New(env, count);
+        for (size_t i = 0; i < count; ++i) {
+            const NativeCallRecord& rec = records[i];
+            Napi::Object item = Napi::Object::New(env);
+            item.Set("seq", Napi::Number::New(env, static_cast<double>(rec.seq)));
+            item.Set("startTimeMs", Napi::Number::New(env, static_cast<double>(rec.startTimeMs)));
+            item.Set("durationUs", Napi::Number::New(env, static_cast<double>(rec.durationUs)));
+            item.Set("opName", Napi::String::New(env, rec.opName));
+            item.Set("primaryHandleId", Napi::Number::New(env, static_cast<double>(rec.primaryHandleId)));
+            item.Set("statusCode", Napi::Number::New(env, rec.statusCode));
+            arr.Set(static_cast<uint32_t>(i), item);
+        }
+        return MakeOkResult(env, arr);
+    } catch (const std::exception& ex) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getRecentNativeCalls", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getRecentNativeCalls", "Unknown native exception");
+    }
+}
+
+int64_t ExtractPrimaryHandleId(const Napi::CallbackInfo& info) {
+    if (info.Length() < 1 || !info[0].IsObject()) return -1;
+    Napi::Object obj = info[0].As<Napi::Object>();
+    Napi::Value idVal = obj.Get("id");
+    if (idVal.IsNumber()) {
+        return idVal.As<Napi::Number>().Int64Value();
+    }
+    const char* handleKeys[] = {"handle", "target", "profileHandle", "brepHandle", "curveHandle"};
+    for (const char* key : handleKeys) {
+        Napi::Value nested = obj.Get(key);
+        if (nested.IsObject()) {
+            Napi::Value nestedId = nested.As<Napi::Object>().Get("id");
+            if (nestedId.IsNumber()) {
+                return nestedId.As<Napi::Number>().Int64Value();
+            }
+        }
+    }
+    return -1;
+}
+
+template <Napi::Value (*Fn)(const Napi::CallbackInfo&)>
+Napi::Value TracedEntry(const Napi::CallbackInfo& info) {
+    const char* opName = static_cast<const char*>(info.Data());
+    int64_t handleId = ExtractPrimaryHandleId(info);
+    NativeCallScope scope(opName, handleId);
+    Napi::Value res = Fn(info);
+    if (info.Env().IsExceptionPending()) {
+        scope.MarkError();
+    } else if (res.IsObject()) {
+        Napi::Value okVal = res.As<Napi::Object>().Get("ok");
+        if (okVal.IsBoolean() && !okVal.As<Napi::Boolean>().Value()) {
+            scope.MarkError();
+        }
+    }
+    return res;
+}
+
+template <Napi::Value (*Fn)(const Napi::CallbackInfo&)>
+void ExportTraced(Napi::Env env, Napi::Object& exports, const char* name) {
+    exports.Set(
+        name,
+        Napi::Function::New(env, TracedEntry<Fn>, name, const_cast<void*>(static_cast<const void*>(name))));
 }
 
 Napi::Value CreateBox(const Napi::CallbackInfo& info) {
@@ -3545,104 +3632,107 @@ Napi::Value ArrayRadialFn(const Napi::CallbackInfo& info) {
 }
 
 Napi::Object InitAddon(Napi::Env env, Napi::Object exports) {
-    exports.Set("initContext", Napi::Function::New(env, InitContext));
-    exports.Set("disposeHandle", Napi::Function::New(env, DisposeHandle));
-    exports.Set("disposeAll", Napi::Function::New(env, DisposeAll));
-    exports.Set("getHandleStats", Napi::Function::New(env, GetHandleStats));
-    exports.Set("createBox", Napi::Function::New(env, CreateBox));
-    exports.Set("createSphere", Napi::Function::New(env, CreateSphere));
-    exports.Set("createCylinder", Napi::Function::New(env, CreateCylinder));
-    exports.Set("createCone", Napi::Function::New(env, CreateCone));
-    exports.Set("createTorus", Napi::Function::New(env, CreateTorus));
-    exports.Set("tessellate", Napi::Function::New(env, Tessellate));
-    exports.Set("computeMassProperties", Napi::Function::New(env, ComputeMassPropertiesFn));
-    exports.Set("getBoundingBox", Napi::Function::New(env, GetBoundingBoxFn));
-    exports.Set("getFaceInfo", Napi::Function::New(env, GetFaceInfoFn));
-    exports.Set("getEdgeInfo", Napi::Function::New(env, GetEdgeInfoFn));
-    exports.Set("cloneHandle", Napi::Function::New(env, CloneHandleFn));
-    exports.Set("transformHandle", Napi::Function::New(env, TransformHandleFn));
-    exports.Set("createLine", Napi::Function::New(env, CreateLineFn));
-    exports.Set("createArc", Napi::Function::New(env, CreateArcFn));
-    exports.Set("createArc3Pt", Napi::Function::New(env, CreateArc3PtFn));
-    exports.Set("createCircle", Napi::Function::New(env, CreateCircleFn));
-    exports.Set("createEllipse", Napi::Function::New(env, CreateEllipseFn));
-    exports.Set("createRectangle", Napi::Function::New(env, CreateRectangleFn));
-    exports.Set("createPolygon", Napi::Function::New(env, CreatePolygonFn));
-    exports.Set("createInterpolatedSpline", Napi::Function::New(env, CreateInterpolatedSplineFn));
-    exports.Set("offsetCurve", Napi::Function::New(env, OffsetCurveFn));
-    exports.Set("projectCurveOntoBrep", Napi::Function::New(env, ProjectCurveOntoBrepFn));
-    exports.Set("joinCurves", Napi::Function::New(env, JoinCurvesFn));
-    exports.Set("sampleCurve", Napi::Function::New(env, SampleCurveFn));
-    exports.Set("evaluateCurve", Napi::Function::New(env, EvaluateCurveFn));
-    exports.Set("extrude", Napi::Function::New(env, ExtrudeFn));
-    exports.Set("revolve", Napi::Function::New(env, RevolveFn));
-    exports.Set("booleanUnion", Napi::Function::New(env, BooleanUnionFn));
-    exports.Set("booleanSubtract", Napi::Function::New(env, BooleanSubtractFn));
-    exports.Set("booleanIntersect", Napi::Function::New(env, BooleanIntersectFn));
-    exports.Set("cutBrep", Napi::Function::New(env, CutBrepFn));
-    exports.Set("imprintBrep", Napi::Function::New(env, ImprintBrepFn));
-    exports.Set("mirrorHandle", Napi::Function::New(env, MirrorHandleFn));
-    exports.Set("closestPointOnCurve", Napi::Function::New(env, ClosestPointOnCurveFn));
-    exports.Set("closestPointOnFace", Napi::Function::New(env, ClosestPointOnFaceFn));
-    exports.Set("intersectCurves", Napi::Function::New(env, IntersectCurvesFn));
-    exports.Set("intersectCurveBrep", Napi::Function::New(env, IntersectCurveBrepFn));
-    exports.Set("classifyPointInSolid", Napi::Function::New(env, ClassifyPointInSolidFn));
-    exports.Set("serializeToSmb", Napi::Function::New(env, SerializeToSmbFn));
-    exports.Set("deserializeFromSmb", Napi::Function::New(env, DeserializeFromSmbFn));
-    exports.Set("createSpiral", Napi::Function::New(env, CreateSpiralFn));
-    exports.Set("filletEdges", Napi::Function::New(env, FilletEdgesFn));
-    exports.Set("chamferEdges", Napi::Function::New(env, ChamferEdgesFn));
-    exports.Set("loftCurves", Napi::Function::New(env, LoftCurvesFn));
-    exports.Set("pipeSweep", Napi::Function::New(env, PipeSweepFn));
-    exports.Set("curveSweep", Napi::Function::New(env, CurveSweepFn));
-    exports.Set("shellSolid", Napi::Function::New(env, ShellSolidFn));
-    exports.Set("offsetBrep", Napi::Function::New(env, OffsetBrepFn));
-    exports.Set("createPlanarRegion", Napi::Function::New(env, CreatePlanarRegionFn));
-    exports.Set("removeFillet", Napi::Function::New(env, RemoveFilletFn));
-    exports.Set("draftExtrude", Napi::Function::New(env, DraftExtrudeFn));
-    exports.Set("pushPullPlanarFace", Napi::Function::New(env, PushPullPlanarFaceFn));
-    exports.Set("extractEdgeCurve", Napi::Function::New(env, ExtractEdgeCurveFn));
-    exports.Set("trimCurve", Napi::Function::New(env, TrimCurveFn));
-    exports.Set("splitCurve", Napi::Function::New(env, SplitCurveFn));
-    exports.Set("blendCurves", Napi::Function::New(env, BlendCurvesFn));
-    exports.Set("filletCurves", Napi::Function::New(env, FilletCurvesFn));
-    exports.Set("projectCurveToPlane", Napi::Function::New(env, ProjectCurveToPlaneFn));
-    exports.Set("getCurveControlPoints", Napi::Function::New(env, GetCurveControlPointsFn));
-    exports.Set("editCurveControlPoints", Napi::Function::New(env, EditCurveControlPointsFn));
-    exports.Set("extendShell", Napi::Function::New(env, ExtendShellFn));
-    exports.Set("draftFaces", Napi::Function::New(env, DraftFacesFn));
-    exports.Set("getCurveCanonicalInfo", Napi::Function::New(env, GetCurveCanonicalInfoFn));
-    exports.Set("evaluateCurveDerivatives", Napi::Function::New(env, EvaluateCurveDerivativesFn));
-    exports.Set("intersectLines", Napi::Function::New(env, IntersectLinesFn));
-    exports.Set("intersectLineCurve", Napi::Function::New(env, IntersectLineCurveFn));
-    exports.Set("intersectPlanes", Napi::Function::New(env, IntersectPlanesFn));
-    exports.Set("classifyBrepAgainstPlane", Napi::Function::New(env, ClassifyBrepAgainstPlaneFn));
-    exports.Set("getCombinedBoundingBox", Napi::Function::New(env, GetCombinedBoundingBoxFn));
-    exports.Set("createCircle3Pt", Napi::Function::New(env, CreateCircle3PtFn));
-    exports.Set("createCircle2Pt", Napi::Function::New(env, CreateCircle2PtFn));
-    exports.Set("createArcCenterStartEnd", Napi::Function::New(env, CreateArcCenterStartEndFn));
-    exports.Set("createEllipseFromPoints", Napi::Function::New(env, CreateEllipseFromPointsFn));
-    exports.Set("createRectangle3Pt", Napi::Function::New(env, CreateRectangle3PtFn));
-    exports.Set("createRectangleFromCorners", Napi::Function::New(env, CreateRectangleFromCornersFn));
-    exports.Set("createPolygonFromCenterPoint", Napi::Function::New(env, CreatePolygonFromCenterPointFn));
-    exports.Set("createSpiralFromPoints", Napi::Function::New(env, CreateSpiralFromPointsFn));
-    exports.Set("getContourCornerInfo", Napi::Function::New(env, GetContourCornerInfoFn));
-    exports.Set("filletContourVertices", Napi::Function::New(env, FilletContourVerticesFn));
-    exports.Set("offsetContourSegment", Napi::Function::New(env, OffsetContourSegmentFn));
-    exports.Set("transformCurveControlPoints", Napi::Function::New(env, TransformCurveControlPointsFn));
-    exports.Set("createBoxFromCorners", Napi::Function::New(env, CreateBoxFromCornersFn));
-    exports.Set("createCylinderFromPoints", Napi::Function::New(env, CreateCylinderFromPointsFn));
-    exports.Set("cutBrepByCurve", Napi::Function::New(env, CutBrepByCurveFn));
-    exports.Set("imprintBrepByPlane", Napi::Function::New(env, ImprintBrepByPlaneFn));
-    exports.Set("imprintBrepByCurve", Napi::Function::New(env, ImprintBrepByCurveFn));
-    exports.Set("createSlotOnFace", Napi::Function::New(env, CreateSlotOnFaceFn));
-    exports.Set("symmetryMirrorSolid", Napi::Function::New(env, SymmetryMirrorSolidFn));
-    exports.Set("translateHandle", Napi::Function::New(env, TranslateHandleFn));
-    exports.Set("rotateHandle", Napi::Function::New(env, RotateHandleFn));
-    exports.Set("scaleHandle", Napi::Function::New(env, ScaleHandleFn));
-    exports.Set("placeHandle", Napi::Function::New(env, PlaceHandleFn));
-    exports.Set("arrayLinear", Napi::Function::New(env, ArrayLinearFn));
-    exports.Set("arrayRadial", Napi::Function::New(env, ArrayRadialFn));
+    InitCrashDiagnostics();
+    ExportTraced<InitContext>(env, exports, "initContext");
+    ExportTraced<DisposeHandle>(env, exports, "disposeHandle");
+    ExportTraced<DisposeAll>(env, exports, "disposeAll");
+    ExportTraced<GetHandleStats>(env, exports, "getHandleStats");
+    exports.Set("getProcessMemoryStats", Napi::Function::New(env, GetProcessMemoryStatsFn));
+    exports.Set("getRecentNativeCalls", Napi::Function::New(env, GetRecentNativeCallsFn));
+    ExportTraced<CreateBox>(env, exports, "createBox");
+    ExportTraced<CreateSphere>(env, exports, "createSphere");
+    ExportTraced<CreateCylinder>(env, exports, "createCylinder");
+    ExportTraced<CreateCone>(env, exports, "createCone");
+    ExportTraced<CreateTorus>(env, exports, "createTorus");
+    ExportTraced<Tessellate>(env, exports, "tessellate");
+    ExportTraced<ComputeMassPropertiesFn>(env, exports, "computeMassProperties");
+    ExportTraced<GetBoundingBoxFn>(env, exports, "getBoundingBox");
+    ExportTraced<GetFaceInfoFn>(env, exports, "getFaceInfo");
+    ExportTraced<GetEdgeInfoFn>(env, exports, "getEdgeInfo");
+    ExportTraced<CloneHandleFn>(env, exports, "cloneHandle");
+    ExportTraced<TransformHandleFn>(env, exports, "transformHandle");
+    ExportTraced<CreateLineFn>(env, exports, "createLine");
+    ExportTraced<CreateArcFn>(env, exports, "createArc");
+    ExportTraced<CreateArc3PtFn>(env, exports, "createArc3Pt");
+    ExportTraced<CreateCircleFn>(env, exports, "createCircle");
+    ExportTraced<CreateEllipseFn>(env, exports, "createEllipse");
+    ExportTraced<CreateRectangleFn>(env, exports, "createRectangle");
+    ExportTraced<CreatePolygonFn>(env, exports, "createPolygon");
+    ExportTraced<CreateInterpolatedSplineFn>(env, exports, "createInterpolatedSpline");
+    ExportTraced<OffsetCurveFn>(env, exports, "offsetCurve");
+    ExportTraced<ProjectCurveOntoBrepFn>(env, exports, "projectCurveOntoBrep");
+    ExportTraced<JoinCurvesFn>(env, exports, "joinCurves");
+    ExportTraced<SampleCurveFn>(env, exports, "sampleCurve");
+    ExportTraced<EvaluateCurveFn>(env, exports, "evaluateCurve");
+    ExportTraced<ExtrudeFn>(env, exports, "extrude");
+    ExportTraced<RevolveFn>(env, exports, "revolve");
+    ExportTraced<BooleanUnionFn>(env, exports, "booleanUnion");
+    ExportTraced<BooleanSubtractFn>(env, exports, "booleanSubtract");
+    ExportTraced<BooleanIntersectFn>(env, exports, "booleanIntersect");
+    ExportTraced<CutBrepFn>(env, exports, "cutBrep");
+    ExportTraced<ImprintBrepFn>(env, exports, "imprintBrep");
+    ExportTraced<MirrorHandleFn>(env, exports, "mirrorHandle");
+    ExportTraced<ClosestPointOnCurveFn>(env, exports, "closestPointOnCurve");
+    ExportTraced<ClosestPointOnFaceFn>(env, exports, "closestPointOnFace");
+    ExportTraced<IntersectCurvesFn>(env, exports, "intersectCurves");
+    ExportTraced<IntersectCurveBrepFn>(env, exports, "intersectCurveBrep");
+    ExportTraced<ClassifyPointInSolidFn>(env, exports, "classifyPointInSolid");
+    ExportTraced<SerializeToSmbFn>(env, exports, "serializeToSmb");
+    ExportTraced<DeserializeFromSmbFn>(env, exports, "deserializeFromSmb");
+    ExportTraced<CreateSpiralFn>(env, exports, "createSpiral");
+    ExportTraced<FilletEdgesFn>(env, exports, "filletEdges");
+    ExportTraced<ChamferEdgesFn>(env, exports, "chamferEdges");
+    ExportTraced<LoftCurvesFn>(env, exports, "loftCurves");
+    ExportTraced<PipeSweepFn>(env, exports, "pipeSweep");
+    ExportTraced<CurveSweepFn>(env, exports, "curveSweep");
+    ExportTraced<ShellSolidFn>(env, exports, "shellSolid");
+    ExportTraced<OffsetBrepFn>(env, exports, "offsetBrep");
+    ExportTraced<CreatePlanarRegionFn>(env, exports, "createPlanarRegion");
+    ExportTraced<RemoveFilletFn>(env, exports, "removeFillet");
+    ExportTraced<DraftExtrudeFn>(env, exports, "draftExtrude");
+    ExportTraced<PushPullPlanarFaceFn>(env, exports, "pushPullPlanarFace");
+    ExportTraced<ExtractEdgeCurveFn>(env, exports, "extractEdgeCurve");
+    ExportTraced<TrimCurveFn>(env, exports, "trimCurve");
+    ExportTraced<SplitCurveFn>(env, exports, "splitCurve");
+    ExportTraced<BlendCurvesFn>(env, exports, "blendCurves");
+    ExportTraced<FilletCurvesFn>(env, exports, "filletCurves");
+    ExportTraced<ProjectCurveToPlaneFn>(env, exports, "projectCurveToPlane");
+    ExportTraced<GetCurveControlPointsFn>(env, exports, "getCurveControlPoints");
+    ExportTraced<EditCurveControlPointsFn>(env, exports, "editCurveControlPoints");
+    ExportTraced<ExtendShellFn>(env, exports, "extendShell");
+    ExportTraced<DraftFacesFn>(env, exports, "draftFaces");
+    ExportTraced<GetCurveCanonicalInfoFn>(env, exports, "getCurveCanonicalInfo");
+    ExportTraced<EvaluateCurveDerivativesFn>(env, exports, "evaluateCurveDerivatives");
+    ExportTraced<IntersectLinesFn>(env, exports, "intersectLines");
+    ExportTraced<IntersectLineCurveFn>(env, exports, "intersectLineCurve");
+    ExportTraced<IntersectPlanesFn>(env, exports, "intersectPlanes");
+    ExportTraced<ClassifyBrepAgainstPlaneFn>(env, exports, "classifyBrepAgainstPlane");
+    ExportTraced<GetCombinedBoundingBoxFn>(env, exports, "getCombinedBoundingBox");
+    ExportTraced<CreateCircle3PtFn>(env, exports, "createCircle3Pt");
+    ExportTraced<CreateCircle2PtFn>(env, exports, "createCircle2Pt");
+    ExportTraced<CreateArcCenterStartEndFn>(env, exports, "createArcCenterStartEnd");
+    ExportTraced<CreateEllipseFromPointsFn>(env, exports, "createEllipseFromPoints");
+    ExportTraced<CreateRectangle3PtFn>(env, exports, "createRectangle3Pt");
+    ExportTraced<CreateRectangleFromCornersFn>(env, exports, "createRectangleFromCorners");
+    ExportTraced<CreatePolygonFromCenterPointFn>(env, exports, "createPolygonFromCenterPoint");
+    ExportTraced<CreateSpiralFromPointsFn>(env, exports, "createSpiralFromPoints");
+    ExportTraced<GetContourCornerInfoFn>(env, exports, "getContourCornerInfo");
+    ExportTraced<FilletContourVerticesFn>(env, exports, "filletContourVertices");
+    ExportTraced<OffsetContourSegmentFn>(env, exports, "offsetContourSegment");
+    ExportTraced<TransformCurveControlPointsFn>(env, exports, "transformCurveControlPoints");
+    ExportTraced<CreateBoxFromCornersFn>(env, exports, "createBoxFromCorners");
+    ExportTraced<CreateCylinderFromPointsFn>(env, exports, "createCylinderFromPoints");
+    ExportTraced<CutBrepByCurveFn>(env, exports, "cutBrepByCurve");
+    ExportTraced<ImprintBrepByPlaneFn>(env, exports, "imprintBrepByPlane");
+    ExportTraced<ImprintBrepByCurveFn>(env, exports, "imprintBrepByCurve");
+    ExportTraced<CreateSlotOnFaceFn>(env, exports, "createSlotOnFace");
+    ExportTraced<SymmetryMirrorSolidFn>(env, exports, "symmetryMirrorSolid");
+    ExportTraced<TranslateHandleFn>(env, exports, "translateHandle");
+    ExportTraced<RotateHandleFn>(env, exports, "rotateHandle");
+    ExportTraced<ScaleHandleFn>(env, exports, "scaleHandle");
+    ExportTraced<PlaceHandleFn>(env, exports, "placeHandle");
+    ExportTraced<ArrayLinearFn>(env, exports, "arrayLinear");
+    ExportTraced<ArrayRadialFn>(env, exports, "arrayRadial");
     return exports;
 }
 

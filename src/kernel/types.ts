@@ -160,6 +160,21 @@ export interface HandleStats {
     readonly totalDisposed: number;
 }
 
+export interface ProcessMemoryStats {
+    readonly rssBytes: number;
+    readonly privateBytes: number;
+    readonly virtualBytes: number;
+}
+
+export interface NativeCallRecord {
+    readonly seq: number;
+    readonly startTimeMs: number;
+    readonly durationUs: number;
+    readonly opName: string;
+    readonly primaryHandleId: number;
+    readonly statusCode: number;
+}
+
 export interface CurveControlPointsResult {
     readonly points: readonly Vec3[];
     readonly weights: readonly number[];

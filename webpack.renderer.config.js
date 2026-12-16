@@ -36,7 +36,10 @@ const libraries = [
 ];
 if (process.platform == "linux") libraries.push({ from: "build/Release/*.so", to: "[name][ext]", noErrorOnMissing: true });
 if (process.platform == "darwin") libraries.push({ from: "build/Release/*.dylib", to: "[name][ext]", noErrorOnMissing: true });
-if (process.platform == "win32") libraries.push({ from: "build/Release/*.dll", to: "[name][ext]", noErrorOnMissing: true });
+if (process.platform == "win32") {
+    libraries.push({ from: "build/Release/*.dll", to: "[name][ext]", noErrorOnMissing: true });
+    libraries.push({ from: "build/Release/smlib.pdb", to: "[name][ext]", noErrorOnMissing: true });
+}
 plugins.push(
     new CopyPlugin({
         patterns: libraries,

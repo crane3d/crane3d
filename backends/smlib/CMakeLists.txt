@@ -141,6 +141,7 @@ set(SMLIB_BACKEND_CORE_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ops_io.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/ops_queries.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/tessellator.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/crash_diagnostics.cc"
 )
 
 # ------------------------------------------------------------------------------
@@ -164,9 +165,14 @@ if(BUILD_CPP_TESTS)
     target_include_directories(smlib_unit_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
     target_link_libraries(smlib_unit_tests PRIVATE SM_API)
     if(MSVC)
-        target_compile_options(smlib_unit_tests PRIVATE /utf-8 /W3 /wd4996)
+        target_compile_options(smlib_unit_tests PRIVATE /utf-8 /W3 /wd4996 /Zi)
+        target_link_options(smlib_unit_tests PRIVATE /DEBUG)
+        target_link_libraries(smlib_unit_tests PRIVATE DbgHelp Psapi)
     else()
-        target_compile_options(smlib_unit_tests PRIVATE -Wall -Wextra)
+        target_compile_options(smlib_unit_tests PRIVATE -Wall -Wextra -g1 -fno-omit-frame-pointer)
+        if(UNIX AND NOT APPLE)
+            target_link_options(smlib_unit_tests PRIVATE -rdynamic)
+        endif()
     endif()
 endif()
 
@@ -331,17 +337,26 @@ if (found) {
         set(delay_hook "${CMAKE_CURRENT_SOURCE_DIR}/../../node_modules/node-gyp/src/win_delay_load_hook.cc")
         target_sources(smlib PRIVATE "${delay_hook}")
         set_source_files_properties("${delay_hook}" PROPERTIES COMPILE_DEFINITIONS "HOST_BINARY=\"node.exe\"")
-        target_link_options(smlib PRIVATE /DELAYLOAD:node.exe)
-        target_link_libraries(smlib PRIVATE delayimp)
-        target_compile_options(smlib PRIVATE /utf-8 /W3 /wd4996)
+        target_link_options(smlib PRIVATE /DELAYLOAD:node.exe /DEBUG)
+        target_link_libraries(smlib PRIVATE delayimp DbgHelp Psapi)
+        target_compile_options(smlib PRIVATE /utf-8 /W3 /wd4996 /Zi)
     else()
-        target_compile_options(smlib PRIVATE -Wall -Wextra)
+        target_compile_options(smlib PRIVATE -Wall -Wextra -g1 -fno-omit-frame-pointer)
     endif()
 
     set(SMLIB_OUTPUT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../build/Release")
-    add_custom_command(TARGET smlib POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${SMLIB_OUTPUT_DIR}"
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:smlib>" "${SMLIB_OUTPUT_DIR}/smlib.node"
-        COMMENT "Copying smlib.node to ${SMLIB_OUTPUT_DIR}/smlib.node"
-    )
+    if(MSVC)
+        add_custom_command(TARGET smlib POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${SMLIB_OUTPUT_DIR}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:smlib>" "${SMLIB_OUTPUT_DIR}/smlib.node"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_PDB_FILE:smlib>" "${SMLIB_OUTPUT_DIR}/smlib.pdb"
+            COMMENT "Copying smlib.node and smlib.pdb to ${SMLIB_OUTPUT_DIR}"
+        )
+    else()
+        add_custom_command(TARGET smlib POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${SMLIB_OUTPUT_DIR}"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:smlib>" "${SMLIB_OUTPUT_DIR}/smlib.node"
+            COMMENT "Copying smlib.node to ${SMLIB_OUTPUT_DIR}/smlib.node"
+        )
+    endif()
 endif()

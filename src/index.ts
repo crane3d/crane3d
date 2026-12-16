@@ -1,15 +1,20 @@
 import { app, BrowserWindow, crashReporter, dialog, ipcMain } from 'electron';
 import window from 'electron-window-state';
 import os from 'os';
+import pkg from '../package.json';
 import { buildMenu } from './Menu';
 import { ConfigFiles } from './startup/ConfigFiles';
 if (require('electron-squirrel-startup')) app.quit();
 
-export const isMac = process.platform === 'darwin'
+export const isMac = process.platform === 'darwin';
 
 const idealNumberOfThreads = Math.max(4, Math.min(8, os.cpus().length / 2));
 process.env.UV_THREADPOOL_SIZE = `${idealNumberOfThreads}`;
-process.env.APP_VERSION = app.getVersion();
+
+const appName = pkg.productName || 'Crane3D';
+const appVersion = pkg.version || app.getVersion();
+export const APP_TITLE = appVersion ? `${appName} ${appVersion}` : appName;
+process.env.APP_VERSION = appVersion;
 
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
@@ -29,7 +34,11 @@ const createWindow = () => {
     });
 
     const mainWindow = new BrowserWindow({
-        vibrancy: 'under-window',
+        ...(isMac ? {
+            vibrancy: 'under-window' as const,
+            titleBarStyle: 'hiddenInset' as const,
+            trafficLightPosition: { x: 22, y: 22 },
+        } : {}),
         x: mainWindowState.x,
         y: mainWindowState.y,
         width: mainWindowState.width,
@@ -37,10 +46,9 @@ const createWindow = () => {
         minWidth: 1024,
         minHeight: 768,
         show: false,
-        backgroundColor: '#1e1c1930',
-        titleBarStyle: 'hiddenInset',
+        title: APP_TITLE,
+        backgroundColor: '#191919',
         frame: false,
-        trafficLightPosition: { x: 22, y: 22 },
         webPreferences: {
             nodeIntegration: true,
             contextIsolation: false,
@@ -49,13 +57,64 @@ const createWindow = () => {
     });
     // mainWindow.removeMenu();
 
-    // and load the index.html of the app.
-    mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
-    mainWindowState.manage(mainWindow);
+    let shown = false;
+    let loadRetryCount = 0;
+    const maxDevLoadRetries = 20;
+
+    const showWindow = () => {
+        if (shown || mainWindow.isDestroyed()) return;
+        shown = true;
+        mainWindowState.manage(mainWindow);
+        if (!mainWindow.isVisible()) {
+            mainWindow.show();
+        }
+    };
+
+    mainWindow.on('page-title-updated', (event, title) => {
+        if (!title || title === appName) {
+            event.preventDefault();
+            mainWindow.setTitle(APP_TITLE);
+        }
+    });
+
+    mainWindow.once('ready-to-show', () => {
+        const currentUrl = mainWindow.webContents.getURL();
+        if (currentUrl && !currentUrl.startsWith('chrome-error://')) {
+            showWindow();
+        }
+    });
 
     mainWindow.webContents.on('did-finish-load', () => {
-        mainWindow.show();
+        const currentUrl = mainWindow.webContents.getURL();
+        if (currentUrl && !currentUrl.startsWith('chrome-error://')) {
+            loadRetryCount = 0;
+            mainWindow.setTitle(APP_TITLE);
+            showWindow();
+        }
     });
+
+    mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+        if (!isMainFrame || errorCode === -3 /* ERR_ABORTED */) return;
+        const isLocalDevUrl = typeof MAIN_WINDOW_WEBPACK_ENTRY === 'string' &&
+            /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]):/i.test(MAIN_WINDOW_WEBPACK_ENTRY);
+        if (isLocalDevUrl && loadRetryCount < maxDevLoadRetries && !mainWindow.isDestroyed()) {
+            loadRetryCount += 1;
+            setTimeout(() => {
+                if (!mainWindow.isDestroyed()) {
+                    mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
+                }
+            }, 500);
+            return;
+        }
+        console.error(`Failed to load main window (${errorCode}: ${errorDescription}) from ${validatedURL}`);
+    });
+
+    mainWindow.webContents.on('render-process-gone', (_event, details) => {
+        console.error('Renderer process gone:', details.reason, details.exitCode);
+    });
+
+    // and load the index.html of the app.
+    mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
 
     mainWindow.webContents.on('unresponsive', () => {
         mainWindow.webContents.forcefullyCrashRenderer();

@@ -587,3 +587,45 @@ describe('Menu & TitleBar Dropdown Interaction (Regression Guard)', () => {
         expect(titlebar.textContent).toContain('Untitled');
     });
 });
+
+describe('Window startup and taskbar title configuration', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const rootDir = path.resolve(__dirname, '../..');
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+
+    test('index.html has no hardcoded 0.6 Beta title and sets dark initial background', () => {
+        const html = fs.readFileSync(path.join(rootDir, 'src/index.html'), 'utf8');
+        expect(html).not.toMatch(/0\.6\s*beta/i);
+        expect(html).toContain('background-color: #191919');
+    });
+
+    test('main and renderer entry points derive window title from package.json version', () => {
+        const expectedTitle = `${pkg.productName || 'Crane3D'} ${pkg.version}`;
+        expect(expectedTitle).toContain(pkg.version);
+
+        const mainSrc = fs.readFileSync(path.join(rootDir, 'src/index.ts'), 'utf8');
+        expect(mainSrc).toContain("import pkg from '../package.json'");
+        expect(mainSrc).toContain('title: APP_TITLE');
+        expect(mainSrc).toContain("backgroundColor: '#191919'");
+        expect(mainSrc).toContain('did-fail-load');
+
+        const rendererSrc = fs.readFileSync(path.join(rootDir, 'src/renderer.ts'), 'utf8');
+        expect(rendererSrc).toContain("import pkg from '../package.json'");
+        expect(rendererSrc).toContain('document.title =');
+        expect(rendererSrc.trimStart().startsWith("import './css/index.css';")).toBe(true);
+    });
+
+    test('webpack renderer config disables minification in development and enables it in production', () => {
+        const createConfig = require(path.join(rootDir, 'webpack.renderer.config.js'));
+        expect(typeof createConfig).toBe('function');
+
+        const devConfig = createConfig({}, { mode: 'development' });
+        expect(devConfig.optimization.minimize).toBe(false);
+
+        const prodConfig = createConfig({}, { mode: 'production' });
+        expect(prodConfig.optimization.minimize).toBe(true);
+        expect(Array.isArray(prodConfig.optimization.minimizer)).toBe(true);
+        expect(prodConfig.optimization.minimizer.length).toBeGreaterThan(0);
+    });
+});

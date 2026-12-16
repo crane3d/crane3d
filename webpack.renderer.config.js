@@ -43,25 +43,28 @@ plugins.push(
     })
 )
 
-module.exports = {
-    devtool: 'source-map',
-    'node': {
-        __dirname: false,
-    },
-    module: {
-        rules,
-    },
-    plugins: plugins,
-    resolve: {
-        extensions: ['.js', '.ts', '.jsx', '.tsx', '.css'],
-    },
-    optimization: {
-        minimize: true,
-        minimizer: [new TerserPlugin({
-            terserOptions: { keep_classnames: true }
-        })],
-    },
-    devServer: {
-        liveReload: false,
-    },
+module.exports = (_env, argv) => {
+    const isProduction = argv?.mode === 'production';
+    return {
+        devtool: isProduction ? 'source-map' : 'eval-source-map',
+        'node': {
+            __dirname: false,
+        },
+        module: {
+            rules,
+        },
+        plugins: plugins,
+        resolve: {
+            extensions: ['.js', '.ts', '.jsx', '.tsx', '.css'],
+        },
+        optimization: {
+            minimize: isProduction,
+            minimizer: [new TerserPlugin({
+                terserOptions: { keep_classnames: true }
+            })],
+        },
+        devServer: {
+            liveReload: false,
+        },
+    };
 };

@@ -1,5 +1,7 @@
+import './css/index.css';
 import { webUtils } from 'electron';
 import * as THREE from 'three';
+import pkg from '../package.json';
 import { getKernel } from './kernel';
 import './kernel/compat-enums';
 import * as cmd from './commands/GeometryCommands';
@@ -24,10 +26,13 @@ import Keybindings from './components/viewport/Keybindings';
 import SnapOverlay from './components/viewport/SnapOverlay';
 import Viewport from './components/viewport/Viewport';
 import ViewportHeader from './components/viewport/ViewportHeader';
-import './css/index.css';
 import { Editor } from './editor/Editor';
 import { supportedExtensions } from './editor/ImporterExporter';
 import { ConfigFiles } from './startup/ConfigFiles';
+
+const appName = pkg.productName || 'Crane3D';
+const appVersion = process.env.APP_VERSION || pkg.version;
+document.title = appVersion ? `${appName} ${appVersion}` : appName;
 
 const kernelInit = getKernel().lifecycle.init();
 if (!kernelInit.ok) {

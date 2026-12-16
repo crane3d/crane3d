@@ -1,7 +1,7 @@
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { delegate, derive } from '../../command/FactoryBuilder';
-import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
+import { GeometryFactory, NoOpError, PhantomInfo, KernelOperationError } from '../../command/GeometryFactory';
 import { groupBy, MultiGeometryFactory } from '../../command/MultiFactory';
 import { SolidCopierPool } from '../../editor/SolidCopier';
 import { composeMainName, deunit, trunc, unit } from '../../util/Conversion';
@@ -86,7 +86,7 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
     }
 
     async calculate() {
-        if (this.distance1 === 0 || this.distance2 === 0) throw new NoOpError();
+        if (Math.abs(this.distance1) < 1e-4 || Math.abs(this.distance2) < 1e-4) throw new NoOpError();
         if ((this._solid?.model as unknown) instanceof HandleRef) {
             const solidRef = this._solid.model as unknown as HandleRef;
             const kernel = getKernel();
@@ -98,10 +98,7 @@ export default class FilletFactory extends GeometryFactory implements FilletPara
                     ? kernel.solids.chamferEdges({ handle: solidRef.raw, edgeIds, distance: radius })
                     : kernel.solids.filletEdges({ handle: solidRef.raw, edgeIds, radius });
                 if (!res.ok) {
-                    const err: Error & { code?: string; failingTopologyIds?: number[] } = new Error(res.error.message);
-                    err.code = res.error.code;
-                    err.failingTopologyIds = res.error.failingTopologyIds;
-                    throw err;
+                    throw new KernelOperationError(res.error.message, res.error.code, res.error.failingTopologyIds);
                 }
                 return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
             });

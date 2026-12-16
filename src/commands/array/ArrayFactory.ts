@@ -2,7 +2,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
 import { v3, v3LenSq, v3Norm } from '../../kernel/math';
 import { derive } from "../../command/FactoryBuilder";
-import { GeometryFactory } from '../../command/GeometryFactory';
+import { GeometryFactory, KernelOperationError } from '../../command/GeometryFactory';
 import * as visual from "../../visual_model/VisualModel";
 
 const maxItems = 1_000;
@@ -90,7 +90,7 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
                         count,
                         includeSource: true,
                     });
-                    if (!res.ok) throw new Error(res.error.message);
+                    if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                     const sliced = res.value.slice(start, maxItems);
                     for (let i = 0; i < start && i < res.value.length; i++) {
                         kernel.lifecycle.disposeHandle(res.value[i]);
@@ -105,7 +105,7 @@ abstract class AbstractArrayFactory extends GeometryFactory implements ArrayPara
                         count2: this.num2,
                         includeSource: true,
                     });
-                    if (!res.ok) throw new Error(res.error.message);
+                    if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                     const sliced = res.value.slice(start, maxItems);
                     for (let i = 0; i < start && i < res.value.length; i++) {
                         kernel.lifecycle.disposeHandle(res.value[i]);

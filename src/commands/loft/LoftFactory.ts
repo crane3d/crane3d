@@ -1,7 +1,7 @@
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
 import { v3 } from '../../kernel/math';
-import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
+import { GeometryFactory, ValidationError, KernelOperationError } from '../../command/GeometryFactory';
 import * as visual from '../../visual_model/VisualModel';
 
 export interface LoftParams {
@@ -78,7 +78,7 @@ export default class LoftFactory extends GeometryFactory implements LoftParams {
         const degree = Math.min(3, Math.max(1, profiles.length - 1));
         const resRef = await getKernelQueue().enqueue(() => {
             const res = kernel.solids.loftCurves({ profiles, degree, capEnds: true });
-            if (!res.ok) throw new Error(res.error.message);
+            if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
             return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
         return resRef as unknown as gk.Solid;

@@ -3,7 +3,7 @@ import { getKernel, getKernelQueue, HandleRef, type RawHandle, type Vec3Like } f
 import { degToRad, radToDeg, v3, v3AddScaled, v3ApplyAxisAngle, v3Cross, v3Dot, v3LenSq, v3Norm, v3Sub } from '../../kernel/math';
 import * as visual from '../../visual_model/VisualModel';
 import { translate_phantom_mesh } from '../../visual_model/PreviewMaterials';
-import { GeometryFactory } from '../../command/GeometryFactory';
+import { GeometryFactory, KernelOperationError } from '../../command/GeometryFactory';
 import { RotateFactoryLike } from '../translate/TranslateItemFactory';
 import { TemporaryObject } from '../../editor/DatabaseLike';
 
@@ -52,7 +52,7 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
             const kernel = getKernel();
             const resRef = await getKernelQueue().enqueue(() => {
                 const cloned = kernel.lifecycle.cloneHandle(solidRef.raw);
-                if (!cloned.ok) throw new Error(cloned.error.message);
+                if (!cloned.ok) throw new KernelOperationError(cloned.error.message, cloned.error.code);
                 let current: RawHandle = cloned.value;
 
                 if (!Number.isFinite(angle) || Math.abs(angle) < 1e-6 || this.faceTopologyIds.length === 0) {
@@ -90,7 +90,7 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
                         const hingePt = v3AddScaled(v3AddScaled(pivot, faceNormal, a), neutralNormal, b);
 
                         const bboxRes = kernel.queries.getBoundingBox(current);
-                        if (!bboxRes.ok) throw new Error(bboxRes.error.message);
+                        if (!bboxRes.ok) throw new KernelOperationError(bboxRes.error.message, bboxRes.error.code);
                         const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
                         const diag = Math.max(
                             Math.hypot(maxX - minX, maxY - minY, maxZ - minZ),
@@ -101,7 +101,7 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
                         const extendDist = Math.min(diag * Math.tan(clampedAbsAngle) + diag * 0.5, diag * 20);
 
                         const extRes = kernel.solids.pushPullPlanarFace({ handle: current, faceId, distance: extendDist });
-                        if (!extRes.ok) throw new Error(extRes.error.message);
+                        if (!extRes.ok) throw new KernelOperationError(extRes.error.message, extRes.error.code);
                         const extended = extRes.value.handle;
 
                         const tiltedNormal = v3Norm(v3ApplyAxisAngle(faceNormal, axisUnit, angle));
@@ -112,7 +112,7 @@ export class DraftSolidFactory extends GeometryFactory implements RotateFactoryL
                                 planeNormal: [tiltedNormal.x, tiltedNormal.y, tiltedNormal.z],
                                 removeCutPortions: true,
                             });
-                            if (!cutRes.ok) throw new Error(cutRes.error.message);
+                            if (!cutRes.ok) throw new KernelOperationError(cutRes.error.message, cutRes.error.code);
 
                             kernel.lifecycle.disposeHandle(current);
                             current = cutRes.value.handle;

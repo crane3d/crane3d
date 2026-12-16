@@ -1,7 +1,7 @@
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { derive } from "../../command/FactoryBuilder";
-import { ValidationError } from '../../command/GeometryFactory';
+import { ValidationError, KernelOperationError } from '../../command/GeometryFactory';
 import * as visual from '../../visual_model/VisualModel';
 import { SweepFactory, SweptParams } from "./SweepFactory";
 
@@ -34,7 +34,7 @@ export class EvolutionFactory extends SweepFactory implements EvolutionParams {
                 pathHandle: spineRef.raw,
                 capEnds: true,
             });
-            if (!res.ok) throw new Error(res.error.message);
+            if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
             return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
         return resRef as unknown as gk.Solid;

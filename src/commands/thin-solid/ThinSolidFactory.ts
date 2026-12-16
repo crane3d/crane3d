@@ -2,7 +2,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
 import { composeMainName, unit } from '../../util/Conversion';
-import { GeometryFactory } from '../../command/GeometryFactory';
+import { GeometryFactory, KernelOperationError, NoOpError } from '../../command/GeometryFactory';
 
 export interface ThinSolidParams {
     thickness1: number;
@@ -50,14 +50,12 @@ export class ThinSolidFactory extends GeometryFactory implements ThinSolidParams
             const solidRef = this.solidModel as unknown as HandleRef;
             const kernel = getKernel();
             const thickness = this.thickness1 !== 0 ? this.thickness1 : -this.thickness2;
+            if (Math.abs(thickness) < 1e-4) throw new NoOpError();
             const openFaceIds = this.openFaceIds;
             const resRef = await getKernelQueue().enqueue(() => {
                 const res = kernel.solids.shellSolid({ handle: solidRef.raw, openFaceIds, thickness });
                 if (!res.ok) {
-                    const err: Error & { code?: string; failingTopologyIds?: number[] } = new Error(res.error.message);
-                    err.code = res.error.code;
-                    err.failingTopologyIds = res.error.failingTopologyIds;
-                    throw err;
+                    throw new KernelOperationError(res.error.message, res.error.code, res.error.failingTopologyIds);
                 }
                 return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
             });

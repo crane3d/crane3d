@@ -1,3 +1,4 @@
+import { KernelOperationError } from '../../command/GeometryFactory';
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
 import { SweepFactory, SweptParams } from "./SweepFactory";
@@ -39,7 +40,7 @@ export class RevolutionFactory extends SweepFactory implements RevolutionParams 
                     angleRad: totalAngle,
                     capEnds: true,
                 });
-                if (!revRes.ok) throw new Error(revRes.error.message);
+                if (!revRes.ok) throw new KernelOperationError(revRes.error.message, revRes.error.code);
                 let currentHandle = revRes.value.handle;
                 const thick = Math.max(thickness1, thickness2);
                 if (thick > 1e-9) {

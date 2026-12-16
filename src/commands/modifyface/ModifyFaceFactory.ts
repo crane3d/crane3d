@@ -2,7 +2,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
 import { v3, v3Len, v3Manhattan } from '../../kernel/math';
 import * as visual from '../../visual_model/VisualModel';
-import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
+import { GeometryFactory, NoOpError, KernelOperationError } from '../../command/GeometryFactory';
 import { MoveParams } from '../translate/TranslateItemFactory';
 
 export interface FilletFaceParams {
@@ -67,7 +67,7 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
             if (opType === gk.ModifyingType.Purify || opType === gk.ModifyingType.Remove) {
                 const resRef = await getKernelQueue().enqueue(() => {
                     const res = kernel.solids.removeFillet({ handle: solidRef.raw, faceIds });
-                    if (!res.ok) throw new Error(res.error.message);
+                    if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                     return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
                 });
                 return resRef as unknown as gk.Solid;
@@ -81,7 +81,7 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
                 if (faceIds.length === 0) {
                     const dist = direction.x !== 0 ? direction.x : v3Len(direction);
                     const res = kernel.solids.offsetBrep({ handle: solidRef.raw, distance: dist });
-                    if (!res.ok) throw new Error(res.error.message);
+                    if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                     return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
                 }
                 let currentHandle = solidRef.raw;
@@ -95,7 +95,7 @@ export abstract class ModifyFaceFactory extends GeometryFactory {
                     }
                     const res = kernel.solids.pushPullPlanarFace({ handle: currentHandle, faceId: fid, distance: dist });
                     if (ownedCurrent) kernel.lifecycle.disposeHandle(currentHandle);
-                    if (!res.ok) throw new Error(res.error.message);
+                    if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                     currentHandle = res.value.handle;
                     ownedCurrent = true;
                 }
@@ -191,7 +191,7 @@ export class ModifyEdgeFactory extends GeometryFactory {
             const kernel = getKernel();
             const resRef = await getKernelQueue().enqueue(() => {
                 const res = kernel.lifecycle.cloneHandle(solidRef.raw);
-                if (!res.ok) throw new Error(res.error.message);
+                if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                 return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
             return resRef as unknown as gk.Solid;

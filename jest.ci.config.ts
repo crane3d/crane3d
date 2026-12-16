@@ -28,6 +28,7 @@ export default {
         '<rootDir>/__tests__/commands/Extrude.test.ts',
         '<rootDir>/__tests__/commands/Fillet.test.ts',
         '<rootDir>/__tests__/commands/Interval.test.ts',
+        '<rootDir>/__tests__/commands/KernelErrorResilience.test.ts',
         '<rootDir>/__tests__/commands/Line.test.ts',
         '<rootDir>/__tests__/commands/Loft.test.ts',
         '<rootDir>/__tests__/commands/Mirror.test.ts',

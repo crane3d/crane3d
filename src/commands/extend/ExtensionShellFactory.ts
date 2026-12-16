@@ -1,7 +1,7 @@
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
-import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
+import { GeometryFactory, ValidationError, KernelOperationError } from '../../command/GeometryFactory';
 
 export interface ExtensionShellParams {
     distance: number;
@@ -47,7 +47,7 @@ export default class ExtensionShellFactory extends GeometryFactory implements Ex
                 distance: dist,
                 continuity,
             });
-            if (!res.ok) throw new Error(res.error.message);
+            if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
             return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
         return resRef as unknown as gk.Solid;

@@ -2,7 +2,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
 import { degToRad, radToDeg, v3, v3Clone, v3Norm } from '../../kernel/math';
 import { delegate } from '../../command/FactoryBuilder';
-import { GeometryFactory, PhantomInfo } from '../../command/GeometryFactory';
+import { GeometryFactory, PhantomInfo, KernelOperationError } from '../../command/GeometryFactory';
 import { MaterialOverride } from "../../editor/DatabaseLike";
 import { toArray } from '../../util/Conversion';
 import * as visual from '../../visual_model/VisualModel';
@@ -74,7 +74,7 @@ export class PipeFactory extends GeometryFactory implements PipeParams {
         const radius = Math.max(1e-4, Math.abs(this.sectionSize));
         const resRef = await getKernelQueue().enqueue(() => {
             const res = kernel.solids.pipeSweep({ pathHandle, radius, capEnds: true });
-            if (!res.ok) throw new Error(res.error.message);
+            if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
             return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
         return resRef as unknown as gk.Solid;
@@ -123,8 +123,16 @@ export class PossiblyBooleanPipeFactory extends PossiblyBooleanFactory<PipeFacto
         if (!this.newBody) {
             this.bool.operationType = this.operationType;
             this.bool.tools = phantoms;
-            const result = await this.bool.calculate() as gk.Solid[];
-            return result;
+            try {
+                const result = await this.bool.calculate() as gk.Solid[];
+                return result;
+            } finally {
+                for (const p of phantoms) {
+                    if ((p as unknown) instanceof HandleRef) {
+                        (p as unknown as HandleRef).release();
+                    }
+                }
+            }
         } else {
             return phantoms;
         }

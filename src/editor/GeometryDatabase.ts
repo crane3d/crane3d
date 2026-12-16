@@ -105,7 +105,7 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
             let view: visual.Item;
             if (model.raw.kind === 'curve') {
                 const sampleRes = getKernel().curves.sampleCurve({ handle: model.raw, chordTolerance: 0.01 });
-                if (!sampleRes.ok) throw new Error(sampleRes.error.message);
+                if (!sampleRes.ok) throw Object.assign(new Error(sampleRes.error.message), { isKernelError: true, code: sampleRes.error.code });
                 view = build.SpaceInstanceBuilder.fromKernelCurve(
                     sampleRes.value.positions,
                     name,

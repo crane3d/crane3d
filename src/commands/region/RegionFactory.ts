@@ -1,7 +1,7 @@
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { PlanarRegionExtractor } from '../../kernel/geometry2d/PlanarRegionExtractor';
-import { GeometryFactory } from '../../command/GeometryFactory';
+import { GeometryFactory, KernelOperationError } from '../../command/GeometryFactory';
 import * as visual from '../../visual_model/VisualModel';
 
 export class RegionFactory extends GeometryFactory {
@@ -21,7 +21,7 @@ export class RegionFactory extends GeometryFactory {
             const refs = await getKernelQueue().enqueue(() => {
                 const extractor = new PlanarRegionExtractor(kernel);
                 const res = extractor.extractRegions(kernelRefs.map(h => h.raw), { buildBreps: true });
-                if (!res.ok) throw new Error(res.error.message);
+                if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                 const out: HandleRef[] = [];
                 for (const desc of res.value) {
                     if (desc.brepHandle) {

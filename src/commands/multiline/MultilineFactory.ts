@@ -1,6 +1,6 @@
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type RawHandle, type Vec3 } from '../../kernel/index';
-import { GeometryFactory } from '../../command/GeometryFactory';
+import { GeometryFactory, KernelOperationError } from '../../command/GeometryFactory';
 import * as visual from '../../visual_model/VisualModel';
 
 export interface MultilineParams {
@@ -188,7 +188,7 @@ export default class MultilineFactory extends GeometryFactory implements Multili
                 // exact offset line segments + analytic arc/line caps joined natively by SMLib.
                 const cpRes = kernel.curves.getCurveControlPoints({ handle });
                 if (!cpRes.ok || cpRes.value.points.length < 2) {
-                    throw new Error(leftRes.error.message);
+                    throw new KernelOperationError(leftRes.error.message, leftRes.error.code);
                 }
 
                 const pts: Vec3[] = [];
@@ -204,7 +204,7 @@ export default class MultilineFactory extends GeometryFactory implements Multili
 
                 for (let i = 0; i < leftPts.length - 1; i++) {
                     const lr = kernel.curves.createLine({ start: leftPts[i], end: leftPts[i + 1] });
-                    if (!lr.ok) throw new Error(lr.error.message);
+                    if (!lr.ok) throw new KernelOperationError(lr.error.message, lr.error.code);
                     owned.push(lr.value);
                     pieces.push(lr.value);
                 }
@@ -214,7 +214,7 @@ export default class MultilineFactory extends GeometryFactory implements Multili
 
                 for (let i = rightPts.length - 1; i > 0; i--) {
                     const rr = kernel.curves.createLine({ start: rightPts[i], end: rightPts[i - 1] });
-                    if (!rr.ok) throw new Error(rr.error.message);
+                    if (!rr.ok) throw new KernelOperationError(rr.error.message, rr.error.code);
                     owned.push(rr.value);
                     pieces.push(rr.value);
                 }
@@ -223,7 +223,7 @@ export default class MultilineFactory extends GeometryFactory implements Multili
                 if (begCap) pieces.push(begCap);
 
                 const joined = kernel.curves.joinCurves({ handles: pieces, tolerance: 1e-3 });
-                if (!joined.ok) throw new Error(joined.error.message);
+                if (!joined.ok) throw new KernelOperationError(joined.error.message, joined.error.code);
                 const resultHandle = joined.value;
                 disposeOwned();
                 return new HandleRef(resultHandle, (h) => { kernel.lifecycle.disposeHandle(h); });

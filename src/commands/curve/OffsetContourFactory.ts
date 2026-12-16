@@ -1,7 +1,7 @@
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type RawHandle, type Vec3, type Vec3Like } from '../../kernel/index';
 import { v3, v3Cross, v3LenSq, v3Norm } from '../../kernel/math';
-import { GeometryFactory, ValidationError } from '../../command/GeometryFactory';
+import { GeometryFactory, ValidationError, KernelOperationError } from '../../command/GeometryFactory';
 import { ConstructionPlane, ConstructionPlaneSnap } from "../../editor/snaps/ConstructionPlaneSnap";
 import * as visual from '../../visual_model/VisualModel';
 
@@ -125,7 +125,7 @@ export class OffsetFaceFactory extends GeometryFactory {
                 });
                 if (joinedHandle !== curveHandles[0]) kernel.lifecycle.disposeHandle(joinedHandle);
                 for (const h of curveHandles) kernel.lifecycle.disposeHandle(h);
-                if (!offsetRes.ok) throw new Error(offsetRes.error.message);
+                if (!offsetRes.ok) throw new KernelOperationError(offsetRes.error.message, offsetRes.error.code);
                 return new HandleRef(offsetRes.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             } catch (err) {
                 for (const h of curveHandles) kernel.lifecycle.disposeHandle(h);
@@ -199,7 +199,7 @@ export class OffsetSpaceCurveFactory extends GeometryFactory {
         if (curveHandles.length > 1) {
             const jr = kernel.curves.joinCurves({ handles: curveHandles, tolerance: 1e-3 });
             for (const h of curveHandles) kernel.lifecycle.disposeHandle(h);
-            if (!jr.ok) throw new Error(jr.error.message);
+            if (!jr.ok) throw new KernelOperationError(jr.error.message, jr.error.code);
             finalHandle = jr.value;
         }
         this.curveHandle = new HandleRef(finalHandle, (h) => { kernel.lifecycle.disposeHandle(h); });
@@ -219,7 +219,7 @@ export class OffsetSpaceCurveFactory extends GeometryFactory {
         const ref = await getKernelQueue().enqueue(() => {
             if (Math.abs(dist) < 1e-9) {
                 const cloned = kernel.lifecycle.cloneHandle(handleRaw);
-                if (!cloned.ok) throw new Error(cloned.error.message);
+                if (!cloned.ok) throw new KernelOperationError(cloned.error.message, cloned.error.code);
                 return new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             }
             const res = kernel.curves.offsetCurve({
@@ -227,7 +227,7 @@ export class OffsetSpaceCurveFactory extends GeometryFactory {
                 distance: dist,
                 planeNormal: [planeN.x, planeN.y, planeN.z] as Vec3,
             });
-            if (!res.ok) throw new Error(res.error.message);
+            if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
             return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
         return ref as unknown as gk.SpaceInstance;

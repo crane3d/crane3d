@@ -1,4 +1,4 @@
-import { GeometryFactory, NoOpError } from '../../command/GeometryFactory';
+import { GeometryFactory, NoOpError, KernelOperationError } from '../../command/GeometryFactory';
 import { TemporaryObject } from "../../editor/DatabaseLike";
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Mat4, type Vec3Like } from '../../kernel/index';
@@ -64,7 +64,7 @@ abstract class TranslateFactory extends GeometryFactory {
             const kernel = getKernel();
             const transformedRef = await getKernelQueue().enqueue(() => {
                 const res = kernel.lifecycle.transformHandle(ref.raw, matrix);
-                if (!res.ok) throw new Error(res.error.message);
+                if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                 return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
             result.push(transformedRef as unknown as gk.Item);

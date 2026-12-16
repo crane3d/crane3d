@@ -22,6 +22,9 @@ export default class CylinderFactory extends GeometryFactory implements Cylinder
     p2!: Vec3Like;
 
     async calculate(): Promise<HandleRef> {
+        if (v3Dist(this.p0, this.p1) < 1e-4 || v3Dist(this.p0, this.p2) < 1e-4) {
+            throw new ValidationError("Cylinder radius and height must be > 1e-4");
+        }
         const kernel = getKernel();
         const queue = getKernelQueue();
 

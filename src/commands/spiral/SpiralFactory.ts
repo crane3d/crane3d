@@ -1,7 +1,7 @@
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import { toVec3, type Vec3Like } from '../../kernel/types';
 import { degToRad, radToDeg, v3, v3AddScaled, v3Cross, v3Dot, v3Len, v3LenSq, v3Norm, v3Sub } from '../../kernel/math';
-import { GeometryFactory } from '../../command/GeometryFactory';
+import { GeometryFactory, KernelOperationError } from '../../command/GeometryFactory';
 import type * as gk from '../../kernel/kernel';
 
 export interface SpiralParams {
@@ -56,7 +56,7 @@ export class SpiralFactory extends GeometryFactory implements SpiralParams {
                 height,
                 radiusEnd,
             });
-            if (!res.ok) throw new Error(res.error.message);
+            if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
             return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
         return ref as unknown as gk.SpaceInstance;

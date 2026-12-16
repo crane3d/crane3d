@@ -1,7 +1,7 @@
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Mat4, type QuatLike, type Vec3Like } from '../../kernel/index';
 import { V3_X, V3_Z, degToRad, mat4MakeRotationFromQuat, mat4MakeScale, mat4MakeTranslation, mat4Multiply, quatFromAxisAngle, quatInvert, quatMultiply, radToDeg, v3ApplyQuat } from '../../kernel/math';
-import { GeometryFactory } from "../../command/GeometryFactory";
+import { GeometryFactory, KernelOperationError } from "../../command/GeometryFactory";
 import { TemporaryObject } from "../../editor/DatabaseLike";
 import { applyPreviewMatrix } from '../../visual_model/PreviewMaterials';
 import * as visual from '../../visual_model/VisualModel';
@@ -127,7 +127,7 @@ export default class PlaceFactory extends GeometryFactory implements PlaceParams
                     scale,
                     offset,
                 });
-                if (!res.ok) throw new Error(res.error.message);
+                if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                 return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
             result.push(transformedRef as unknown as gk.Item);

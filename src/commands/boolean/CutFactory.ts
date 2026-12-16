@@ -3,7 +3,7 @@ import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kerne
 import type { IKernel } from '../../kernel/interfaces';
 import type { RawHandle, Vec3 } from '../../kernel/types';
 import { V3_X, V3_Y, V3_Z, V3_ZERO, v3, v3Add, v3AddScaled, v3Cross, v3Dot, v3Len, v3LenSq, v3Manhattan, v3Norm, v3Scale, v3Sub } from '../../kernel/math';
-import { GeometryFactory, PhantomInfo, ValidationError } from '../../command/GeometryFactory';
+import { GeometryFactory, PhantomInfo, ValidationError, KernelOperationError } from '../../command/GeometryFactory';
 import { ConstructionPlane } from "../../editor/snaps/ConstructionPlaneSnap";
 import { PlaneSnap } from "../../editor/snaps/PlaneSnap";
 import * as visual from '../../visual_model/VisualModel';
@@ -110,13 +110,13 @@ function cutSolidByPlaneSmlib(
 ): HandleRef[] {
     const normal = v3Norm(planeNormal);
     const bboxRes = kernel.queries.getBoundingBox(solidRaw);
-    if (!bboxRes.ok) throw new Error(bboxRes.error.message);
+    if (!bboxRes.ok) throw new KernelOperationError(bboxRes.error.message, bboxRes.error.code);
     const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
     const box3: Box3Like = { min: v3(minX, minY, minZ), max: v3(maxX, maxY, maxZ) };
     const plane = makePlaneFromNormalAndPoint(normal, planeOrigin);
     if (!wouldCut(box3, plane)) {
         const cloned = kernel.lifecycle.cloneHandle(solidRaw);
-        if (!cloned.ok) throw new Error(cloned.error.message);
+        if (!cloned.ok) throw new KernelOperationError(cloned.error.message, cloned.error.code);
         return [new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); })];
     }
 
@@ -142,7 +142,7 @@ function cutSolidByPlaneSmlib(
 
     if (results.length === 0) {
         const cloned = kernel.lifecycle.cloneHandle(solidRaw);
-        if (!cloned.ok) throw new Error(cloned.error.message);
+        if (!cloned.ok) throw new KernelOperationError(cloned.error.message, cloned.error.code);
         return [new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); })];
     }
     return results;
@@ -155,7 +155,7 @@ function cutSolidByCurveSmlib(
     constructionPlane?: ConstructionPlane | PlaneSnap
 ): HandleRef[] {
     const infoRes = kernel.queries.getCurveCanonicalInfo({ handle: curveRaw });
-    if (!infoRes.ok) throw new Error(infoRes.error.message);
+    if (!infoRes.ok) throw new KernelOperationError(infoRes.error.message, infoRes.error.code);
     const info = infoRes.value;
 
     const p0 = v3(...info.startPoint);
@@ -167,7 +167,7 @@ function cutSolidByCurveSmlib(
     }
 
     const bboxRes = kernel.queries.getBoundingBox(solidRaw);
-    if (!bboxRes.ok) throw new Error(bboxRes.error.message);
+    if (!bboxRes.ok) throw new KernelOperationError(bboxRes.error.message, bboxRes.error.code);
     const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
     const box3: Box3Like = { min: v3(minX, minY, minZ), max: v3(maxX, maxY, maxZ) };
 
@@ -197,7 +197,7 @@ function cutSolidByCurveSmlib(
     }
 
     const cloned = kernel.lifecycle.cloneHandle(solidRaw);
-    if (!cloned.ok) throw new Error(cloned.error.message);
+    if (!cloned.ok) throw new KernelOperationError(cloned.error.message, cloned.error.code);
     return [new HandleRef(cloned.value, (h) => { kernel.lifecycle.disposeHandle(h); })];
 }
 
@@ -311,7 +311,7 @@ export class SplitFactory extends AbstractCutFactory {
                 throw new Error("imprintBrep is not available on current kernel");
             }
             const cloned = kernel.lifecycle.cloneHandle(solidRef.raw);
-            if (!cloned.ok) throw new Error(cloned.error.message);
+            if (!cloned.ok) throw new KernelOperationError(cloned.error.message, cloned.error.code);
             let current: RawHandle = cloned.value;
 
             const toVec3 = (v: Vec3Like): Vec3 => [v.x, v.y, v.z];
@@ -330,7 +330,7 @@ export class SplitFactory extends AbstractCutFactory {
                         let toolSheet: RawHandle | undefined;
                         if (mode.tag === 'smlib-curve') {
                             const evStart = kernel.curves.evaluateCurve({ handle: mode.curveRef.raw, t: 0 });
-                            if (!evStart.ok) throw new Error(evStart.error.message);
+                            if (!evStart.ok) throw new KernelOperationError(evStart.error.message, evStart.error.code);
                             const pStart = v3(...evStart.value.point);
                             const distToFace = v3Dot(v3Sub(faceOrigin, pStart), faceNormal);
                             const bandHalf = 0.05;
@@ -343,7 +343,7 @@ export class SplitFactory extends AbstractCutFactory {
                                     faceNormal.z * shift,
                                 ],
                             });
-                            if (!shiftedRes.ok) throw new Error(shiftedRes.error.message);
+                            if (!shiftedRes.ok) throw new KernelOperationError(shiftedRes.error.message, shiftedRes.error.code);
                             tempHandles.push(shiftedRes.value);
 
                             const extRes = kernel.solids.extrude({
@@ -352,7 +352,7 @@ export class SplitFactory extends AbstractCutFactory {
                                 distance: bandHalf * 2,
                                 capEnds: false,
                             });
-                            if (!extRes.ok) throw new Error(extRes.error.message);
+                            if (!extRes.ok) throw new KernelOperationError(extRes.error.message, extRes.error.code);
                             toolSheet = extRes.value.handle;
                             tempHandles.push(toolSheet);
                         } else if (mode.tag === 'smlib-plane' || mode.tag === 'axis') {
@@ -374,7 +374,7 @@ export class SplitFactory extends AbstractCutFactory {
                             const linePt = v3AddScaled(v3Scale(faceNormal, c1), cutNormal, c2);
 
                             const bboxRes = kernel.queries.getBoundingBox(current);
-                            if (!bboxRes.ok) throw new Error(bboxRes.error.message);
+                            if (!bboxRes.ok) throw new KernelOperationError(bboxRes.error.message, bboxRes.error.code);
                             const [minX, minY, minZ, maxX, maxY, maxZ] = bboxRes.value;
                             const diag = Math.max(
                                 Math.hypot(maxX - minX, maxY - minY, maxZ - minZ),
@@ -386,7 +386,7 @@ export class SplitFactory extends AbstractCutFactory {
                             const segEnd = v3AddScaled(v3AddScaled(linePt, lineDir, halfLen), faceNormal, -bandHalf);
 
                             const lr = kernel.curves.createLine({ start: toVec3(segStart), end: toVec3(segEnd) });
-                            if (!lr.ok) throw new Error(lr.error.message);
+                            if (!lr.ok) throw new KernelOperationError(lr.error.message, lr.error.code);
                             tempHandles.push(lr.value);
 
                             const extRes = kernel.solids.extrude({
@@ -395,7 +395,7 @@ export class SplitFactory extends AbstractCutFactory {
                                 distance: bandHalf * 2,
                                 capEnds: false,
                             });
-                            if (!extRes.ok) throw new Error(extRes.error.message);
+                            if (!extRes.ok) throw new KernelOperationError(extRes.error.message, extRes.error.code);
                             toolSheet = extRes.value.handle;
                             tempHandles.push(toolSheet);
                         }

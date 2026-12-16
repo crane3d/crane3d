@@ -2,7 +2,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type QuatLike, type Vec3Like } from '../../kernel/index';
 import { V3_X, V3_Z, quatFromUnitVectors, v3, v3Add, v3AddScaled, v3ApplyQuat, v3Neg, v3Norm } from '../../kernel/math';
 import { delegate } from "../../command/FactoryBuilder";
-import { GeometryFactory, NoOpError, PhantomInfo } from '../../command/GeometryFactory';
+import { GeometryFactory, NoOpError, PhantomInfo, KernelOperationError } from '../../command/GeometryFactory';
 import { MultiGeometryFactory } from "../../command/MultiFactory";
 import * as visual from '../../visual_model/VisualModel';
 
@@ -66,7 +66,7 @@ export class MirrorFactory extends GeometryFactory implements MirrorParams {
                         planeOrigin: [offset.x, offset.y, offset.z],
                         planeNormal: [normal.x, normal.y, normal.z],
                     });
-                    if (!res.ok) throw new Error(res.error.message);
+                    if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                     return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
                 });
                 result.push(mirroredRef as unknown as gk.Item);
@@ -140,7 +140,7 @@ export class SymmetryFactory extends GeometryFactory {
                     clipHalfSpace: shouldCut,
                     unionResult: shouldUnion,
                 });
-                if (!res.ok) throw new Error(res.error.message);
+                if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                 return res.value.map(o => new HandleRef(o.handle, (raw) => { kernel.lifecycle.disposeHandle(raw); }) as unknown as gk.Solid);
             });
         }
@@ -174,7 +174,7 @@ export class SymmetryFactory extends GeometryFactory {
                         clipHalfSpace: this.shouldCut,
                         unionResult: true,
                     });
-                    if (!res.ok || res.value.length === 0) throw new Error(res.ok ? 'Empty symmetry result' : res.error.message);
+                    if (!res.ok || res.value.length === 0) throw new KernelOperationError(res.ok ? 'Empty symmetry result' : res.error.message, res.ok ? 'DEGENERATE_GEOMETRY' : res.error.code);
                     for (let i = 1; i < res.value.length; i++) {
                         kernel.lifecycle.disposeHandle(res.value[i].handle);
                     }

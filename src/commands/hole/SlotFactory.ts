@@ -2,7 +2,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type QuatLike, type Vec3Like } from '../../kernel/index';
 import { V3_Z, degToRad, radToDeg, v3, v3ApplyQuat, v3Norm } from '../../kernel/math';
 import { derive } from "../../command/FactoryBuilder";
-import { GeometryFactory, ValidationError } from "../../command/GeometryFactory";
+import { GeometryFactory, ValidationError, KernelOperationError } from "../../command/GeometryFactory";
 import * as visual from '../../visual_model/VisualModel';
 
 export interface HoleParams {
@@ -93,7 +93,7 @@ export class SlotFactory extends HoleFactory implements SlotParams {
                 depth: Math.max(1e-4, depth),
                 floorRadius: Math.max(0, floorRadius),
             });
-            if (!res.ok) throw new Error(res.error.message);
+            if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
             return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
         return resRef as unknown as gk.Solid;

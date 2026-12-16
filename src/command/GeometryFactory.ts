@@ -276,8 +276,14 @@ export abstract class GeometryFactory extends AbstractGeometryFactory {
                 if (state.hasNext) console.warn("Dropping job because of latency");
                 if (state.step === 'phantoms-completed') {
                     state.step = 'begin';
+                    try {
                         await this.doPhantoms(abortEarly);
-                    if (state.step === 'begin') state.step = state.step = 'phantoms-completed';
+                    } catch (e) {
+                        if (!(e instanceof NoOpError || e instanceof ValidationError || (e as { isKernelError?: boolean })?.isKernelError)) {
+                            throw e;
+                        }
+                    }
+                    if (state.step === 'begin') state.step = 'phantoms-completed';
                     else state.step = 'all-completed';
                 }
 
@@ -412,10 +418,12 @@ export class ValidationError extends Error { }
 export class KernelOperationError extends Error {
     readonly isKernelError = true;
     readonly code?: string;
-    constructor(message: string, code?: string) {
+    readonly failingTopologyIds?: number[];
+    constructor(message: string, code?: string, failingTopologyIds?: number[]) {
         super(message);
         this.name = 'KernelOperationError';
         this.code = code;
+        this.failingTopologyIds = failingTopologyIds;
     }
 }
 export class NoOpError extends ValidationError {

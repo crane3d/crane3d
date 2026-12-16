@@ -2,7 +2,7 @@ import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef, type Vec3Like } from '../../kernel/index';
 import { v3Len } from '../../kernel/math';
 import * as visual from '../../visual_model/VisualModel';
-import { GeometryFactory } from '../../command/GeometryFactory';
+import { GeometryFactory, KernelOperationError, NoOpError } from '../../command/GeometryFactory';
 
 export class ExtrudeSurfaceFactory extends GeometryFactory {
     direction!: Vec3Like;
@@ -25,7 +25,7 @@ export class ExtrudeSurfaceFactory extends GeometryFactory {
         const { direction, kernelCurveHandle } = this;
         if (kernelCurveHandle !== undefined) {
             const dist = v3Len(direction);
-            if (dist < 1e-9) throw new Error('ExtrudeSurfaceFactory: direction length is zero');
+            if (dist < 1e-4) throw new NoOpError();
             const kernel = getKernel();
             const surfRef = await getKernelQueue().enqueue(() => {
                 const res = kernel.solids.extrude({
@@ -34,7 +34,7 @@ export class ExtrudeSurfaceFactory extends GeometryFactory {
                     distance: dist,
                     capEnds: false,
                 });
-                if (!res.ok) throw new Error(res.error.message);
+                if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
                 return new HandleRef(res.value.handle, (h) => { kernel.lifecycle.disposeHandle(h); });
             });
             return surfRef as unknown as gk.SpaceInstance;

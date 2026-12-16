@@ -1,7 +1,7 @@
 import * as gk from '../../kernel/kernel';
 import { getKernel, getKernelQueue, HandleRef } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
-import { GeometryFactory, PhantomInfo } from '../../command/GeometryFactory';
+import { GeometryFactory, PhantomInfo, KernelOperationError } from '../../command/GeometryFactory';
 
 export class RebuildFactory extends GeometryFactory {
     dup!: gk.Item;
@@ -29,7 +29,7 @@ export class RebuildFactory extends GeometryFactory {
         const raw = this.solidRef.raw;
         const clonedRef = await getKernelQueue().enqueue(() => {
             const res = kernel.lifecycle.cloneHandle(raw);
-            if (!res.ok) throw new Error(res.error.message);
+            if (!res.ok) throw new KernelOperationError(res.error.message, res.error.code);
             return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
         });
         return clonedRef as unknown as gk.Item;

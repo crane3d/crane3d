@@ -1,0 +1,67 @@
+name: Sync Docs to Wiki
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'docs/**'
+      - 'tools/sync-wiki-prepare.cjs'
+      - '.github/workflows/sync-wiki.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-wiki
+  cancel-in-progress: false
+
+jobs:
+  sync-wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Prepare flattened Wiki pages and sidebar
+        run: |
+          node tools/sync-wiki-prepare.cjs \
+            --out "${{ runner.temp }}/wiki-staging" \
+            --repo "${{ github.repository }}" \
+            --branch "master"
+
+      - name: Clone Wiki repository and publish updates
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          WIKI_DIR="${{ runner.temp }}/wiki-repo"
+          WIKI_URL="https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.wiki.git"
+
+          if ! git clone "$WIKI_URL" "$WIKI_DIR"; then
+            echo "::error::Failed to clone ${GITHUB_REPOSITORY}.wiki.git. Please ensure GitHub Wiki is enabled in Settings -> Features and at least one initial page has been created in the Wiki tab."
+            exit 1
+          fi
+
+          cd "$WIKI_DIR"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Remove stale generated Markdown pages while preserving .git
+          find . -maxdepth 1 -type f -name '*.md' -delete
+          cp -f "${{ runner.temp }}/wiki-staging/"*.md .
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Wiki is already up to date."
+            exit 0
+          fi
+
+          git commit -m "docs(wiki): sync docs/ from ${{ github.sha }}"
+          BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+          git push origin "$BRANCH"

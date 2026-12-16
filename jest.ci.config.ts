@@ -60,6 +60,7 @@ export default {
         '<rootDir>/__tests__/editor/TypeManager.test.ts',
         '<rootDir>/__tests__/editor/snaps/SnapIdentityMap.test.ts',
         '<rootDir>/__tests__/kernel/**/*.test.ts',
+        '<rootDir>/__tests__/tools/SyncWikiPrepare.test.ts',
         '<rootDir>/__tests__/viewport/GridHelper.test.ts',
         '<rootDir>/__tests__/visual_model/VisualModelRaycasting.test.ts',
         '<rootDir>/__tests__/visual_model/smlib-visual-pipeline.test.ts',

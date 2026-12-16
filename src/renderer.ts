@@ -1,5 +1,5 @@
 import './css/index.css';
-import { webUtils } from 'electron';
+import { ipcRenderer, webUtils } from 'electron';
 import * as THREE from 'three';
 import pkg from '../package.json';
 import { getKernel } from './kernel';
@@ -30,23 +30,41 @@ import { Editor } from './editor/Editor';
 import { supportedExtensions } from './editor/ImporterExporter';
 import { ConfigFiles } from './startup/ConfigFiles';
 
+function reportStartupStage(stage: string) {
+    try {
+        ipcRenderer.sendSync('startup-stage', stage);
+    } catch {
+        // ignore outside Electron renderer context
+    }
+}
+
+reportStartupStage('renderer-start');
+
 const appName = pkg.productName || 'Crane3D';
 const appVersion = process.env.APP_VERSION || pkg.version;
 document.title = appVersion ? `${appName} ${appVersion}` : appName;
 
+reportStartupStage('kernel-init-begin');
 const kernelInit = getKernel().lifecycle.init();
 if (!kernelInit.ok) {
     console.error('Failed to initialize SMLib kernel:', kernelInit.error);
+    reportStartupStage(`kernel-init-failed:${kernelInit.error?.code ?? 'unknown'}`);
+} else {
+    reportStartupStage('kernel-init-done');
 }
 
+reportStartupStage('config-load-begin');
 ConfigFiles.loadTheme();
 ConfigFiles.loadSettings();
+reportStartupStage('config-load-done');
 
+reportStartupStage('editor-init-begin');
 export const editor = new Editor();
+reportStartupStage('editor-init-done');
 
 Object.defineProperty(window, 'editor', {
     value: editor,
-    writable: false
+    writable: false,
 }); // Make available to debug console
 
 Object.defineProperty(window, 'THREE', {
@@ -82,10 +100,20 @@ Snaps(editor);
 Planes(editor);
 Clipboard(editor);
 Menu(editor);
+reportStartupStage('ui-components-done');
 
+reportStartupStage('backup-load-begin');
 editor.backup.load()
-    .then(() => editor.restoreDocumentPathFromBackup())
-    .catch(() => { /* no existing backup on fresh start */ });
+    .then((status) => {
+        if (status === 'loaded') {
+            editor.restoreDocumentPathFromBackup();
+        }
+        reportStartupStage(`backup-load-${status}`);
+    })
+    .catch((err) => {
+        console.warn('[Startup] Backup restore failed:', err);
+        reportStartupStage('backup-load-error');
+    });
 
 const dropExtensions = ['crane', ...supportedExtensions];
 const res = new RegExp(`\\.(${dropExtensions.join('|')})$`, 'i');

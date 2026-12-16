@@ -629,3 +629,93 @@ describe('Window startup and taskbar title configuration', () => {
         expect(prodConfig.optimization.minimizer.length).toBeGreaterThan(0);
     });
 });
+
+describe('SMLib stale-source rebuild detection and crash-safe backup recovery', () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const rootDir = path.resolve(__dirname, '../..');
+    const { getBuildDecision } = require(path.join(rootDir, 'tools/ensure-smlib.cjs'));
+    const { Backup } = require('../../src/editor/serialization/Backup');
+    const { TempDir } = require('../../src/editor/serialization/TempDir');
+
+    test('ensure-smlib detects missing, stale, up-to-date, and forced rebuild states', () => {
+        const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'crane3d-ensure-smlib-'));
+        try {
+            const addonFile = path.join(tmpRoot, 'build', 'Release', 'smlib.node');
+            const cppSrcDir = path.join(tmpRoot, 'backends', 'smlib', 'src');
+            const cppFile = path.join(cppSrcDir, 'tessellator.cc');
+            fs.mkdirSync(cppSrcDir, { recursive: true });
+            fs.writeFileSync(cppFile, '// v1', 'utf8');
+
+            expect(getBuildDecision(tmpRoot, false)).toEqual({ shouldBuild: true, reason: 'missing' });
+
+            fs.mkdirSync(path.dirname(addonFile), { recursive: true });
+            fs.writeFileSync(addonFile, 'binary', 'utf8');
+            const older = new Date(Date.now() - 10_000);
+            const newer = new Date(Date.now() + 10_000);
+
+            fs.utimesSync(cppFile, older, older);
+            fs.utimesSync(addonFile, newer, newer);
+            expect(getBuildDecision(tmpRoot, false)).toEqual({ shouldBuild: false, reason: 'up-to-date' });
+            expect(getBuildDecision(tmpRoot, true)).toEqual({ shouldBuild: true, reason: 'forced' });
+
+            fs.utimesSync(cppFile, newer, newer);
+            fs.utimesSync(addonFile, older, older);
+            expect(getBuildDecision(tmpRoot, false)).toEqual({ shouldBuild: true, reason: 'stale' });
+        } finally {
+            fs.rmSync(tmpRoot, { recursive: true, force: true });
+        }
+    });
+
+    test('Backup.load quarantines corrupt backup when a previous .loading.lock exists', async () => {
+        const sigs = new EditorSignals();
+        const backup = new Backup({} as any, sigs);
+        const origEnv = process.env.CRANE3D_SKIP_BACKUP;
+        delete process.env.CRANE3D_SKIP_BACKUP;
+
+        fs.mkdirSync(TempDir.dir, { recursive: true });
+        const craneFile = backup.tempFilePath;
+        const smbFile = `${craneFile}.smb`;
+        const lockFile = backup.loadLockFilePath;
+
+        fs.writeFileSync(craneFile, '{"corrupt":true}', 'utf8');
+        fs.writeFileSync(smbFile, 'bad-smb', 'utf8');
+        fs.writeFileSync(lockFile, '{"pid":1}', 'utf8');
+
+        try {
+            const status = await backup.load();
+            expect(status).toBe('quarantined');
+            expect(fs.existsSync(lockFile)).toBe(false);
+            expect(fs.existsSync(craneFile)).toBe(false);
+            expect(fs.existsSync(smbFile)).toBe(false);
+
+            const quarantinedFiles = fs.readdirSync(TempDir.dir).filter((f: string) => f.includes('.corrupt.'));
+            expect(quarantinedFiles.length).toBeGreaterThanOrEqual(2);
+            for (const f of quarantinedFiles) {
+                fs.rmSync(path.join(TempDir.dir, f), { force: true });
+            }
+
+            process.env.CRANE3D_SKIP_BACKUP = '1';
+            expect(await backup.load()).toBe('skipped');
+        } finally {
+            if (origEnv === undefined) delete process.env.CRANE3D_SKIP_BACKUP;
+            else process.env.CRANE3D_SKIP_BACKUP = origEnv;
+            fs.rmSync(lockFile, { force: true });
+            fs.rmSync(craneFile, { force: true });
+            fs.rmSync(smbFile, { force: true });
+        }
+    });
+
+    test('main and renderer include startup-stage diagnostics and hex crash code formatting', () => {
+        const mainSrc = fs.readFileSync(path.join(rootDir, 'src/index.ts'), 'utf8');
+        expect(mainSrc).toContain("ipcMain.on('startup-stage'");
+        expect(mainSrc).toContain('formatExitCode');
+        expect(mainSrc).toContain('hasPendingBackupLoadLock');
+
+        const rendererSrc = fs.readFileSync(path.join(rootDir, 'src/renderer.ts'), 'utf8');
+        expect(rendererSrc).toContain("ipcRenderer.sendSync('startup-stage'");
+        expect(rendererSrc).toContain("reportStartupStage('kernel-init-begin')");
+        expect(rendererSrc).toContain("reportStartupStage('backup-load-begin')");
+    });
+});

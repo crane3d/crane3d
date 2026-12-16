@@ -1,6 +1,8 @@
 import { app, BrowserWindow, crashReporter, dialog, ipcMain } from 'electron';
 import window from 'electron-window-state';
+import * as fs from 'fs';
 import os from 'os';
+import * as path from 'path';
 import pkg from '../package.json';
 import { buildMenu } from './Menu';
 import { ConfigFiles } from './startup/ConfigFiles';
@@ -18,6 +20,31 @@ process.env.APP_VERSION = appVersion;
 
 declare const MAIN_WINDOW_WEBPACK_ENTRY: string;
 declare const MAIN_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
+
+export function formatExitCode(exitCode: number): string {
+    const unsigned = exitCode >>> 0;
+    const hex = `0x${unsigned.toString(16).toUpperCase().padStart(8, '0')}`;
+    return `${exitCode} (${hex})`;
+}
+
+const lastStartupStageByWebContents = new Map<number, string>();
+
+ipcMain.on('startup-stage', (event, stage: string) => {
+    const id = event.sender.id;
+    lastStartupStageByWebContents.set(id, stage);
+    console.log(`[Startup] ${stage}`);
+    event.returnValue = true;
+});
+
+function hasPendingBackupLoadLock(): boolean {
+    const tempDir = path.join(os.tmpdir(), 'crane3d');
+    if (!fs.existsSync(tempDir)) return false;
+    try {
+        return fs.readdirSync(tempDir).some(name => name.endsWith('.loading.lock'));
+    } catch {
+        return false;
+    }
+}
 
 crashReporter.start({
     productName: 'crane3d',
@@ -59,7 +86,9 @@ const createWindow = () => {
 
     let shown = false;
     let loadRetryCount = 0;
+    let crashRecoveryCount = 0;
     const maxDevLoadRetries = 20;
+    const webContentsId = mainWindow.webContents.id;
 
     const showWindow = () => {
         if (shown || mainWindow.isDestroyed()) return;
@@ -69,6 +98,10 @@ const createWindow = () => {
             mainWindow.show();
         }
     };
+
+    mainWindow.on('closed', () => {
+        lastStartupStageByWebContents.delete(webContentsId);
+    });
 
     mainWindow.on('page-title-updated', (event, title) => {
         if (!title || title === appName) {
@@ -110,7 +143,27 @@ const createWindow = () => {
     });
 
     mainWindow.webContents.on('render-process-gone', (_event, details) => {
-        console.error('Renderer process gone:', details.reason, details.exitCode);
+        const lastStage = lastStartupStageByWebContents.get(webContentsId) ?? 'before-renderer-script';
+        console.error(
+            `Renderer process gone: reason=${details.reason} exitCode=${formatExitCode(details.exitCode)} lastStartupStage=${lastStage}`
+        );
+
+        // If the renderer crashed while restoring a backup, reload once so
+        // Backup.load() detects the lingering .loading.lock and quarantines it.
+        if (
+            details.reason === 'crashed' &&
+            crashRecoveryCount < 1 &&
+            hasPendingBackupLoadLock() &&
+            !mainWindow.isDestroyed()
+        ) {
+            crashRecoveryCount += 1;
+            console.warn('[App] Detected crash during backup restore; reloading renderer in safe recovery mode...');
+            setTimeout(() => {
+                if (!mainWindow.isDestroyed()) {
+                    mainWindow.loadURL(MAIN_WINDOW_WEBPACK_ENTRY);
+                }
+            }, 300);
+        }
     });
 
     // and load the index.html of the app.
@@ -159,26 +212,21 @@ ipcMain.on('window-event', (event, eventName: String) => {
         case 'window-reload':
             window.webContents.reload();
             break
-        default:
+        case 'window-open-devtools':
+            window.webContents.openDevTools();
             break
+    }
+})
+
+app.on('ready', createWindow);
+
+app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') {
+        app.quit();
     }
 });
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
-app.on('ready', createWindow);
-
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
-app.on('window-all-closed', () => {
-    if (!isMac) app.quit();
-});
-
 app.on('activate', () => {
-    // On OS X it's common to re-create a window in the app when the
-    // dock icon is clicked and there are no other windows open.
     if (BrowserWindow.getAllWindows().length === 0) {
         createWindow();
     }

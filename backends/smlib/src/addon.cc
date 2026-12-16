@@ -88,6 +88,8 @@ Napi::Value CreateBox(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, h, "solid"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createBox", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createBox", "Unknown native exception");
     }
 }
 
@@ -112,6 +114,8 @@ Napi::Value CreateSphere(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, h, "solid"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createSphere", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createSphere", "Unknown native exception");
     }
 }
 
@@ -144,6 +148,8 @@ Napi::Value CreateCylinder(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, h, "solid"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createCylinder", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createCylinder", "Unknown native exception");
     }
 }
 
@@ -178,6 +184,8 @@ Napi::Value CreateCone(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, h, "solid"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createCone", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createCone", "Unknown native exception");
     }
 }
 
@@ -210,6 +218,8 @@ Napi::Value CreateTorus(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, h, "solid"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createTorus", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createTorus", "Unknown native exception");
     }
 }
 
@@ -260,6 +270,8 @@ Napi::Value Tessellate(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, TessellationResultToNapi(env, result));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "TESSELLATION_FAILED", "tessellate", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "TESSELLATION_FAILED", "tessellate", "Unknown native exception");
     }
 }
 
@@ -298,6 +310,8 @@ Napi::Value ComputeMassPropertiesFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, obj);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "computeMassProperties", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "computeMassProperties", "Unknown native exception");
     }
 }
 
@@ -325,6 +339,8 @@ Napi::Value GetBoundingBoxFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, BoundingBoxToNapi(env, box));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "getBoundingBox", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getBoundingBox", "Unknown native exception");
     }
 }
 
@@ -369,6 +385,8 @@ Napi::Value GetFaceInfoFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, obj);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "getFaceInfo", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getFaceInfo", "Unknown native exception");
     }
 }
 
@@ -410,6 +428,8 @@ Napi::Value GetEdgeInfoFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, obj);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "getEdgeInfo", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getEdgeInfo", "Unknown native exception");
     }
 }
 
@@ -436,6 +456,8 @@ Napi::Value CloneHandleFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, newHandle, "solid"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "cloneHandle", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "cloneHandle", "Unknown native exception");
     }
 }
 
@@ -485,6 +507,8 @@ Napi::Value TransformHandleFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, newHandle, "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "transformHandle", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "transformHandle", "Unknown native exception");
     }
 }
 
@@ -1448,10 +1472,18 @@ Napi::Value DeserializeFromSmbFn(const Napi::CallbackInfo& info) {
         if (info.Length() < 1 || !info[0].IsTypedArray()) {
             return MakeErrorResult(env, "INVALID_INPUT", "deserializeFromSmb", "Expected Uint8Array buffer");
         }
-        Napi::Uint8Array arr = info[0].As<Napi::Uint8Array>();
+        Napi::TypedArray ta = info[0].As<Napi::TypedArray>();
+        Napi::ArrayBuffer ab = ta.ArrayBuffer();
+        const size_t byteLength = ta.ByteLength();
+        const uint8_t* rawPtr = (byteLength > 0 && ab.Data() != nullptr)
+            ? static_cast<const uint8_t*>(ab.Data()) + ta.ByteOffset()
+            : nullptr;
+        if (rawPtr == nullptr || byteLength == 0) {
+            return MakeErrorResult(env, "INVALID_INPUT", "deserializeFromSmb", "Empty or detached buffer");
+        }
         SmBrep* brep = nullptr;
         MappedError err;
-        if (!DeserializeBrepFromSmb(arr.Data(), arr.ByteLength(), brep, err)) {
+        if (!DeserializeBrepFromSmb(rawPtr, byteLength, brep, err)) {
             return MakeErrorResult(env, err.code, "deserializeFromSmb", err.message, err.smStatus);
         }
         KernelHandle h = HandleTable::Instance().InsertBrep(brep);
@@ -2516,6 +2548,8 @@ Napi::Value IntersectLinesFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, out);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "intersectLines", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "intersectLines", "Unknown native exception");
     }
 }
 
@@ -2554,6 +2588,8 @@ Napi::Value IntersectLineCurveFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, arr);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "intersectLineCurve", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "intersectLineCurve", "Unknown native exception");
     }
 }
 
@@ -2586,6 +2622,8 @@ Napi::Value IntersectPlanesFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, out);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "intersectPlanes", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "intersectPlanes", "Unknown native exception");
     }
 }
 
@@ -2617,6 +2655,8 @@ Napi::Value ClassifyBrepAgainstPlaneFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, Napi::String::New(env, cls));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "classifyBrepAgainstPlane", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "classifyBrepAgainstPlane", "Unknown native exception");
     }
 }
 
@@ -2652,6 +2692,8 @@ Napi::Value GetCombinedBoundingBoxFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, out);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "getCombinedBoundingBox", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getCombinedBoundingBox", "Unknown native exception");
     }
 }
 
@@ -2674,6 +2716,8 @@ Napi::Value CreateCircle3PtFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createCircle3Pt", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createCircle3Pt", "Unknown native exception");
     }
 }
 
@@ -2696,6 +2740,8 @@ Napi::Value CreateCircle2PtFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createCircle2Pt", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createCircle2Pt", "Unknown native exception");
     }
 }
 
@@ -2722,6 +2768,8 @@ Napi::Value CreateArcCenterStartEndFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createArcCenterStartEnd", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createArcCenterStartEnd", "Unknown native exception");
     }
 }
 
@@ -2744,6 +2792,8 @@ Napi::Value CreateEllipseFromPointsFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createEllipseFromPoints", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createEllipseFromPoints", "Unknown native exception");
     }
 }
 
@@ -2766,6 +2816,8 @@ Napi::Value CreateRectangle3PtFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createRectangle3Pt", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createRectangle3Pt", "Unknown native exception");
     }
 }
 
@@ -2792,6 +2844,8 @@ Napi::Value CreateRectangleFromCornersFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createRectangleFromCorners", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createRectangleFromCorners", "Unknown native exception");
     }
 }
 
@@ -2817,6 +2871,8 @@ Napi::Value CreatePolygonFromCenterPointFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createPolygonFromCenterPoint", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createPolygonFromCenterPoint", "Unknown native exception");
     }
 }
 
@@ -2843,6 +2899,8 @@ Napi::Value CreateSpiralFromPointsFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(curve), "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createSpiralFromPoints", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createSpiralFromPoints", "Unknown native exception");
     }
 }
 
@@ -2878,6 +2936,8 @@ Napi::Value GetContourCornerInfoFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, out);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "getContourCornerInfo", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "getContourCornerInfo", "Unknown native exception");
     }
 }
 
@@ -2917,6 +2977,8 @@ Napi::Value FilletContourVerticesFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(outCurve), "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "filletContourVertices", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "filletContourVertices", "Unknown native exception");
     }
 }
 
@@ -2945,6 +3007,8 @@ Napi::Value OffsetContourSegmentFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(outCurve), "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "offsetContourSegment", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "offsetContourSegment", "Unknown native exception");
     }
 }
 
@@ -3004,6 +3068,8 @@ Napi::Value TransformCurveControlPointsFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertCurve(outCurve), "curve"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "transformCurveControlPoints", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "transformCurveControlPoints", "Unknown native exception");
     }
 }
 
@@ -3027,6 +3093,8 @@ Napi::Value CreateBoxFromCornersFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertBrep(brep), "solid"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createBoxFromCorners", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createBoxFromCorners", "Unknown native exception");
     }
 }
 
@@ -3051,6 +3119,8 @@ Napi::Value CreateCylinderFromPointsFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, HandleToNapi(env, HandleTable::Instance().InsertBrep(brep), "solid"));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createCylinderFromPoints", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createCylinderFromPoints", "Unknown native exception");
     }
 }
 
@@ -3089,6 +3159,8 @@ Napi::Value CutBrepByCurveFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, out);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "cutBrepByCurve", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "cutBrepByCurve", "Unknown native exception");
     }
 }
 
@@ -3126,6 +3198,8 @@ Napi::Value ImprintBrepByPlaneFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, SolidOpResultToNapi(env, res, outH));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "imprintBrepByPlane", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "imprintBrepByPlane", "Unknown native exception");
     }
 }
 
@@ -3166,6 +3240,8 @@ Napi::Value ImprintBrepByCurveFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, SolidOpResultToNapi(env, res, outH));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "imprintBrepByCurve", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "imprintBrepByCurve", "Unknown native exception");
     }
 }
 
@@ -3203,6 +3279,8 @@ Napi::Value CreateSlotOnFaceFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, SolidOpResultToNapi(env, res, outH));
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "createSlotOnFace", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "createSlotOnFace", "Unknown native exception");
     }
 }
 
@@ -3241,6 +3319,8 @@ Napi::Value SymmetryMirrorSolidFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, out);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "symmetryMirrorSolid", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "symmetryMirrorSolid", "Unknown native exception");
     }
 }
 
@@ -3281,6 +3361,8 @@ Napi::Value TranslateHandleFn(const Napi::CallbackInfo& info) {
         return ApplyMat4ToHandle(env, h, MakeTranslationMat4(delta), "translateHandle");
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "translateHandle", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "translateHandle", "Unknown native exception");
     }
 }
 
@@ -3301,6 +3383,8 @@ Napi::Value RotateHandleFn(const Napi::CallbackInfo& info) {
         return ApplyMat4ToHandle(env, h, MakeRotationAxisMat4(pivot, axis, angleRad), "rotateHandle");
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "rotateHandle", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "rotateHandle", "Unknown native exception");
     }
 }
 
@@ -3319,6 +3403,8 @@ Napi::Value ScaleHandleFn(const Napi::CallbackInfo& info) {
         return ApplyMat4ToHandle(env, h, MakeScaleMat4(pivot, scale), "scaleHandle");
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "scaleHandle", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "scaleHandle", "Unknown native exception");
     }
 }
 
@@ -3344,6 +3430,8 @@ Napi::Value PlaceHandleFn(const Napi::CallbackInfo& info) {
         return ApplyMat4ToHandle(env, h, mat4, "placeHandle");
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "placeHandle", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "placeHandle", "Unknown native exception");
     }
 }
 
@@ -3401,6 +3489,8 @@ Napi::Value ArrayLinearFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, outArr);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "arrayLinear", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "arrayLinear", "Unknown native exception");
     }
 }
 
@@ -3449,6 +3539,8 @@ Napi::Value ArrayRadialFn(const Napi::CallbackInfo& info) {
         return MakeOkResult(env, outArr);
     } catch (const std::exception& ex) {
         return MakeErrorResult(env, "INTERNAL_ERROR", "arrayRadial", ex.what());
+    } catch (...) {
+        return MakeErrorResult(env, "INTERNAL_ERROR", "arrayRadial", "Unknown native exception");
     }
 }
 

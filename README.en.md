@@ -9,6 +9,7 @@
 **Crane3D** is an actively maintained open-source 3D NURBS/B-Rep CAD modeling application forked from [Plasticity](https://github.com/nkallen/plasticity), powered by **Electron 45 + TypeScript 6.0 + Preact 10 + Three.js r140 + the open-source SMLib C++ geometric kernel (`external/usd-brep`)**.
 
 - Website: [crane3d.com](https://crane3d.com/)
+- Documentation (Wiki): [GitHub Wiki](https://github.com/crane3d/crane3d/wiki) (auto-synced from `docs/`: architecture, feature guides, command reference, and technical plans)
 - Architecture & Design Docs: [docs/deisgn/README.md](./docs/deisgn/README.md)
 - <ins>**Feature requests**</ins> and <ins>**Bug reports**</ins> should be submitted via [GitHub Issues](../../issues) or [GitHub Discussions](../../discussions).
 

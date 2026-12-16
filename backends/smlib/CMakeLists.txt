@@ -5,6 +5,7 @@ project(smlib_backend LANGUAGES CXX)
 
 option(BUILD_NAPI_ADDON "Build Node-API native addon (smlib.node)" ON)
 option(BUILD_CPP_TESTS "Build standalone C++ smoke and unit tests" ON)
+option(ENABLE_ASAN "Enable AddressSanitizer instrumentation" OFF)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,6 +26,17 @@ endif()
 if(MSVC)
     # Must match Node.js / Electron dynamic CRT (/MD); never use /MT.
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+endif()
+
+if(ENABLE_ASAN)
+    if(MSVC)
+        # /EHsc prevents C4530; /Zi + /FS enable debug info required by MSVC ASan (prevents C5072).
+        add_compile_options(/EHsc /Zi /FS /fsanitize=address)
+        add_link_options(/DEBUG)
+    else()
+        add_compile_options(-fsanitize=address -fno-omit-frame-pointer -O1 -g)
+        add_link_options(-fsanitize=address)
+    endif()
 endif()
 
 set(USD_BREP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../external/usd-brep")
@@ -356,7 +368,7 @@ if (found) {
         add_custom_command(TARGET smlib POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E make_directory "${SMLIB_OUTPUT_DIR}"
             COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:smlib>" "${SMLIB_OUTPUT_DIR}/smlib.node"
-            COMMENT "Copying smlib.node to ${SMLIB_OUTPUT_DIR}/smlib.node"
+            COMMENT "Copying smlib.node to ${SMLIB_OUTPUT_DIR}"
         )
     endif()
 endif()

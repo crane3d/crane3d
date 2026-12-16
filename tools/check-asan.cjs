@@ -71,9 +71,10 @@ function runWindowsAsan() {
     run('cmake', [
         '-S', BACKEND_DIR,
         '-B', buildDir,
+        '-U', 'CMAKE_CXX_FLAGS',
         '-DBUILD_NAPI_ADDON=OFF',
         '-DBUILD_CPP_TESTS=ON',
-        '-DCMAKE_CXX_FLAGS=/fsanitize=address',
+        '-DENABLE_ASAN=ON',
     ]);
     run('cmake', [
         '--build', buildDir,
@@ -98,11 +99,12 @@ function runPosixFullAsan() {
     run('cmake', [
         '-S', BACKEND_DIR,
         '-B', buildDir,
+        '-U', 'CMAKE_CXX_FLAGS',
+        '-U', 'CMAKE_EXE_LINKER_FLAGS',
         '-DBUILD_NAPI_ADDON=OFF',
         '-DBUILD_CPP_TESTS=ON',
+        '-DENABLE_ASAN=ON',
         '-DCMAKE_BUILD_TYPE=RelWithDebInfo',
-        '-DCMAKE_CXX_FLAGS=-fsanitize=address -fno-omit-frame-pointer -O1 -g',
-        '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address',
     ]);
     run('cmake', [
         '--build', buildDir,

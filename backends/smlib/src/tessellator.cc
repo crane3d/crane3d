@@ -9,7 +9,6 @@
 #include <SmApiTessellationParams.h>
 #include <SmBrep.h>
 #include <SmEdge.h>
-#include <SmEdgeuse.h>
 #include <SmFace.h>
 #include <SmPoly.h>
 #include <SmSurface.h>
@@ -422,12 +421,15 @@ void ExtractWatertightEdges(
         for (ULONG i = 0; i < polyEdges.GetSize(); ++i) {
             SmPolyEdge* pe = polyEdges[i];
             if (pe == nullptr) continue;
+            // NOTE: Never dereference pe->GetOriginalEdgeuse()!
+            // SmBrep::ConvertToPolyBrep tessellates an internal cloned CopyBrep
+            // and only remaps SmPolyFace::m_pOriginalFace and SmPolyVertex::m_vFaces
+            // back to the caller's SmBrep before deleting CopyBrep.
+            // SmPolyEdge::m_pOriginalEdgeuse remains a dangling pointer into the
+            // freed CopyBrep (heap-use-after-free / 0xC0000005 on Windows).
+            // Always resolve the original SmEdge* via the remapped SmPolyFace->GetOriginalFace().
             SmEdge* origEdge = nullptr;
-            SmEdgeuse* eu = pe->GetOriginalEdgeuse();
-            if (eu != nullptr) {
-                origEdge = eu->GetEdge();
-            }
-            if (origEdge == nullptr) {
+            {
                 SmTArray<SmPolyEdge*> radials;
                 pe->GetAllRadials(radials);
                 const SmFace* f0 = nullptr;

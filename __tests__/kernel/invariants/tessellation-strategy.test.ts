@@ -507,3 +507,89 @@ describe('SMLib adaptive solid & surface tessellation strategy', () => {
         expect(caught.code).toBe('TESSELLATION_FAILED');
     });
 });
+
+describe('Extruded circle tessellation & backup roundtrip safety', () => {
+    const kernel = getKernel();
+
+    test('tessellator.cc never dereferences dangling SmPolyEdge::GetOriginalEdgeuse()', () => {
+        const tessSrc = fs.readFileSync(
+            path.resolve(__dirname, '../../../backends/smlib/src/tessellator.cc'),
+            'utf8',
+        );
+        const codeOnly = tessSrc.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+        expect(codeOnly).not.toMatch(/->GetOriginalEdgeuse\s*\(/);
+    });
+
+    test('circle -> region -> extrude -> tessellate -> SMB roundtrip -> tessellate succeeds cleanly', () => {
+        const circleRes = kernel.curves.createCircle({
+            center: [0, 0, 0],
+            normal: [0, 0, 1],
+            radius: 1.5,
+        });
+        expect(circleRes.ok).toBe(true);
+        if (!circleRes.ok) return;
+
+        const regRes = kernel.solids.createPlanarRegion({
+            planeOrigin: [0, 0, 0],
+            planeNormal: [0, 0, 1],
+            outerLoopCurves: [circleRes.value],
+        });
+        expect(regRes.ok).toBe(true);
+        if (!regRes.ok) {
+            kernel.lifecycle.disposeHandle(circleRes.value);
+            return;
+        }
+
+        const extRes = kernel.solids.extrude({
+            profileHandle: regRes.value.handle,
+            direction: [0, 0, 1],
+            distance: 2.5,
+            distanceBack: 0,
+            draftAngleRad: 0,
+            capEnds: true,
+        });
+        expect(extRes.ok).toBe(true);
+        if (!extRes.ok) {
+            kernel.lifecycle.disposeHandle(regRes.value.handle);
+            kernel.lifecycle.disposeHandle(circleRes.value);
+            return;
+        }
+
+        let restoredHandle: RawHandle | null = null;
+        try {
+            for (const quality of ['preview', 'standard', 'fine'] as TessellationQuality[]) {
+                const tRes = kernel.tessellation.tessellate(extRes.value.handle, { quality });
+                expect(tRes.ok).toBe(true);
+                if (tRes.ok) {
+                    const m = analyzeTessellation(tRes.value);
+                    expect(m.triangleCount).toBeGreaterThan(0);
+                    expect(m.nonFiniteValues).toBe(0);
+                    expect(m.signedVolume).toBeGreaterThan(0);
+                }
+            }
+
+            const serRes = kernel.io.serializeToSmb(extRes.value.handle);
+            expect(serRes.ok).toBe(true);
+            if (!serRes.ok) return;
+
+            const desRes = kernel.io.deserializeFromSmb(serRes.value);
+            expect(desRes.ok).toBe(true);
+            if (!desRes.ok) return;
+            restoredHandle = desRes.value;
+
+            const restoredTess = kernel.tessellation.tessellate(restoredHandle, { quality: 'standard' });
+            expect(restoredTess.ok).toBe(true);
+            if (restoredTess.ok) {
+                const m = analyzeTessellation(restoredTess.value);
+                expect(m.triangleCount).toBeGreaterThan(0);
+                expect(m.nonFiniteValues).toBe(0);
+                expect(m.signedVolume).toBeGreaterThan(0);
+            }
+        } finally {
+            if (restoredHandle) kernel.lifecycle.disposeHandle(restoredHandle);
+            kernel.lifecycle.disposeHandle(extRes.value.handle);
+            kernel.lifecycle.disposeHandle(regRes.value.handle);
+            kernel.lifecycle.disposeHandle(circleRes.value);
+        }
+    });
+});

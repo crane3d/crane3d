@@ -1051,6 +1051,43 @@ void TestTessellationStrategy() {
         Check(HandleTable::Instance().Dispose(h), "Dispose box for empty boolean test");
     }
 
+    // 7. Regression for heap-use-after-free on SmPolyEdge::GetOriginalEdgeuse():
+    //    circle -> planar region -> extrude -> tessellate (all presets) -> SMB roundtrip -> tessellate.
+    SmCurve* regCircle = nullptr;
+    Check(CreateCircleCurve({0, 0, 0}, {0, 0, 1}, 1.5, regCircle, err), "Create circle for extrude+tessellate regression");
+    SolidOpResult circleRegion;
+    Check(CreatePlanarRegionOp({0, 0, 0}, {0, 0, 1}, {regCircle}, {}, circleRegion, err), "Create planar region from circle");
+    SolidOpResult extrudedCircle;
+    Check(ExtrudeOp(nullptr, circleRegion.brep, {0, 0, 1}, 2.5, 0.0, 0.0, true, extrudedCircle, err), "Extrude circular region to cylinder");
+    TessellationResult mExtPrev, mExtStd, mExtFine;
+    Check(TessellateBrep(extrudedCircle.brep, prevCfg, mExtPrev, err), "Extruded circle preview tessellation");
+    Check(TessellateBrep(extrudedCircle.brep, stdCfg, mExtStd, err), "Extruded circle standard tessellation");
+    Check(TessellateBrep(extrudedCircle.brep, fineCfg, mExtFine, err), "Extruded circle fine tessellation");
+    Check(mExtStd.faces.size() == 3 && !mExtStd.edges.empty(), "Extruded circle has 3 faces and boundary edges");
+    std::vector<uint8_t> smbBytes;
+    Check(SerializeBrepToSmb(extrudedCircle.brep, smbBytes, err), "Serialize extruded circle to SMB");
+    SmBrep* restoredExt = nullptr;
+    Check(DeserializeBrepFromSmb(smbBytes.data(), smbBytes.size(), restoredExt, err), "Deserialize extruded circle from SMB");
+    TessellationResult mRestoredStd;
+    Check(TessellateBrep(restoredExt, stdCfg, mRestoredStd, err), "Tessellate deserialized extruded circle");
+    Check(mRestoredStd.faces.size() == 3 && countTris(mRestoredStd) > 0, "Deserialized extruded circle produces valid mesh");
+    if (restoredExt != nullptr) {
+        auto h = HandleTable::Instance().InsertBrep(restoredExt);
+        Check(HandleTable::Instance().Dispose(h), "Dispose restored extruded circle");
+    }
+    if (extrudedCircle.brep != nullptr) {
+        auto h = HandleTable::Instance().InsertBrep(extrudedCircle.brep);
+        Check(HandleTable::Instance().Dispose(h), "Dispose extruded circle");
+    }
+    if (circleRegion.brep != nullptr) {
+        auto h = HandleTable::Instance().InsertBrep(circleRegion.brep);
+        Check(HandleTable::Instance().Dispose(h), "Dispose circle region");
+    }
+    if (regCircle != nullptr) {
+        auto h = HandleTable::Instance().InsertCurve(regCircle);
+        Check(HandleTable::Instance().Dispose(h), "Dispose circle curve");
+    }
+
     for (KernelHandle h : {hSmall, hLarge, hTorus, hBox, hCyl}) {
         Check(HandleTable::Instance().Dispose(h), "Dispose tessellation test handle");
     }

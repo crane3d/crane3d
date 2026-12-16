@@ -34,7 +34,7 @@ function walkMarkdownFiles(dir, baseDir) {
         const full = path.join(dir, entry.name);
         if (entry.isDirectory()) {
             results.push(...walkMarkdownFiles(full, baseDir));
-        } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+        } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md') && entry.name.toLowerCase() !== 'agents.md') {
             results.push(toPosix(path.relative(baseDir, full)));
         }
     }

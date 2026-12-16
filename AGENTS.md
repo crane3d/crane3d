@@ -72,13 +72,17 @@ Always use **Yarn 4** (`.yarn/releases/yarn-4.19.0.cjs`) rather than `npm` or `p
 | **Ensure SMLib addon** | `yarn ensure:smlib` | Runs `tools/ensure-smlib.cjs`; builds `build/Release/smlib.node` only if missing |
 | **Build SMLib addon** | `yarn build:smlib` | Runs `tools/ensure-smlib.cjs --force` for incremental CMake build (run after C++ edits) |
 | **Clean SMLib build** | `yarn clean:smlib` | Removes `backends/smlib/build` and `build/Release/smlib.node` |
-| **C++ smoke & unit tests** | `yarn test:smlib:cpp` | Builds & runs `smlib_smoke` and `smlib_unit_tests` (348 checks) |
+| **C++ smoke & unit tests** | `yarn test:smlib:cpp` | Builds & runs `smlib_smoke` and `smlib_unit_tests` (414 checks) |
 | **Start dev app** | `yarn start` | Runs `ensure:smlib` then launches Electron Forge dev server |
 | **Package app** | `yarn package` | Runs `ensure:smlib` then builds standalone Electron 45 app into `out/` |
 | **Make installers** | `yarn make` | Runs `ensure:smlib` then builds platform distributables (Squirrel, DEB, RPM, ZIP, etc.) |
 | **Typecheck** | `yarn typecheck` | Runs TypeScript `6.0.3` strict check (`tsc --noEmit`, `isolatedModules: true`) |
 | **Lint** | `yarn lint` | Runs `eslint .` via `eslint.config.mjs` (flat config) |
-| **Full CI test suite** | `yarn ci` | Runs `ensure:smlib` then all 69 Jest suites (`jest.ci.config.ts`) incl. memory stress, perf & UI tests |
+| **Full CI test suite** | `yarn ci` | Runs `ensure:smlib` then all 75 Jest suites (`jest.ci.config.ts`) incl. diagnostics, memory stress, perf & UI tests |
+| **Local ASan check** | `yarn check:asan` | Builds & runs all 414 C++ checks under AddressSanitizer (`ENABLE_ASAN=ON`) |
+| **Local leak stress** | `yarn check:leaks` | Runs 200-round native modeling, tessellation & SMB stress test (zero handle leaks) |
+| **Local pre-commit check** | `yarn check:local` | Runs `typecheck`, `ensure:smlib`, `check:leaks`, `check:asan` & core Jest suites |
+| **Collect diagnostics** | `yarn diag:collect` | Collects symbolized `diagnostic-report.txt` for latest (or `--crash`) session |
 | **Perf benchmarks** | `yarn bench` | Runs `__tests__/Performance.test.ts` |
 
 ---
@@ -114,3 +118,6 @@ Always use **Yarn 4** (`.yarn/releases/yarn-4.19.0.cjs`) rather than `npm` or `p
    - `.gitmodules` points `external/usd-brep` to `https://github.com/NVIDIA-Omniverse/usd-brep.git` so CI runs cleanly with `submodules: recursive`.
 5. **UI & Feature Test Synchronization (Mandatory Rule)**:
    - Whenever modifying GUI layout (`src/index.html`, `src/css/index.css`), HUD Web Components (`src/components/`), or command dialogs/features (`src/commands/**/*Dialog.tsx`), you MUST synchronously update and pass `__tests__/components/GuiLayout.test.ts`, `__tests__/components/UiComponents.test.ts`, and `__tests__/components/CommandDialogs.test.ts` (which enforces 100% `*Dialog.tsx` coverage) before pushing.
+
+6. **Design Documentation Synchronization (Mandatory Rule)**:
+   - Whenever modifying architecture, runtime/toolchain versions, SMLib kernel/N-API boundaries, editor/serialization, tessellation/rendering, selection/snapping, command/factory resilience, GUI layout, diagnostics, or CI/build workflows, you MUST check the code-to-doc mapping matrix in `docs/AGENTS.md` and refresh the affected `docs/deisgn/*.md` documents (plus `docs/deisgn/README.md`) before pushing.

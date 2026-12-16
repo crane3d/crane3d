@@ -66,10 +66,11 @@ const createWindow = () => {
     buildMenu(mainWindow);
 };
 
-ipcMain.handle('reload', async (event, args) => {
-    const window = BrowserWindow.fromWebContents(event.sender)!;
-    window.webContents.forcefullyCrashRenderer();
-    window.webContents.reload();
+ipcMain.handle('reload', async (event) => {
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (window && !window.isDestroyed()) {
+        window.webContents.reload();
+    }
 });
 
 ipcMain.handle('show-open-dialog', async (event, args) => {

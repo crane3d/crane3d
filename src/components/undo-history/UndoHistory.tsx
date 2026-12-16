@@ -7,11 +7,13 @@ export default (editor: Editor) => {
             this.render();
             editor.signals.historyChanged.add(this.render);
             editor.signals.historyAdded.add(this.render);
+            editor.signals.backupLoaded.add(this.render);
         }
 
         disconnectedCallback() {
             editor.signals.historyChanged.remove(this.render);
             editor.signals.historyAdded.remove(this.render);
+            editor.signals.backupLoaded.remove(this.render);
         }
 
         render = () => {

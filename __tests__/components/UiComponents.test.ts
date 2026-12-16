@@ -554,4 +554,36 @@ describe('Menu & TitleBar Dropdown Interaction (Regression Guard)', () => {
         menuEl.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
         expect(document.body.querySelector('.crane3d-menu')).toBeNull();
     });
+
+    test('Clicking New document in File menu dispatches file:new, closes menu, and resets title', async () => {
+        editor.currentFilePath = '/tmp/existing.crane';
+        editor.isDirty = true;
+        const titlebar = document.createElement('crane3d-titlebar');
+        document.body.appendChild(titlebar);
+        await Promise.resolve();
+
+        const fileBtn = titlebar.querySelectorAll('button')[0] as HTMLButtonElement;
+        fileBtn.click();
+
+        const openMenu = document.body.querySelector('.crane3d-menu.crane3d-menu--click') as HTMLElement;
+        expect(openMenu).not.toBeNull();
+
+        const dispatched: string[] = [];
+        const onNew = () => {
+            dispatched.push('file:new');
+            editor.signals.documentChanged.dispatch({ filePath: undefined, isDirty: false });
+        };
+        document.body.addEventListener('file:new', onNew);
+        try {
+            const newDocItem = openMenu.querySelector('li[data-command="file:new"]') as HTMLElement;
+            expect(newDocItem).not.toBeNull();
+            newDocItem.click();
+        } finally {
+            document.body.removeEventListener('file:new', onNew);
+        }
+
+        expect(dispatched).toEqual(['file:new']);
+        expect(document.body.querySelectorAll('.crane3d-menu').length).toBe(0);
+        expect(titlebar.textContent).toContain('Untitled');
+    });
 });

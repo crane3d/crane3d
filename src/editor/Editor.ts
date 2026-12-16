@@ -168,9 +168,16 @@ export class Editor {
     }
 
     clear = async () => {
+        this.executor.cancelActiveCommand();
+        this.history.clear();
+        this.originator.clear();
+        this.selection.hovered.clearSilently();
         this.setCurrentDocument(undefined, false);
         await this.backup.clear();
-        ipcRenderer.invoke('reload');
+        this.signals.selectionChanged.dispatch({ selection: this.selection.selected });
+        this.signals.sceneGraphChanged.dispatch();
+        this.signals.backupLoaded.dispatch();
+        this.executor.enqueueDefaultCommand();
     }
 
     async openFile(filePath: string) {

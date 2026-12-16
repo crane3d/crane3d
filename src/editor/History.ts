@@ -276,6 +276,8 @@ export class EditorOriginator {
         this.db.clear();
         this.empties.clear();
         this.scene.clear();
+        this.materials.clear();
+        this.images.clear();
         this.selection.clear();
         this.crosses.clear();
         this.snaps.clear();

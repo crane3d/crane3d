@@ -188,6 +188,7 @@ export class Viewport implements MementoOriginator<ViewportMemento> {
         this.editor.signals.typeEnabled.add(this.outlineSelection);
         this.editor.signals.typeDisabled.add(this.outlineSelection);
         this.editor.signals.historyChanged.add(this.outlineSelection);
+        this.editor.signals.backupLoaded.add(this.outlineSelection);
         this.editor.signals.factoryUpdated.add(this.outlineSelection);
         this.editor.signals.factoryCancelled.add(this.outlineSelection);
         this.editor.signals.factoryCommitted.add(this.outlineSelection);
@@ -207,6 +208,7 @@ export class Viewport implements MementoOriginator<ViewportMemento> {
         this.editor.signals.quasimodeChanged.add(this.setNeedsRender);
         this.editor.signals.hoverDelta.add(this.setNeedsRender);
         this.editor.signals.historyChanged.add(this.setNeedsRender);
+        this.editor.signals.backupLoaded.add(this.setNeedsRender);
         this.editor.signals.commandEnded.add(this.setNeedsRender);
         this.editor.signals.moduleReloaded.add(this.setNeedsRender);
         this.editor.signals.typeEnabled.add(this.setNeedsRender);
@@ -228,6 +230,7 @@ export class Viewport implements MementoOriginator<ViewportMemento> {
             this.editor.signals.typeEnabled.remove(this.outlineSelection);
             this.editor.signals.typeDisabled.remove(this.outlineSelection);
             this.editor.signals.historyChanged.remove(this.outlineSelection);
+            this.editor.signals.backupLoaded.remove(this.outlineSelection);
             this.editor.signals.factoryUpdated.remove(this.outlineSelection);
             this.editor.signals.factoryCancelled.remove(this.outlineSelection);
             this.editor.signals.factoryCommitted.remove(this.outlineSelection);
@@ -247,6 +250,7 @@ export class Viewport implements MementoOriginator<ViewportMemento> {
             this.editor.signals.quasimodeChanged.remove(this.setNeedsRender);
             this.editor.signals.hoverDelta.remove(this.setNeedsRender);
             this.editor.signals.historyChanged.remove(this.setNeedsRender);
+            this.editor.signals.backupLoaded.remove(this.setNeedsRender);
             this.editor.signals.commandEnded.remove(this.setNeedsRender);
             this.editor.signals.moduleReloaded.remove(this.setNeedsRender);
             this.editor.signals.typeEnabled.remove(this.setNeedsRender);

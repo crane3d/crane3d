@@ -11,14 +11,12 @@ export class RegionManager {
         private readonly curves: PlanarCurveDatabase
     ) { }
 
-    updatePlacement(_placement: gk.Placement3D): Promise<void> {
-        return this.db.queue.enqueue(async () => {
-            const oldRegions = this.db.find(visual.PlaneInstance, true);
-            for (const { view } of oldRegions) {
-                this.db.removeItem(view, 'automatic');
-            }
-            await this.updateKernelRegions();
-        });
+    async updatePlacement(_placement?: gk.Placement3D): Promise<void> {
+        const oldRegions = this.db.find(visual.PlaneInstance, true);
+        for (const { view } of oldRegions) {
+            await this.db.removeItem(view, 'automatic');
+        }
+        await this.updateKernelRegions();
     }
 
     async updateKernelRegions(): Promise<number> {

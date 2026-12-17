@@ -108,10 +108,13 @@ export class SpaceInstanceBuilder<T extends SpaceItem> implements Builder<SpaceI
             segGroup = new CurveGroup<CurveSegment>(group, []);
         }
 
+        const cpCount = positions.length >= 3 ? Math.floor(positions.length / 3) : 0;
         const cpGeometry = new THREE.BufferGeometry();
-        cpGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(0), 3));
+        cpGeometry.setAttribute('position', new THREE.BufferAttribute(cpCount > 0 ? positions.slice(0, cpCount * 3) : new Float32Array(0), 3));
+        cpGeometry.setAttribute('color', new THREE.Uint8BufferAttribute(new Uint8Array(cpCount * 3), 3, true));
         const cpPoints = new BetterRaycastingPoints(cpGeometry, materials.controlPoint);
-        const cpGroup = new ControlPointGroup(0, cpPoints);
+        cpPoints.layers.set(Layers.ControlPoint);
+        const cpGroup = new ControlPointGroup(cpCount, cpPoints);
 
         const curve3d = new Curve3D(segGroup, cpGroup);
         const builder = new SpaceInstanceBuilder<Curve3D>();

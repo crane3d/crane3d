@@ -94,7 +94,7 @@ export default class ContourManager extends DatabaseProxy {
             case 'none':
                 await this.curves.add(curve);
                 const info = this.curves.lookup(curve);
-                await this.regions.updatePlacement(info.placement);
+                await this.regions.updatePlacement(info?.placement);
                 return;
             case 'transaction':
                 this.state.transaction.added.add(curve.simpleName);
@@ -106,7 +106,7 @@ export default class ContourManager extends DatabaseProxy {
             case 'none':
                 const info = this.curves.lookup(curve);
                 this.curves.remove(curve);
-                await this.regions.updatePlacement(info.placement);
+                await this.regions.updatePlacement(info?.placement);
                 break;
             case 'transaction':
                 this.curves.cascade(curve, this.state.transaction);
@@ -126,7 +126,11 @@ export default class ContourManager extends DatabaseProxy {
                     await this.curves.commit(transaction);
                     this.placementsAffectedByTransaction(transaction.added, placements);
                     if (transaction.dirty.size > 0 || transaction.added.size > 0 || transaction.deleted.size > 0) {
-                        for (const p of placements) await this.regions.updatePlacement(p);
+                        if (placements.size > 0) {
+                            for (const p of placements) await this.regions.updatePlacement(p);
+                        } else {
+                            await this.regions.updatePlacement();
+                        }
                     }
                 } finally {
                     this.state = { tag: 'none' };

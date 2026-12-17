@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Line2 } from "three/examples/jsm/lines/Line2";
+import { Line2 } from "three/addons/lines/Line2.js";
 import { MovementInfo, EditorLike, Intersector, Mode } from "../../command/AbstractGizmo";
 import { CompositeGizmo } from "../../command/CompositeGizmo";
 import { GizmoMaterial } from "../../command/GizmoMaterials";
@@ -32,7 +32,7 @@ export class MoveGizmo extends CompositeGizmo<MoveParams> {
     private readonly xz = new PlanarMoveGizmo("move:xz", this.editor, this.magenta);
     private readonly screen = new CircleMoveGizmo("move:screen", this.editor);
 
-    readonly pivot = new THREE.Vector3();
+    readonly gizmoPivot = new THREE.Vector3();
 
     protected prepare(mode: Mode) {
         const { x, y, z, xy, yz, xz, screen } = this;
@@ -48,7 +48,7 @@ export class MoveGizmo extends CompositeGizmo<MoveParams> {
         yz.quaternion.setFromUnitVectors(Z, _X);
         xz.quaternion.setFromUnitVectors(Z, _Y);
 
-        this.pivot.copy(this.position);
+        this.gizmoPivot.copy(this.position);
     }
 
     execute(cb: (params: MoveParams) => void, mode: Mode = Mode.Persistent): CancellablePromise<void> {
@@ -62,7 +62,7 @@ export class MoveGizmo extends CompositeGizmo<MoveParams> {
             delta.applyQuaternion(this.quaternion);
             delta.add(screen.value);
             params.move = delta;
-            this.position.copy(this.pivot).add(delta);
+            this.position.copy(this.gizmoPivot).add(delta);
         }
 
         this.addGizmo(x, set);
@@ -80,7 +80,7 @@ export class MoveGizmo extends CompositeGizmo<MoveParams> {
         this.x.value = params.move.x;
         this.y.value = params.move.y;
         this.z.value = params.move.z;
-        this.position.set(this.pivot.x + params.move.x, this.pivot.y + params.move.y, this.pivot.z + params.move.z);
+        this.position.set(this.gizmoPivot.x + params.move.x, this.gizmoPivot.y + params.move.y, this.gizmoPivot.z + params.move.z);
     }
 }
 

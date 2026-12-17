@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Line2 } from "three/examples/jsm/lines/Line2";
+import { Line2 } from "three/addons/lines/Line2.js";
 import { CancellablePromise } from "../../util/CancellablePromise";
 import { EditorLike, Intersector, Mode, MovementInfo } from "../../command/AbstractGizmo";
 import { CompositeGizmo } from "../../command/CompositeGizmo";
@@ -31,7 +31,7 @@ export class ScaleGizmo extends CompositeGizmo<ScaleParams> {
     private readonly xz = new PlanarScaleGizmo("scale:xz", this.editor, this.magenta);
     private readonly xyz = new CircleScaleGizmo("scale:xyz", this.editor);
 
-    get pivot() { return this.position }
+    get gizmoPivot() { return this.position }
 
     prepare() {
         const { x, y, z, xyz, xy, yz, xz, editor: { viewports } } = this;

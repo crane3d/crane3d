@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as THREE from 'three';
-import { OBJExporter } from 'three/examples/jsm/exporters/OBJExporter.js';
-import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { OBJExporter } from 'three/addons/exporters/OBJExporter.js';
+import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
 import * as gk from '../../kernel/kernel';
 import { getKernel, HandleRef } from '../../kernel/index';
 import * as visual from '../../visual_model/VisualModel';
@@ -111,7 +111,8 @@ export class ExportFactory extends GeometryFactory {
                 if (geometry.attributes.position.array.length === 0) continue;
                 geometries.push(geometry);
             }
-            const merged = BufferGeometryUtils.mergeBufferGeometries(geometries);
+            const merged = BufferGeometryUtils.mergeGeometries(geometries);
+            if (merged === null) continue;
             merged.scale(deunit(1), deunit(1), deunit(1));
             const mesh = new THREE.Mesh(merged);
             mesh.scale.setScalar(deunit(1));

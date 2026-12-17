@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Line2 } from "three/examples/jsm/lines/Line2";
+import { Line2 } from "three/addons/lines/Line2.js";
 import * as gk from '../../kernel/kernel';
 import { getKernel } from '../../kernel/index';
 import { EditorLike, Mode } from "../../command/AbstractGizmo";

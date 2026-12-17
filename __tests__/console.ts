@@ -13,7 +13,7 @@ global.console = {
 
 import '../src/kernel/compat-enums';
 
-jest.mock('three/examples/jsm/loaders/EXRLoader.js');
+jest.mock('three/addons/loaders/EXRLoader.js');
 
 global.performance = {
     now: () => 0,

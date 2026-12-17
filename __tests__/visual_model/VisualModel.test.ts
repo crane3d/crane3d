@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import * as gk from '../../src/kernel/kernel';
 import { CenterCircleFactory } from "../../src/commands/circle/CircleFactory";
 import { EditorSignals } from "../../src/editor/EditorSignals";

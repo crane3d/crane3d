@@ -1,13 +1,13 @@
 import { BetterRaycastingPointsMaterial } from "../src/visual_model/VisualModelRaycasting";
 import * as THREE from "three";
-import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import type * as gk from '../src/kernel/kernel';
 import MaterialDatabase from "../src/editor/MaterialDatabase";
 import { MaterialMemento } from "../src/editor/History";
 
-const line = new LineMaterial();
-const highlight = new LineMaterial();
-const hover = new LineMaterial();
+const line = new LineMaterial({ resolution: new THREE.Vector2(1, 1) });
+const highlight = new LineMaterial({ resolution: new THREE.Vector2(1, 1) });
+const hover = new LineMaterial({ resolution: new THREE.Vector2(1, 1) });
 const mesh = new THREE.Material();
 const surface = new THREE.Material();
 const region = new THREE.Material();
@@ -16,7 +16,7 @@ controlPoint.userData.resolution = new THREE.Vector2(1, 1);
 
 export class FakeMaterials implements MaterialDatabase {
     line(_o?: any) { return line }
-    lineDashed() { return new LineMaterial() }
+    lineDashed() { return new LineMaterial({ resolution: new THREE.Vector2(1, 1) }) }
     point(_o?: any) { return new THREE.Material() }
     mesh() { return mesh }
     surface(_o?: any) { return surface }

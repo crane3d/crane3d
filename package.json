@@ -1,7 +1,7 @@
 {
     "name": "crane3d",
     "productName": "Crane3D",
-    "version": "0.7.2",
+    "version": "0.7.3",
     "description": "Crane3D",
     "main": ".webpack/main/index.cjs",
     "engines": {

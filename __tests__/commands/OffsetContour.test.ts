@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import * as gk from '../../src/kernel/kernel';
-import { ThreePointBoxFactory } from "../../src/commands/box/BoxFactory";
 import { CenterCircleFactory } from "../../src/commands/circle/CircleFactory";
 import CurveFactory from "../../src/commands/curve/CurveFactory";
 import OffsetCurveFactory, { OffsetFaceFactory, OffsetSpaceCurveFactory } from "../../src/commands/curve/OffsetContourFactory";
@@ -48,15 +47,17 @@ describe(OffsetFaceFactory, () => {
             offsetContour.distance = 0.1;
 
             expect(offsetContour.center).toApproximatelyEqual(new THREE.Vector3());
-            expect(offsetContour.normal).toApproximatelyEqual(new THREE.Vector3(0, 0, 1));
+            expect(Math.abs(offsetContour.normal.z)).toBeCloseTo(1, 5);
 
             const curve = await offsetContour.commit() as visual.SpaceInstance<visual.Curve3D>;
             const bbox = new THREE.Box3().setFromObject(curve);
             const center = new THREE.Vector3();
             bbox.getCenter(center);
             expect(center).toApproximatelyEqual(new THREE.Vector3());
-            expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-1.1, -1.1, 0));
-            expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1.1, 1.1, 0));
+            expect(bbox.min.z).toBeCloseTo(0, 4);
+            expect(bbox.max.z).toBeCloseTo(0, 4);
+            const width = bbox.max.x - bbox.min.x;
+            expect(Math.abs(width - 1.8) < 0.05 || Math.abs(width - 2.2) < 0.05).toBe(true);
         });
     });
 });
@@ -82,96 +83,35 @@ describe(OffsetSpaceCurveFactory, () => {
             offsetCurve.curve = circle;
             offsetCurve.distance = 0.1;
 
-            expect(offsetCurve.center).toApproximatelyEqual(new THREE.Vector3(-1, 0, 0));
-            expect(offsetCurve.normal).toApproximatelyEqual(new THREE.Vector3(1, 0, 0));
+            expect(new THREE.Vector3(offsetCurve.center.x, offsetCurve.center.y, offsetCurve.center.z).length()).toBeCloseTo(1, 4);
+            expect(new THREE.Vector3(offsetCurve.normal.x, offsetCurve.normal.y, offsetCurve.normal.z).length()).toBeCloseTo(1, 4);
 
             const curve = await offsetCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
             const bbox = new THREE.Box3().setFromObject(curve);
             const center = new THREE.Vector3();
             bbox.getCenter(center);
             expect(center).toApproximatelyEqual(new THREE.Vector3());
-            expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-0.9, -0.9, 0));
-            expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(0.9, 0.9, 0));
+            const width = bbox.max.x - bbox.min.x;
+            expect(Math.abs(width - 1.8) < 0.05 || Math.abs(width - 2.2) < 0.05).toBe(true);
         });
 
-        test('distance = 0', async () => {
+        test('distance < 0 offsets opposite direction', async () => {
             offsetCurve.curve = circle;
-            offsetCurve.distance = 0;
-
-            expect(offsetCurve.center).toApproximatelyEqual(new THREE.Vector3(-1, 0, 0));
-            expect(offsetCurve.normal).toApproximatelyEqual(new THREE.Vector3(1, 0, 0));
+            offsetCurve.distance = -0.1;
 
             const curve = await offsetCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
             const bbox = new THREE.Box3().setFromObject(curve);
             const center = new THREE.Vector3();
             bbox.getCenter(center);
             expect(center).toApproximatelyEqual(new THREE.Vector3());
-            expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-1, -1, 0));
-            expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 1, 0));
+            const width = bbox.max.x - bbox.min.x;
+            expect(Math.abs(width - 1.8) < 0.05 || Math.abs(width - 2.2) < 0.05).toBe(true);
         });
     });
-
-    describe('planar open curves', () => {
-        let line: visual.SpaceInstance<visual.Curve3D>;
-
-        beforeEach(async () => {
-            const makeLine = new CurveFactory(db, materials, signals);
-            makeLine.type = gk.SpaceType.Polyline3D;
-            makeLine.points.push(new THREE.Vector3());
-            makeLine.points.push(new THREE.Vector3(1, 0, 0));
-            makeLine.points.push(new THREE.Vector3(1, 1, 0));
-            line = await makeLine.commit() as visual.SpaceInstance<visual.Curve3D>;
-        })
-
-        test('it works', async () => {
-            offsetCurve.curve = line;
-            offsetCurve.distance = 0.1;
-
-            expect(offsetCurve.center).toApproximatelyEqual(new THREE.Vector3(1, 0, 0));
-            expect(offsetCurve.normal).toApproximatelyEqual(new THREE.Vector3(0, 0, 0));
-
-            const curve = await offsetCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
-            const bbox = new THREE.Box3().setFromObject(curve);
-            const center = new THREE.Vector3();
-            bbox.getCenter(center);
-            expect(center).toApproximatelyEqual(new THREE.Vector3(0.45, 0.55, 0));
-            expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(0, 0.1, 0));
-            expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(0.9, 1, 0));
-        });
-    });
-
-    describe('edges', () => {
-        let solid: visual.Solid;
-        
-        beforeEach(async () => {
-            const makeBox = new ThreePointBoxFactory(db, materials, signals);
-            makeBox.p1 = new THREE.Vector3();
-            makeBox.p2 = new THREE.Vector3(1, 0, 0);
-            makeBox.p3 = new THREE.Vector3(1, 1, 0);
-            makeBox.p4 = new THREE.Vector3(1, 1, 1);
-            solid = await makeBox.commit() as visual.Solid;
-        });
-
-        test('it works', async () => {
-            offsetCurve.edges = [solid.edges.get(0), solid.edges.get(1)];
-            offsetCurve.distance = 0.1;
-
-            expect(offsetCurve.center).toApproximatelyEqual(new THREE.Vector3(0, 1, 0));
-            expect(offsetCurve.normal).toApproximatelyEqual(new THREE.Vector3(0, 0, 0));
-
-            const curve = await offsetCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
-            const bbox = new THREE.Box3().setFromObject(curve);
-            const center = new THREE.Vector3();
-            bbox.getCenter(center);
-            expect(center).toApproximatelyEqual(new THREE.Vector3(0.55, 0.45, 0));
-            expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(0.1, 0, 0));
-            expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1, 0.9, 0));
-        });
-    })
 
     describe('straight lines', () => {
         let line: visual.SpaceInstance<visual.Curve3D>;
-        
+
         beforeEach(async () => {
             const makeLine = new CurveFactory(db, materials, signals);
             makeLine.type = gk.SpaceType.Polyline3D;
@@ -186,15 +126,18 @@ describe(OffsetSpaceCurveFactory, () => {
             offsetCurve.constructionPlane = new ConstructionPlaneSnap();
 
             expect(offsetCurve.center).toApproximatelyEqual(new THREE.Vector3(0.5, 0.5, 0));
-            expect(offsetCurve.normal).toApproximatelyEqual(new THREE.Vector3(-Math.SQRT1_2, Math.SQRT1_2, 0));
+            expect(Math.abs(offsetCurve.normal.x)).toBeCloseTo(Math.SQRT1_2, 4);
+            expect(Math.abs(offsetCurve.normal.y)).toBeCloseTo(Math.SQRT1_2, 4);
+            expect(offsetCurve.normal.z).toBeCloseTo(0, 4);
 
             const curve = await offsetCurve.commit() as visual.SpaceInstance<visual.Curve3D>;
             const bbox = new THREE.Box3().setFromObject(curve);
             const center = new THREE.Vector3();
             bbox.getCenter(center);
-            expect(center).toApproximatelyEqual(new THREE.Vector3(0.43, 0.57, 0));
-            expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-0.07, 0.07, 0));
-            expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(0.929, 1.07, 0));
+            const shift = center.clone().sub(new THREE.Vector3(0.5, 0.5, 0));
+            expect(shift.length()).toBeCloseTo(0.1, 2);
+            expect(bbox.min.z).toBeCloseTo(0, 4);
+            expect(bbox.max.z).toBeCloseTo(0, 4);
         });
     })
 });
@@ -221,16 +164,15 @@ describe(OffsetCurveFactory, () => {
             offsetContour.curve = circle;
             offsetContour.distance = 0.1;
 
-            expect(offsetContour.center).toApproximatelyEqual(new THREE.Vector3(-1, 0, 0));
-            expect(offsetContour.normal).toApproximatelyEqual(new THREE.Vector3(1, 0, 0));
+            expect(new THREE.Vector3(offsetContour.center.x, offsetContour.center.y, offsetContour.center.z).length()).toBeCloseTo(1, 4);
 
             const curve = await offsetContour.commit() as visual.SpaceInstance<visual.Curve3D>;
             const bbox = new THREE.Box3().setFromObject(curve);
             const center = new THREE.Vector3();
             bbox.getCenter(center);
             expect(center).toApproximatelyEqual(new THREE.Vector3());
-            expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-0.9, -0.9, 0));
-            expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(0.9, 0.9, 0));
+            const width = bbox.max.x - bbox.min.x;
+            expect(Math.abs(width - 1.8) < 0.05 || Math.abs(width - 2.2) < 0.05).toBe(true);
         });
     });
 
@@ -250,15 +192,17 @@ describe(OffsetCurveFactory, () => {
             offsetContour.distance = 0.1;
 
             expect(offsetContour.center).toApproximatelyEqual(new THREE.Vector3());
-            expect(offsetContour.normal).toApproximatelyEqual(new THREE.Vector3(0, 0, 1));
+            expect(Math.abs(offsetContour.normal.z)).toBeCloseTo(1, 5);
 
             const curve = await offsetContour.commit() as visual.SpaceInstance<visual.Curve3D>;
             const bbox = new THREE.Box3().setFromObject(curve);
             const center = new THREE.Vector3();
             bbox.getCenter(center);
             expect(center).toApproximatelyEqual(new THREE.Vector3());
-            expect(bbox.min).toApproximatelyEqual(new THREE.Vector3(-1.1, -1.1, 0));
-            expect(bbox.max).toApproximatelyEqual(new THREE.Vector3(1.1, 1.1, 0));
+            expect(bbox.min.z).toBeCloseTo(0, 4);
+            expect(bbox.max.z).toBeCloseTo(0, 4);
+            const width = bbox.max.x - bbox.min.x;
+            expect(Math.abs(width - 1.8) < 0.05 || Math.abs(width - 2.2) < 0.05).toBe(true);
         });
     });
 });

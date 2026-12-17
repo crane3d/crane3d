@@ -89,9 +89,10 @@ test("transactions batch add and removes", async () => {
         await makeFillet.commit() as visual.SpaceInstance<visual.Curve3D>;
     });
 
-    expect(_db.find(visual.SpaceInstance, true).length).toBe(4);
+    // SMLib keeps the joined & filleted contour as a single SpaceInstance without legacy curve fragmentation
+    expect(_db.find(visual.SpaceInstance, true).length).toBe(1);
     expect(_db.find(visual.PlaneInstance, true).length).toBe(0);
-    expect(added).toBe(5);
+    expect(added).toBe(2);
     expect(removed).toBe(1);
     expect(replaced).toBe(2);
 });

@@ -24,7 +24,7 @@
 | **启动开发模式** | `yarn start` | `ensure:smlib` + 启动 Electron Forge 8 + Webpack 5 开发服务器 |
 | **类型检查** | `yarn typecheck` | TypeScript `6.0.3` 严格检查（`tsc --noEmit`，`isolatedModules: true`） |
 | **代码规范检查** | `yarn lint` | 运行 ESLint `10.17.0` flat config（`eslint.config.mjs`） |
-| **全量 CI 测试** | `yarn ci` | `ensure:smlib` + 运行 `jest.ci.config.ts` 全部 **75 个测试套件**（含诊断、内存压测与 UI 回归） |
+| **全量 CI 测试** | `yarn ci` | `ensure:smlib` + 运行 `jest.ci.config.ts` 全量 **119 个测试套件**（`<rootDir>/__tests__/**/*.test.ts` 自动发现） |
 | **本地 ASan 检查** | `yarn check:asan` | 启用 CMake `ENABLE_ASAN=ON`（MSVC `/EHsc /Zi /FS /fsanitize=address`；GCC/Clang `-fsanitize=address`）运行全部 414 项 C++ 断言 |
 | **本地内存/句柄压测** | `yarn check:leaks` | 运行 200 轮原生建模、网格化与 SMB 序列化压测，断言零句柄泄漏与内存平稳 |
 | **提交前一键体检** | `yarn check:local` | 依次执行 `typecheck`、`ensure:smlib`、`check:leaks`、`check:asan` 与核心 Jest 套件 |
@@ -49,13 +49,14 @@ flowchart LR
 
 ## 3. 分层测试体系 (`jest.ci.config.ts`)
 
-CI 测试覆盖 **75 个 Jest 套件** + **414 项 C++ 单元测试断言**，分为六大层次：
+CI 测试已全面切换为 `<rootDir>/__tests__/**/*.test.ts` 全量自动发现，覆盖 **119 个 Jest 套件** + **414 项 C++ 单元测试断言**，分为七大层次：
 
 | 测试层次 | 覆盖位置 | 核心验证内容 |
 | :--- | :--- | :--- |
 | **C++ 内核单元测试** | `backends/smlib/tests/unit_tests.cpp` | 基本体、曲线、实体算子、查询、网格化策略、崩溃诊断、CSMB v1 序列化与 `HandleTable` 零泄漏（414 项断言，支持 ASan） |
 | **内核分析与不变量** | `__tests__/kernel/analytical/`, `__tests__/kernel/invariants/` | 体积/面积/弧长解析真值、网格绕序一致性、3 层拓扑 ID、CoW 不可变性、2D DCEL 区域提取、1,000 轮内存压测 |
-| **建模命令与韧性矩阵** | `__tests__/commands/` | 全量建模命令、参数/选项组合矩阵（`CommandParameterMatrix` / `CommandOptionMatrix`）、24 工厂拖拽错误韧性（`KernelErrorResilience`）与 E2E 闭环 |
+| **建模命令与韧性矩阵** | `__tests__/commands/` | 全量建模命令、轮廓点/段编辑、参数/选项组合矩阵（`CommandParameterMatrix` / `CommandOptionMatrix`）、24 工厂拖拽错误韧性（`KernelErrorResilience`）与 E2E 闭环 |
+| **视口、选择、捕捉与编辑器** | `__tests__/viewport/`, `__tests__/selection/`, `__tests__/visual_model/`, `__tests__/editor/` | 视口控制/选框投射/点击拾取、选择集转换与拓扑环路扩展、捕捉策略与缓存、曲线/区域/事务管理、历史栈与文档导入导出 |
 | **诊断与工程工具** | `__tests__/diagnostics/`, `__tests__/tools/` | 按会话日志/轮转/保留策略、诊断报告导出与符号化、崩溃备份隔离、`ensure-smlib` 与 Wiki 同步预处理（`SyncWikiPrepare`） |
 | **UI 布局与组件回归** | `__tests__/components/GuiLayout.test.ts`, `UiComponents.test.ts` | 便携 JSDOM 26 环境（`__tests__/jsdom-env.js`）：全画幅布局契约、多分辨率零遮挡、鼠标透传、`TitleBar`/菜单交互与事件异常防护 |
 | **全命令对话框覆盖** | `__tests__/components/CommandDialogs.test.ts` | 自动扫描并验证全部 29 个 `*Dialog.tsx` 挂载、参数联动与事件安全 |

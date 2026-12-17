@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { Signal } from "signals";
 import * as gk from '../kernel/kernel';
 import { HandleRef } from '../kernel/index';

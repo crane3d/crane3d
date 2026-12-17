@@ -112,7 +112,9 @@ export class ObjectPicker implements Executable<SelectionDelta, HasSelection> {
         Mesh: { threshold: 0 },
         Line: { threshold: 0.1 },
         Line2: { threshold: 15 },
-        Points: { threshold: 10 }
+        LOD: {},
+        Points: { threshold: 10 },
+        Sprite: {},
     };
 
     constructor(private readonly editor: EditorLike, selection?: HasSelectedAndHovered, private readonly keymapSelector?: string) {

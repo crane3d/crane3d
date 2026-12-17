@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Pass } from "three/examples/jsm/postprocessing/Pass";
+import { Pass } from "three/addons/postprocessing/Pass.js";
 import { Y } from "../../util/Constants";
 import { OrbitControls } from "./OrbitControls";
 import { Viewport } from "./Viewport";
@@ -26,9 +26,9 @@ export class ViewportNavigatorGizmo extends THREE.Object3D {
         panel.addEventListener('pointerdown', e => e.stopPropagation());
         viewport.domElement.appendChild(panel);
 
-        const color1 = new THREE.Color('#ff3653').convertSRGBToLinear();
-        const color2 = new THREE.Color('#8adb00').convertSRGBToLinear();
-        const color3 = new THREE.Color('#2c8fff').convertSRGBToLinear();
+        const color1 = new THREE.Color('#ff3653');
+        const color2 = new THREE.Color('#8adb00');
+        const color3 = new THREE.Color('#2c8fff');
 
         const interactiveObjects: THREE.Object3D[] = [];
 
@@ -53,7 +53,7 @@ export class ViewportNavigatorGizmo extends THREE.Object3D {
             const boxGeometry = new THREE.BoxGeometry(2 * halfSize, 2 * halfSize, 2 * halfSize);
             const box = new THREE.Mesh(boxGeometry, ViewportNavigatorExecutor.getBoxMaterial(new THREE.Color('#AAAAAA')));
 
-            const planeGeometry = new THREE.PlaneBufferGeometry(1.5 * halfSize, 1.5 * halfSize);
+            const planeGeometry = new THREE.PlaneGeometry(1.5 * halfSize, 1.5 * halfSize);
 
             const front = new THREE.Mesh(planeGeometry, ViewportNavigatorExecutor.getPlaneMaterial(new THREE.Color('#777777')));
             front.rotation.x = Math.PI / 2;
@@ -211,7 +211,7 @@ export class ViewportNavigatorExecutor {
         context.beginPath();
         context.arc(32, 32, 16, 0, 2 * Math.PI);
         context.closePath();
-        context.fillStyle = color.getStyle();
+        context.fillStyle = color.getStyle(THREE.SRGBColorSpace);
         context.fill();
 
         if (text !== null) {
@@ -222,6 +222,7 @@ export class ViewportNavigatorExecutor {
         }
 
         const texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
 
         return new THREE.SpriteMaterial({ map: texture, toneMapped: false });
     }
@@ -255,19 +256,26 @@ export class ViewportNavigatorPass extends Pass {
         const { scene, viewportCamera, viewportHelper, oldViewport } = this;
         const { dim, padding, paddingTop, camera } = viewportHelper;
 
-        let { width, height } = this;
-        width /= renderer.getPixelRatio();
-        height /= renderer.getPixelRatio();
+        const dpr = renderer.getPixelRatio();
+        const renderTarget = this.renderToScreen ? null : readBuffer;
+        // In Three.js r187+, setViewport() uses physical pixels when a render target is bound,
+        // and CSS pixels only when rendering directly to the default screen framebuffer.
+        const viewWidth = renderTarget === null ? this.width / dpr : this.width;
+        const viewHeight = renderTarget === null ? this.height / dpr : this.height;
+        const scale = renderTarget === null ? 1 : dpr;
+        const d = dim * scale;
+        const p = padding * scale;
+        const pt = paddingTop * scale;
 
         viewportHelper.quaternion.copy(viewportCamera.quaternion).invert();
 
         const oldAutoClear = renderer.autoClear;
         renderer.getViewport(oldViewport);
 
-        renderer.setRenderTarget(this.renderToScreen ? null : readBuffer);
+        renderer.setRenderTarget(renderTarget);
         renderer.clearDepth();
         renderer.autoClear = false;
-        renderer.setViewport(width - dim - padding, height - dim - paddingTop, dim, dim);
+        renderer.setViewport(viewWidth - d - p, viewHeight - d - pt, d, d);
 
         try {
             renderer.render(scene, camera);

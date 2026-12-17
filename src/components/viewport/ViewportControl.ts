@@ -11,18 +11,25 @@ import { Viewport } from "./Viewport";
 
 type State = { tag: 'none', previousEvent?: MouseEvent } | { tag: 'hover', previousEvent?: MouseEvent } | { tag: 'down', downEvent: MouseEvent, disposable: Disposable, previousEvent?: MouseEvent } | { tag: 'dragging', downEvent: MouseEvent, startEvent: MouseEvent, disposable: Disposable } | { tag: 'wheel', intersections: intersectable.Intersection[], index: number, disposable: Disposable }
 
+export interface ViewportControlEventMap {
+    start: {};
+    end: {};
+}
+
 export type RaycasterParameters = THREE.RaycasterParameters & { Line2: { threshold: number } };
 
 export function defaultRaycasterParams(): RaycasterParameters {
     return {
-        Mesh: { threshold: 0 },
+        Mesh: {},
         Line: { threshold: 0.1 },
         Line2: { threshold: 15 },
-        Points: { threshold: 20 }
+        LOD: {},
+        Points: { threshold: 20 },
+        Sprite: {},
     }
 };
 
-export abstract class ViewportControl extends THREE.EventDispatcher {
+export abstract class ViewportControl extends THREE.EventDispatcher<ViewportControlEventMap> {
     protected readonly disposable = new CompositeDisposable();
     dispose() { this.disposable.dispose() }
 
@@ -112,7 +119,7 @@ export abstract class ViewportControl extends THREE.EventDispatcher {
                 document.addEventListener('pointermove', this.onPointerMove);
                 disposable.add(new Disposable(() => document.removeEventListener('pointermove', this.onPointerMove)));
                 disposable.add(new Disposable(() => document.removeEventListener('pointerup', this.onPointerUp)));
-                disposable.add(new Disposable(() => this.dispatchEvent({ type: 'end' })));
+                disposable.add(new Disposable(() => this.dispatchEvent({ type: 'end' as const })));
 
                 downEvent.preventDefault();
                 downEvent.stopPropagation();
@@ -120,7 +127,7 @@ export abstract class ViewportControl extends THREE.EventDispatcher {
 
                 this.state = { tag: 'down', disposable, downEvent, previousEvent: this.state.previousEvent };
 
-                this.dispatchEvent({ type: 'start' });
+                this.dispatchEvent({ type: 'start' as const });
                 break;
             default: throw new Error('invalid state: ' + this.state.tag);
         }

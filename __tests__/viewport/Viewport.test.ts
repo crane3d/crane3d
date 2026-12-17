@@ -19,7 +19,7 @@ import { SelectionDatabase } from "../../src/selection/SelectionDatabase";
 import * as visual from '../../src/visual_model/VisualModel';
 import { MakeViewport } from "../../__mocks__/FakeViewport";
 import '../matchers';
-jest.mock('three/examples/jsm/loaders/EXRLoader.js');
+jest.mock('three/addons/loaders/EXRLoader.js');
 
 let db: GeometryDatabase;
 let materials: MaterialDatabase;

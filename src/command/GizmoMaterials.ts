@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { EditorSignals } from "../editor/EditorSignals";
 import { Theme } from "../startup/ConfigFiles";
 import theme from '../startup/default-theme';
 
-const depthInfo: THREE.MaterialParameters = {
+const depthInfo = {
     depthTest: true,
     depthWrite: true,
     fog: false,
@@ -27,14 +27,14 @@ export interface GizmoMaterial extends ActiveGizmoMaterial {
 
 export class GizmoMaterialDatabase {
 
-    static make(normalColor: THREE.Color, hoverColor: THREE.Color, side = THREE.FrontSide): GizmoMaterial {
+    static make(normalColor: THREE.Color, hoverColor: THREE.Color, side: THREE.Side = THREE.FrontSide): GizmoMaterial {
         return {
             mesh: new THREE.MeshBasicMaterial(Object.assign({ opacity: 0.75, color: normalColor }, depthInfo, { side })),
-            line2: new LineMaterial({ ...depthInfo, color: normalColor.getHex(), opacity: 1, linewidth: 2, side }),
+            line2: new LineMaterial({ ...depthInfo, color: normalColor.getHex(THREE.SRGBColorSpace), opacity: 1, linewidth: 2, side }),
             line: new THREE.LineBasicMaterial({ opacity: 0.75, color: normalColor }),
             hover: {
                 mesh: new THREE.MeshBasicMaterial(Object.assign({ opacity: 1, color: hoverColor }, depthInfo, { side })),
-                line2: new LineMaterial(Object.assign({ color: hoverColor.getHex(), opacity: 1, linewidth: 3, }, depthInfo, { side })),
+                line2: new LineMaterial(Object.assign({ color: hoverColor.getHex(THREE.SRGBColorSpace), opacity: 1, linewidth: 3, }, depthInfo, { side })),
                 line: new THREE.LineBasicMaterial({ opacity: 1, color: hoverColor }),
             }
         }
@@ -108,19 +108,19 @@ export class GizmoMaterialDatabase {
             color.hover.line.dispose(); color.hover.line2.dispose(); color.hover.mesh.dispose();
         }
 
-        const red = new THREE.Color(style.colors.red[600]).convertSRGBToLinear();
-        const green = new THREE.Color(style.colors.green[600]).convertSRGBToLinear();
-        const blue = new THREE.Color(style.colors.blue[600]).convertSRGBToLinear();
-        const dark = new THREE.Color(style.colors.neutral[800]).convertSRGBToLinear();
-        const yellow = new THREE.Color(style.colors.yellow[300]).convertSRGBToLinear();
-        const white = new THREE.Color(style.colors.neutral[50]).convertSRGBToLinear();
+        const red = new THREE.Color(style.colors.red[600]);
+        const green = new THREE.Color(style.colors.green[600]);
+        const blue = new THREE.Color(style.colors.blue[600]);
+        const dark = new THREE.Color(style.colors.neutral[800]);
+        const yellow = new THREE.Color(style.colors.yellow[300]);
+        const white = new THREE.Color(style.colors.neutral[50]);
 
-        const red_hover = new THREE.Color(style.colors.red[400]).convertSRGBToLinear();
-        const green_hover = new THREE.Color(style.colors.green[400]).convertSRGBToLinear();
-        const blue_hover = new THREE.Color(style.colors.blue[400]).convertSRGBToLinear();
-        const dark_hover = new THREE.Color(style.colors.neutral[500]).convertSRGBToLinear();
-        const yellow_hover = new THREE.Color(style.colors.yellow[200]).convertSRGBToLinear();
-        const white_hover = new THREE.Color(style.colors.white).convertSRGBToLinear();
+        const red_hover = new THREE.Color(style.colors.red[400]);
+        const green_hover = new THREE.Color(style.colors.green[400]);
+        const blue_hover = new THREE.Color(style.colors.blue[400]);
+        const dark_hover = new THREE.Color(style.colors.neutral[500]);
+        const yellow_hover = new THREE.Color(style.colors.yellow[200]);
+        const white_hover = new THREE.Color(style.colors.white);
 
         this._default = GizmoMaterialDatabase.make(yellow, yellow_hover);
         this._red = GizmoMaterialDatabase.make(red, red_hover);
@@ -140,4 +140,3 @@ export class GizmoMaterialDatabase {
         this._cyan = GizmoMaterialDatabase.make(cyan, cyan_hover, THREE.DoubleSide);
     }
 }
-

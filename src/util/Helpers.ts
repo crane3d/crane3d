@@ -11,7 +11,13 @@ import * as visual from "../visual_model/VisualModel";
 // The axes helper is also here, though it's rendered as a normal pass,
 // so that it appears behind things.
 
-export abstract class Helper extends THREE.Object3D {
+export interface HelperEventMap extends THREE.Object3DEventMap {
+    start: {};
+    end: {};
+    interrupt: {};
+}
+
+export abstract class Helper extends THREE.Object3D<HelperEventMap> {
     readonly eye = new THREE.Vector3();
     readonly worldPosition = new THREE.Vector3();
     readonly worldQuaternion = new THREE.Quaternion();
@@ -72,14 +78,14 @@ export class Helpers {
         this.axes = axes;
         axes.renderOrder = -1;
         axes.position.set(0, 0, 0.01);
-        const material = axes.material as THREE.Material;
+        const material = axes.material as THREE.LineBasicMaterial;
         material.depthFunc = THREE.AlwaysDepth;
         material.fog = false;
 
         axes.setColors(
-            new THREE.Color(styles.colors.red[600]).convertSRGBToLinear(),
-            new THREE.Color(styles.colors.green[600]).convertSRGBToLinear(),
-            new THREE.Color(styles.colors.blue[600]).convertSRGBToLinear());
+            new THREE.Color(styles.colors.red[600]),
+            new THREE.Color(styles.colors.green[600]),
+            new THREE.Color(styles.colors.blue[600]));
     }
 
     add(...objects: Helper[]) {

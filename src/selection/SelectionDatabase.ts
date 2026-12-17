@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { CompositeDisposable, Disposable } from 'event-kit';
 import signals from 'signals';
 import * as gk from '../kernel/kernel';

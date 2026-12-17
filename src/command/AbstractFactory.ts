@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { TemporaryObject } from "../editor/DatabaseLike";
 import { CancellableRegisterable } from "../util/CancellableRegisterable";
 import { State as CancellableRegisterableState } from "../util/CancellableRegistor";

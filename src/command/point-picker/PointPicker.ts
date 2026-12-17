@@ -137,9 +137,12 @@ export class PointPicker implements Executable<PointResult, PointResult> {
     private readonly keyboard = new PointPickerKeyboardManager(this.model, this.editor.registry, this.editor.signals);
 
     readonly raycasterParams: RaycasterParams = {
+        Mesh: {},
         Line: { threshold: 0.1 },
         Line2: { threshold: 30 },
-        Points: { threshold: 25 }
+        LOD: {},
+        Points: { threshold: 25 },
+        Sprite: {},
     };
 
     constructor(private readonly editor: EditorLike) { }

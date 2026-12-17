@@ -1,23 +1,15 @@
-# Crane3D 升级与演进待办事项 (TODO)
+# Crane3D 待办事项 (TODO)
+
+## 待办事项
+
+- [ ] **迁移剩余历史测试至 CI**：当前 120 个测试文件中已有 75 个纳入 CI，按需逐步适配其余历史视口测试。
+- [ ] **扩展 STEP/IGES 转换后端**：为 `tools/cad-converter/` 评估并接入 OpenCASCADE (OCCT)，支持完整的双向格式转换。
 
 ## 已完成里程碑
 
-- [x] **几何内核全面迁移至开源 SMLib (`external/usd-brep`)**：
-  - 实现纯 C++17 N-API 原生模块 `backends/smlib` (`build/Release/smlib.node`)，采用 V8 托管 `ArrayBuffer` 拷贝方案，完全兼容 Electron 21+ V8 Memory Cage / Sandbox。
-  - 移除所有旧版专有内核代码生成器 (`generate/`)、类型定义 (`lib/c3d/`) 与预编译二进制 (`c3d.node`)。
-  - 完成全量图元、曲线、扫掠/放样/布尔/圆角/倒角/抽壳、2D DCEL 区域提取、直接建模、`CSMB` v2 `.crane` 持久化、跨进程 STEP/IGES 转换桥以及 1,000 轮内存压力与性能基准测试。
-- [x] **升级 `electron` 至 Electron 35 LTS (`^35.7.5`)**：
-  - 已解除旧版 `electron@^19.1.9` 锁定，并完成三平台（Ubuntu / Windows / macOS）CI 构建与 `yarn package` 打包闭环。
-- [x] **解除测试对根目录 `license-key.json` 的依赖**：
-  - `yarn ci` 与 `yarn test:smlib:cpp` 均可在无专有许可证文件的开源环境中零依赖运行。
-
----
-
-## 后续演进项
-
-- **`three` (`^0.140.0`) 与 `@types/three` (`0.139.0`) 升级**：
-  - 视口着色器与几何管线（`OutlinePass.js`、`Viewport.tsx`、`VisualModel.ts`、`ExportFactory.ts`）依赖 Three.js r140 内部 API，后续可独立规划升级至现代 Three.js 版本。
-- **剩余历史 jsdom 视口测试适配**：
-  - 部分旧版 UI 视口测试依赖原生 `canvas.node`，后续可按需迁移至无头 WebGL / 轻量 mock 环境并逐步并入 `jest.ci.config.ts`。
-- **外部 STEP/IGES 转换器扩展**：
-  - `tools/cad-converter/` 已提供标准 JSON 协议与 `.smb` 透传管线，后续可按需接入 OpenCASCADE (OCCT) 编译后端以支持完整的原生 STEP/IGES 双向转换。
+- [x] **Three.js `0.187.0` 升级与无头视觉回归体系 (`v0.7.3`)**：完成 Three.js r140 -> r187 全面升级（`three/addons/*.js`、`ColorManagement`、`OutputPass`、`OutlinePass.ts`、`THREE.Timer`、HiDPI `ViewportNavigatorPass` 与 Gizmo 兼容性适配），并建成 `tools/visual-regression/` 无头渲染截图与像素回归比对工具链。
+- [x] **诊断与本地检查体系 (`v0.7.2`)**：实现按会话日志与崩溃报告、内存/句柄监控、`Help` 菜单诊断导出，以及 ASan / 泄漏 / 提交前体检脚本。
+- [x] **内核稳定性与启动体验 (`v0.7.2`)**：修复网格化悬垂指针崩溃并重构网格化策略，加固 N-API 边界与建模拖拽容错，修复启动白屏、新建文档清理与崩溃备份恢复。
+- [x] **工具链与依赖升级 (`v0.7.2`)**：升级至 Node.js `26.15` LTS、Yarn `4.19`、Electron `45`、Electron Forge `8`、TypeScript `6.0`、Jest `30` 与 ESLint `10`。
+- [x] **文档、Wiki 同步与社区规范 (`v0.7.2`)**：补齐命令与功能文档、刷新架构设计文档并建立 `docs/AGENTS.md` 联动规范，配置 GitHub Wiki 自动同步与开源治理文件。
+- [x] **SMLib 内核迁移与品牌重构 (`v0.7.1`)**：彻底移除旧版专有内核与许可证依赖，基于 SMLib 完成 73 个建模命令、文档持久化、性能压测、Crane3D 品牌与悬浮 HUD 界面改版，并打通三平台 CI 与打包。

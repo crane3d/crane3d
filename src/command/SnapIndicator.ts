@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { Line2 } from "three/examples/jsm/lines/Line2";
-import { LineGeometry } from "three/examples/jsm/lines/LineGeometry";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 import { GizmoMaterialDatabase } from "./GizmoMaterials";
 import { Helper, SimpleHelper } from "../util/Helpers";
 import { CircleGeometry } from "../util/Util";

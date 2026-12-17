@@ -20,7 +20,7 @@ export class Images {
             delay.resolve(texture);
         });
         const texture = await delay.promise;
-        texture.encoding = THREE.sRGBEncoding;
+        texture.colorSpace = THREE.SRGBColorSpace;
         this.path2texture.set(filePath, texture);
         return texture;
     }

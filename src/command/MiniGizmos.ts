@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { Line2 } from "three/examples/jsm/lines/Line2";
-import { LineGeometry } from "three/examples/jsm/lines/LineGeometry";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 import { ProxyCamera } from "../components/viewport/ProxyCamera";
 import { Viewport } from "../components/viewport/Viewport";
 import { CancellableRegisterable } from "../util/CancellableRegisterable";

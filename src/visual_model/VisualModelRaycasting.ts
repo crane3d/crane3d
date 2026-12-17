@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { LineMaterial } from "three/examples/jsm/lines/LineMaterial";
-import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2";
-import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeometry";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
+import { LineSegments2 } from "three/addons/lines/LineSegments2.js";
+import { LineSegmentsGeometry } from "three/addons/lines/LineSegmentsGeometry.js";
 import { RaycasterParams } from "../editor/snaps/SnapPicker";
 import { RaycastableTopologyItem } from "./Intersectable";
 import { ControlPointGroup, Curve3D, CurveEdge, CurveGroup, CurveSegment, Face, FaceGroup, PlaneInstance, Region, Solid, SpaceInstance } from './VisualModel';
@@ -430,7 +430,7 @@ const _v1 = new THREE.Vector3();
 const _clipToWorldVector = new THREE.Vector4();
 const _box = new THREE.Box3();
 const _lineSegments = new LineSegments2();
-const _instanceBuffer = new THREE.InstancedInterleavedBuffer([], 6, 1); // xyz, xyz
+const _instanceBuffer = new THREE.InstancedInterleavedBuffer(new Float32Array(0), 6, 1); // xyz, xyz
 const _lineSegmentsGeometry = new LineSegmentsGeometry();
 _lineSegmentsGeometry.setAttribute('instanceStart', new THREE.InterleavedBufferAttribute(_instanceBuffer, 3, 0)); // xyz
 _lineSegmentsGeometry.setAttribute('instanceEnd', new THREE.InterleavedBufferAttribute(_instanceBuffer, 3, 3)); // xyz

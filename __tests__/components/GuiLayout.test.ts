@@ -304,6 +304,16 @@ describe('GUI Layout Contract, Occlusion & Responsive Geometry', () => {
         pass.render(fakeRenderer, null as any, null as any, 0, false);
         expect(setViewport).toHaveBeenCalledWith(1280 - 100 - 12, 720 - 100 - 44, 100, 100);
 
+        // Offscreen render target at dpr=2 uses physical pixels in Three.js r187+
+        setViewport.mockClear();
+        const hidpiRenderer = {
+            ...fakeRenderer,
+            getPixelRatio: () => 2,
+        } as any;
+        pass.setSize(1280 * 2, 720 * 2);
+        pass.render(hidpiRenderer, {} as any, {} as any, 0, false);
+        expect(setViewport).toHaveBeenCalledWith((1280 - 100 - 12) * 2, (720 - 100 - 44) * 2, 200, 200);
+
         container.remove();
     });
 });

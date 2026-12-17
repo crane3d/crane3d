@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import * as gk from '../kernel/kernel';
 import controlPointIcon from '../components/viewport/img/control-point.svg';
 import { face_unhighlighted_matcap, region_unhighlighted } from "../visual_model/RenderedSceneBuilder";

@@ -6,13 +6,19 @@ import { ProxyCamera } from "./ProxyCamera";
 
 const twoPI = 2 * Math.PI;
 
-const changeEvent = { type: 'change' };
-const startEvent = { type: 'start' };
-const endEvent = { type: 'end' };
+interface OrbitControlsEventMap {
+    change: {};
+    start: {};
+    end: {};
+}
+
+const changeEvent = { type: 'change' as const };
+const startEvent = { type: 'start' as const };
+const endEvent = { type: 'end' as const };
 
 type State = { tag: 'none' } | { tag: 'rotate', started: boolean } | { tag: 'dolly', started: boolean } | { tag: 'pan', started: boolean } | { tag: 'touch-rotate', started: boolean } | { tag: 'touch-dolly-pan', started: boolean } | { tag: 'touch-pan', started: boolean } | { tag: 'touch-dolly-rotate', started: boolean }
 
-export class OrbitControls extends THREE.EventDispatcher {
+export class OrbitControls extends THREE.EventDispatcher<OrbitControlsEventMap> {
     private readonly disposable = new CompositeDisposable();
     dispose() { this.disposable.dispose() }
 

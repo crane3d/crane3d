@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Line2 } from "three/examples/jsm/lines/Line2";
+import { Line2 } from "three/addons/lines/Line2.js";
 import { AbstractGizmo, MovementInfo, EditorLike, Intersector, Mode } from "../../command/AbstractGizmo";
 import { CompositeGizmo } from "../../command/CompositeGizmo";
 import { GizmoMaterial } from "../../command/GizmoMaterials";

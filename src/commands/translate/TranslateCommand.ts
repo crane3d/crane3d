@@ -316,12 +316,12 @@ export async function choosePivot(this: Command, choosePivot: boolean, fallback:
             gizmo.setPosition(pivot);
             gizmo.setOrientation(orientation);
         }).resource(this);
-        gizmo.pivot.set(pivot.x, pivot.y, pivot.z);
+        gizmo.gizmoPivot.set(pivot.x, pivot.y, pivot.z);
         factory.pivot = pivot;
         gizmo.enable();
     } else {
         factory.pivot = fallback;
         gizmo.setPosition(fallback);
-        gizmo.pivot.set(fallback.x, fallback.y, fallback.z);
+        gizmo.gizmoPivot.set(fallback.x, fallback.y, fallback.z);
     }
 }

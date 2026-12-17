@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { CompositeDisposable, Disposable } from "event-kit";
 import { SelectionModeSet } from "../../selection/SelectionModeSet";
 import * as intersectable from "../../visual_model/Intersectable";

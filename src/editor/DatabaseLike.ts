@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import * as gk from '../kernel/kernel';
 import { HandleRef } from '../kernel/index';
 import * as visual from '../visual_model/VisualModel';

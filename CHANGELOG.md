@@ -1,3 +1,7 @@
+[0.7.3]
+
+- [x] Upgrade Three.js from `0.140.0` to `0.187.0` (`@types/three` `^0.187.0`): migrate all imports to `three/addons/*.js` (enforced via ESLint), adopt r187 `ColorManagement` (`SRGBColorSpace`, `OutputPass`, removing 29 manual `.convertSRGBToLinear()` calls), rewrite `OutlinePass.ts` with full GPU resource disposal, migrate to `THREE.Timer` and `Object3D.DEFAULT_UP`, adapt HiDPI `ViewportNavigatorPass` offscreen viewports, rename `MoveGizmo`/`RotateGizmo`/`ScaleGizmo` `pivot` -> `gizmoPivot`, and add headless SwiftShader screenshot visual regression harness (`tools/visual-regression/`, `docs/google.md`)
+
 [0.7.2]
 
 - [x] Implement cross-platform per-session diagnostic, logging, and crash-reporting system (`SessionLogger`, 64-slot C++ `FlightRecorder`, Windows DbgHelp / POSIX signal crash capture, `DiagnosticsMonitor` RSS & handle leak tracking, `Help` menu `Export Diagnostic Report...` / `Open Logs Folder`, and local check scripts `yarn check:asan`, `yarn check:leaks`, `yarn check:local`, `yarn diag:collect`) plus design doc `09` and updated README  

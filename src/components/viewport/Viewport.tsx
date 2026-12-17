@@ -1,10 +1,9 @@
 import { CompositeDisposable, Disposable } from "event-kit";
 import signals from "signals";
 import * as THREE from "three";
-import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
-import { GammaCorrectionShader } from 'three/examples/jsm/shaders/GammaCorrectionShader.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { DatabaseLike } from "../../editor/DatabaseLike";
 import { Editor } from "../../editor/Editor";
 import { EditorSignals } from '../../editor/EditorSignals';
@@ -55,11 +54,11 @@ export class Viewport implements MementoOriginator<ViewportMemento> {
     readonly navigationEnded = new signals.Signal();
 
     private readonly colors = this.editor.styles.colors;
-    private readonly gridColor1 = new THREE.Color(this.colors.grid1).convertSRGBToLinear();
-    private readonly gridColor2 = new THREE.Color(this.colors.grid2).convertSRGBToLinear();
-    private readonly backgroundColor = new THREE.Color(this.colors.viewport).convertSRGBToLinear();
-    private readonly selectionOutlineColor = new THREE.Color(this.colors.yellow[400]).convertSRGBToLinear();
-    private readonly hoverOutlineColor = new THREE.Color(this.colors.yellow[50]).convertSRGBToLinear();
+    private readonly gridColor1 = new THREE.Color(this.colors.grid1);
+    private readonly gridColor2 = new THREE.Color(this.colors.grid2);
+    private readonly backgroundColor = new THREE.Color(this.colors.viewport);
+    private readonly selectionOutlineColor = new THREE.Color(this.colors.yellow[400]);
+    private readonly hoverOutlineColor = new THREE.Color(this.colors.yellow[50]);
 
     private readonly composer: EffectComposer;
     readonly outlinePassSelection: OutlinePass;
@@ -96,6 +95,8 @@ export class Viewport implements MementoOriginator<ViewportMemento> {
             this.lastPointerEvent = e;
         });
 
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.NoToneMapping;
         renderer.setPixelRatio(window.devicePixelRatio);
         const renderTarget = makeRenderTarget(renderer);
 
@@ -124,7 +125,7 @@ export class Viewport implements MementoOriginator<ViewportMemento> {
 
             const navigatorGizmo = new ViewportNavigatorGizmo(this, this.editor.settings.Viewport.navigator.size, this.editor.settings.Viewport.navigator.padding);
             const navigatorPass = new ViewportNavigatorPass(navigatorGizmo, this.camera);
-            const gammaCorrection = new ShaderPass(GammaCorrectionShader);
+            const outputPass = new OutputPass();
 
             this.composer.addPass(renderPass);
             this.composer.addPass(this.outlinePassHover);
@@ -132,7 +133,7 @@ export class Viewport implements MementoOriginator<ViewportMemento> {
             this.composer.addPass(this.phantomsPass);
             this.composer.addPass(this.helpersPass);
             this.composer.addPass(navigatorPass);
-            this.composer.addPass(gammaCorrection);
+            this.composer.addPass(outputPass);
         }
 
         this.render = this.render.bind(this);
@@ -171,11 +172,14 @@ export class Viewport implements MementoOriginator<ViewportMemento> {
             this.selector.dispose();
             this.points.dispose();
             this.navigationControls.dispose();
+            this.outlinePassSelection.dispose();
+            this.outlinePassHover.dispose();
+            this.composer.dispose();
         }));
 
         this.scene.background = this.backgroundColor;
-        this.scene.autoUpdate = false;
-        this.helpersScene.autoUpdate = false;
+        this.scene.matrixWorldAutoUpdate = false;
+        this.helpersScene.matrixWorldAutoUpdate = false;
         this.multiplexer.push(this.points, this.selector);
     }
 
@@ -330,9 +334,10 @@ export class Viewport implements MementoOriginator<ViewportMemento> {
         scene.add(helpers.axes);
     }
 
-    private readonly clock = new THREE.Clock();
+    private readonly timer = new THREE.Timer();
     private animate(frameNumber: number) {
-        const delta = this.clock.getDelta();
+        this.timer.update();
+        const delta = this.timer.getDelta();
         if (this.navigator.update(delta)) this.setNeedsRender();
         this.render(frameNumber);
     }
@@ -733,10 +738,7 @@ function makeRenderTarget(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarge
     const size = renderer.getSize(new THREE.Vector2());
 
     if (process.platform === 'linux') {
-        // Linux seems to require an explicity float depth texture otherwise there are zbuffer artifacts
-        const depthTexture = new THREE.DepthTexture(size.width, size.height, THREE.FloatType);
-        // @ts-expect-error('three.js @types are out of date')
-        return new THREE.WebGLRenderTarget(size.width, size.height, { type: THREE.FloatType, generateMipmaps: false, samples: 4, depthTexture });
+        return new THREE.WebGLRenderTarget(size.width, size.height, { type: THREE.HalfFloatType, generateMipmaps: false, samples: 4 });
     } else {
         const gl = renderer.getContext();
         const debugRendererInfo = gl.getExtension('WEBGL_debug_renderer_info');
@@ -745,10 +747,8 @@ function makeRenderTarget(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarge
         // Since we render in Linear/HDR we need at least HalfFloatType for the buffer to avoid banding.
         // Unfortunately, the 
         if (device === "Apple M1") {
-            // @ts-expect-error('three.js @types are out of date')
             return new THREE.WebGLRenderTarget(size.width, size.height, { type: THREE.HalfFloatType, generateMipmaps: false, samples: 1 });
         } else {
-            // @ts-expect-error('three.js @types are out of date')
             return new THREE.WebGLRenderTarget(size.width, size.height, { type: THREE.HalfFloatType, generateMipmaps: false, samples: 4 });
         }
     }

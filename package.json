@@ -1,7 +1,7 @@
 {
     "name": "crane3d",
     "productName": "Crane3D",
-    "version": "0.7.2",
+    "version": "0.7.3",
     "description": "Crane3D",
     "main": ".webpack/main/index.cjs",
     "engines": {
@@ -55,7 +55,7 @@
         "@types/jest": "^30.0.0",
         "@types/node": "^26.6.12",
         "@types/signals": "^1.0.1",
-        "@types/three": "0.139.0",
+        "@types/three": "^0.187.0",
         "@types/webpack-env": "^1.16.2",
         "@typescript-eslint/eslint-plugin": "^8.76.0",
         "@typescript-eslint/parser": "^8.76.0",
@@ -107,7 +107,7 @@
         "path-browserify": "^1.0.1",
         "preact": "^10.29.8",
         "signals": "^1.0.0",
-        "three": "^0.140.0",
+        "three": "0.187.0",
         "underscore-plus": "^1.7.0"
     },
     "packageManager": "yarn@4.19.0"

@@ -83,7 +83,8 @@ export default {
     // A map from regular expressions to module names or to arrays of module names that allow to stub out resources with a single module
     "moduleNameMapper": {
         "\\.(jpg|jpeg|png|gif|eot|otf|webp|svg|ttf|woff|woff2|mp4|webm|wav|mp3|m4a|aac|oga|exr)$": "<rootDir>/__mocks__/fileMock.ts",
-        "\\.(css|less)$": "<rootDir>/__mocks__/styleMock.ts"
+        "\\.(css|less)$": "<rootDir>/__mocks__/styleMock.ts",
+        "^three/addons/(.*)$": "<rootDir>/node_modules/three/examples/jsm/$1"
     },
 
     // An array of regexp pattern strings, matched against all module paths before considered 'visible' to the module loader

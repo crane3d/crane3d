@@ -57,7 +57,7 @@ module.exports = {
             "name": "@electron-forge/publisher-github",
             "config": {
                 "repository": {
-                    "owner": "nkallen",
+                    "owner": "crane3d",
                     "name": "crane3d"
                 },
                 "prerelease": true,

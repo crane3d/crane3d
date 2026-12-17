@@ -25,6 +25,12 @@ export default [
         },
         rules: {
             // "no-floating-promises": 2
+            'no-restricted-imports': ['error', {
+                patterns: [{
+                    group: ['three/examples/jsm/*'],
+                    message: 'Use three/addons/*.js instead of three/examples/jsm/*.',
+                }],
+            }],
         },
     },
 ];

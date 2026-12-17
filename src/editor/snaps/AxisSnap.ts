@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import type { Vec3Like } from "../../kernel/types";
-import { Line2 } from "three/examples/jsm/lines/Line2";
-import { LineGeometry } from "three/examples/jsm/lines/LineGeometry";
-import { LineMaterial } from "three/examples/jsm/lines/LineMaterial";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { origin, Y, Z } from "../../util/Constants";
 import { ChoosableSnap, GridLike, RaycastableSnap, SnapProjection } from "./Snap";
 

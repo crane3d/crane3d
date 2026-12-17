@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import signals from 'signals';
 import { assertUnreachable } from '../util/Util';
 import * as visual from '../visual_model/VisualModel';

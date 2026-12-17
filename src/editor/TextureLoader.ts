@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
+import { EXRLoader } from 'three/addons/loaders/EXRLoader.js';
 import { Delay } from '../util/SequentialExecutor';
 
 export class TextureLoader {

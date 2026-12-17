@@ -12,18 +12,25 @@ import { RaycasterParams, SnapResult } from "./SnapPicker";
 import { FaceSnap } from "./Snaps";
 
 const defaultIntersectParams: RaycasterParams = {
+    Mesh: {},
     Line: { threshold: 0.1 },
     Line2: { threshold: 30 },
-    Points: { threshold: 26 }
+    LOD: {},
+    Points: { threshold: 26 },
+    Sprite: {},
 };
 
 const defaultNearbyParams: THREE.RaycasterParameters = {
-    Points: { threshold: 200 }
+    Mesh: {},
+    Line: { threshold: 1 },
+    LOD: {},
+    Points: { threshold: 200 },
+    Sprite: {},
 };
 
 type SnapAndIntersection = {
     snap: Snap;
-    intersection: THREE.Intersection<THREE.Object3D<THREE.Event>>;
+    intersection: THREE.Intersection<THREE.Object3D>;
 };
 
 export abstract class SnapPickerStrategy {

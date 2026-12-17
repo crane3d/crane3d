@@ -26,13 +26,20 @@ export type RaycasterParams = THREE.RaycasterParameters & {
 };
 
 export const defaultIntersectParams: RaycasterParams = {
+    Mesh: {},
     Line: { threshold: 0.1 },
     Line2: { threshold: 30 },
-    Points: { threshold: 26 }
+    LOD: {},
+    Points: { threshold: 26 },
+    Sprite: {},
 };
 
 export const defaultNearbyParams: THREE.RaycasterParameters = {
-    Points: { threshold: 200 }
+    Mesh: {},
+    Line: { threshold: 1 },
+    LOD: {},
+    Points: { threshold: 200 },
+    Sprite: {},
 };
 
 export class SnapPicker {
@@ -159,4 +166,3 @@ originSnap.priority = 3;
 xAxisSnap.priority = 4;
 yAxisSnap.priority = 4;
 zAxisSnap.priority = 4;
-

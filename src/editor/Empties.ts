@@ -24,7 +24,8 @@ export class ImageEmpty extends Empty {
 
     constructor(simpleName: EmptyId, readonly texture: THREE.Texture) {
         super(simpleName);
-        const aspect = texture.image.width / texture.image.height;
+        const image = texture.image as { width: number; height: number };
+        const aspect = image.width / image.height;
         const fac = 5;
         const geometry = new THREE.PlaneGeometry(fac * aspect, fac, 1, 1);
         const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });

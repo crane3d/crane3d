@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import signals from "signals";
 import * as gk from '../kernel/kernel';
 import { AbstractDialog } from "../command/AbstractDialog";

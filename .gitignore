@@ -141,3 +141,7 @@ SCRATCH
 backends/smlib/build/
 /build/Release/smlib.node
 /build/Release/.forge-meta
+
+# Local headless visual regression outputs
+.visual-regression/
+backends/smlib/build-asan/

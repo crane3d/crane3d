@@ -1,7 +1,6 @@
 import * as THREE from "three";
-import * as gk from '../../src/kernel/kernel';
+import { HandleRef } from '../../src/kernel/index';
 import { CenterCircleFactory } from "../../src/commands/circle/CircleFactory";
-import CurveFactory from "../../src/commands/curve/CurveFactory";
 import { CrossPointDatabase } from "../../src/editor/curves/CrossPointDatabase";
 import { EditorSignals } from '../../src/editor/EditorSignals';
 import { GeometryDatabase } from '../../src/editor/GeometryDatabase';
@@ -16,43 +15,40 @@ let materials: MaterialDatabase;
 let makeCircle1: CenterCircleFactory;
 let makeCircle2: CenterCircleFactory;
 let makeCircle3: CenterCircleFactory;
-let makeCurve1: CurveFactory;
-let makeCurve2: CurveFactory;
-let makeCurve3: CurveFactory;
 let crosses: CrossPointDatabase;
 let signals: EditorSignals;
+let handles: HandleRef[];
 
 beforeEach(() => {
     materials = new FakeMaterials();
     signals = new EditorSignals();
     db = new GeometryDatabase(new ParallelMeshCreator(), new SolidCopier(), materials, signals);
     crosses = new CrossPointDatabase();
+    makeCircle1 = new CenterCircleFactory(db, materials, signals);
+    makeCircle2 = new CenterCircleFactory(db, materials, signals);
+    makeCircle3 = new CenterCircleFactory(db, materials, signals);
+    handles = [];
 });
 
 afterEach(() => {
     crosses.validate();
-})
+    for (const h of handles) h.release();
+});
 
-beforeEach(() => {
-    makeCircle1 = new CenterCircleFactory(db, materials, signals);
-    makeCircle2 = new CenterCircleFactory(db, materials, signals);
-    makeCircle3 = new CenterCircleFactory(db, materials, signals);
-    makeCurve1 = new CurveFactory(db, materials, signals);
-    makeCurve2 = new CurveFactory(db, materials, signals);
-    makeCurve3 = new CurveFactory(db, materials, signals);
-})
+async function makeCircleHandle(factory: CenterCircleFactory, center: THREE.Vector3, radius: number): Promise<HandleRef> {
+    factory.center = center;
+    factory.radius = radius;
+    const ref = await factory.calculate() as unknown as HandleRef;
+    handles.push(ref);
+    return ref;
+}
 
 test("two intersecting circles, add & remove", async () => {
-    makeCircle1.center = new THREE.Vector3(0, -0.1, 0);
-    makeCircle1.radius = 1;
-    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
+    const circle1 = await makeCircleHandle(makeCircle1, new THREE.Vector3(0, -0.1, 0), 1);
     crosses.add(0, circle1);
-    expect(crosses.crosses.size).toBe(0)
+    expect(crosses.crosses.size).toBe(0);
 
-    makeCircle2.center = new THREE.Vector3(0, 0.1, 0);
-    makeCircle2.radius = 1;
-    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
-
+    const circle2 = await makeCircleHandle(makeCircle2, new THREE.Vector3(0, 0.1, 0), 1);
     crosses.add(1, circle2);
     expect(crosses.crosses.size).toBe(2);
 
@@ -61,16 +57,11 @@ test("two intersecting circles, add & remove", async () => {
 });
 
 test("two intersecting circles, add & remove in reverse order", async () => {
-    makeCircle1.center = new THREE.Vector3(0, -0.1, 0);
-    makeCircle1.radius = 1;
-    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
+    const circle1 = await makeCircleHandle(makeCircle1, new THREE.Vector3(0, -0.1, 0), 1);
     crosses.add(0, circle1);
-    expect(crosses.crosses.size).toBe(0)
+    expect(crosses.crosses.size).toBe(0);
 
-    makeCircle2.center = new THREE.Vector3(0, 0.1, 0);
-    makeCircle2.radius = 1;
-    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
-
+    const circle2 = await makeCircleHandle(makeCircle2, new THREE.Vector3(0, 0.1, 0), 1);
     crosses.add(1, circle2);
     expect(crosses.crosses.size).toBe(2);
 
@@ -81,17 +72,12 @@ test("two intersecting circles, add & remove in reverse order", async () => {
     expect(crosses.crosses.size).toBe(0);
 });
 
-test("two intersecting circles, add & remove in reverse order but with heirarchical dbs", async () => {
-    makeCircle1.center = new THREE.Vector3(0, -0.1, 0);
-    makeCircle1.radius = 1;
-    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
+test("two intersecting circles, add & remove in reverse order with hierarchical dbs", async () => {
+    const circle1 = await makeCircleHandle(makeCircle1, new THREE.Vector3(0, -0.1, 0), 1);
     crosses.add(0, circle1);
-    expect(crosses.crosses.size).toBe(0)
+    expect(crosses.crosses.size).toBe(0);
 
-    makeCircle2.center = new THREE.Vector3(0, 0.1, 0);
-    makeCircle2.radius = 1;
-    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
-
+    const circle2 = await makeCircleHandle(makeCircle2, new THREE.Vector3(0, 0.1, 0), 1);
     const curves_wrapped = new CrossPointDatabase(crosses);
 
     curves_wrapped.add(1, circle2);
@@ -103,16 +89,11 @@ test("two intersecting circles, add & remove in reverse order but with heirarchi
 });
 
 test('two non-intersecting circles', async () => {
-    makeCircle1.center = new THREE.Vector3(0, 0, 0);
-    makeCircle1.radius = 1;
-    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
-
+    const circle1 = await makeCircleHandle(makeCircle1, new THREE.Vector3(0, 0, 0), 1);
     crosses.add(0, circle1);
     expect(crosses.crosses.size).toBe(0);
 
-    makeCircle2.center = new THREE.Vector3(0, 5, 0);
-    makeCircle2.radius = 1;
-    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
+    const circle2 = await makeCircleHandle(makeCircle2, new THREE.Vector3(0, 5, 0), 1);
     expect(crosses.crosses.size).toBe(0);
 
     crosses.add(1, circle2);
@@ -123,25 +104,19 @@ test('two non-intersecting circles', async () => {
 });
 
 test('three intersecting circles, added then deleted', async () => {
-    makeCircle1.center = new THREE.Vector3(0, -1.1, 0);
-    makeCircle1.radius = 1;
-    const circle1 = (await makeCircle1.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
+    const circle1 = await makeCircleHandle(makeCircle1, new THREE.Vector3(0, -1.1, 0), 1);
     expect(crosses.crosses.size).toBe(0);
 
     crosses.add(0, circle1);
     expect(crosses.crosses.size).toBe(0);
 
-    makeCircle2.center = new THREE.Vector3(0, 0, 0);
-    makeCircle2.radius = 1;
-    const circle2 = (await makeCircle2.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
+    const circle2 = await makeCircleHandle(makeCircle2, new THREE.Vector3(0, 0, 0), 1);
     expect(crosses.crosses.size).toBe(0);
 
     crosses.add(1, circle2);
     expect(crosses.crosses.size).toBe(2);
 
-    makeCircle3.center = new THREE.Vector3(0, 1.1, 0);
-    makeCircle3.radius = 1;
-    const circle3 = (await makeCircle3.calculate()).GetSpaceItem()!.Cast<gk.Curve3D>(gk.SpaceType.Curve3D);
+    const circle3 = await makeCircleHandle(makeCircle3, new THREE.Vector3(0, 1.1, 0), 1);
     expect(crosses.crosses.size).toBe(2);
 
     crosses.add(2, circle3);

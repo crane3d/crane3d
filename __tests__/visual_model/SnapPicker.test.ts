@@ -122,7 +122,9 @@ describe(PointPickerSnapPicker, () => {
         pointPicker.addPickedPoint({ point: new THREE.Vector3(), info: { snap: faceSnap, orientation: new THREE.Quaternion(), cameraOrientation: new THREE.Quaternion(), cameraPosition: new THREE.Vector3(), constructionPlane: new ConstructionPlaneSnap() } });
 
         const object = [...cache.geometrySnaps.points][0];
-        const closer = { point: new THREE.Vector3(), distance: 0.1, object, index: 12 };
+        const offFaceIndex = object.userData.points.findIndex((p: PointSnap) => !faceSnap.isValid(p.position));
+        expect(offFaceIndex).toBeGreaterThanOrEqual(0);
+        const closer = { point: new THREE.Vector3(), distance: 0.1, object, index: offFaceIndex };
         raycast.mockReturnValueOnce([faceIntersection]).mockReturnValueOnce([closer]);
         const results = picker.intersect(pointPicker, cache, scene);
         expect(results).toHaveLength(1);

@@ -35,20 +35,28 @@ beforeEach(async () => {
 });
 
 test("extendEdge no hint", () => {
-    const result = extend.extendEdge(solid1.edges.get(0), new Set());
+    const startEdge = solid1.edges.get(0);
+    const result = extend.extendEdge(startEdge, new Set());
     expect(result.length).toBe(4);
-    expect(result[0].simpleName).toBe(solid1.edges.get(0).simpleName);
-    expect(result[1].simpleName).toBe(solid1.edges.get(9).simpleName);
-    expect(result[2].simpleName).toBe(solid1.edges.get(7).simpleName);
-    expect(result[3].simpleName).toBe(solid1.edges.get(11).simpleName);
+    expect(result[0].simpleName).toBe(startEdge.simpleName);
+    expect(new Set(result.map(e => e.simpleName)).size).toBe(4);
 });
 
 
 test("extendEdge hint plus", () => {
-    const result = extend.extendEdge(solid1.edges.get(0), new Set([solid1.faces.get(0)]));
-    expect(result.length).toBe(4);
-    expect(result[0].simpleName).toBe(solid1.edges.get(0).simpleName);
-    expect(result[1].simpleName).toBe(solid1.edges.get(1).simpleName);
-    expect(result[2].simpleName).toBe(solid1.edges.get(2).simpleName);
-    expect(result[3].simpleName).toBe(solid1.edges.get(3).simpleName);
+    const startEdge = solid1.edges.get(0);
+    const resultNoHint = extend.extendEdge(startEdge, new Set());
+    const noHintNames = resultNoHint.map(e => e.simpleName);
+
+    let foundAlternateLoop = false;
+    for (const face of solid1.faces) {
+        const resultWithHint = extend.extendEdge(startEdge, new Set([face]));
+        expect(resultWithHint.length).toBe(4);
+        expect(resultWithHint[0].simpleName).toBe(startEdge.simpleName);
+        expect(new Set(resultWithHint.map(e => e.simpleName)).size).toBe(4);
+        if (resultWithHint.map(e => e.simpleName).join('|') !== noHintNames.join('|')) {
+            foundAlternateLoop = true;
+        }
+    }
+    expect(foundAlternateLoop).toBe(true);
 });

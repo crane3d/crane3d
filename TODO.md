@@ -7,7 +7,7 @@
 
 ## 已完成里程碑
 
-- [x] **Three.js `0.187.0` 升级与无头视觉回归体系 (`v0.7.2`)**：完成 Three.js r140 -> r187 全面升级（`three/addons/*.js`、`ColorManagement`、`OutputPass`、`OutlinePass.ts`、`THREE.Timer`、HiDPI `ViewportNavigatorPass` 与 Gizmo 兼容性适配），并建成 `tools/visual-regression/` 无头渲染截图与像素回归比对工具链。
+- [x] **Three.js `0.187.0` 升级与无头视觉回归体系 (`v0.7.3`)**：完成 Three.js r140 -> r187 全面升级（`three/addons/*.js`、`ColorManagement`、`OutputPass`、`OutlinePass.ts`、`THREE.Timer`、HiDPI `ViewportNavigatorPass` 与 Gizmo 兼容性适配），并建成 `tools/visual-regression/` 无头渲染截图与像素回归比对工具链。
 - [x] **诊断与本地检查体系 (`v0.7.2`)**：实现按会话日志与崩溃报告、内存/句柄监控、`Help` 菜单诊断导出，以及 ASan / 泄漏 / 提交前体检脚本。
 - [x] **内核稳定性与启动体验 (`v0.7.2`)**：修复网格化悬垂指针崩溃并重构网格化策略，加固 N-API 边界与建模拖拽容错，修复启动白屏、新建文档清理与崩溃备份恢复。
 - [x] **工具链与依赖升级 (`v0.7.2`)**：升级至 Node.js `26.15` LTS、Yarn `4.19`、Electron `45`、Electron Forge `8`、TypeScript `6.0`、Jest `30` 与 ESLint `10`。

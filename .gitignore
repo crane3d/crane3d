@@ -100,6 +100,7 @@ out/
 !/build/Release/
 !/build/Release/**
 /bin
+build/Release/smlib.pdb
 
 # Unclear license
 /vendor/c3d

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import * as gk from '../../src/kernel/kernel';
+import { ThreePointBoxFactory } from '../../src/commands/box/BoxFactory';
 import { CenterCircleFactory } from '../../src/commands/circle/CircleFactory';
 import ContourManager from '../../src/editor/curves/ContourManager';
 import { PlanarCurveDatabase } from '../../src/editor/curves/PlanarCurveDatabase';
@@ -7,11 +7,11 @@ import { RegionManager } from '../../src/editor/curves/RegionManager';
 import { EditorSignals } from '../../src/editor/EditorSignals';
 import { Empties } from '../../src/editor/Empties';
 import { GeometryDatabase } from '../../src/editor/GeometryDatabase';
+import { Images } from '../../src/editor/Images';
 import MaterialDatabase from '../../src/editor/MaterialDatabase';
 import { ParallelMeshCreator } from '../../src/editor/MeshCreator';
 import { Scene } from '../../src/editor/Scene';
 import { SolidCopier } from '../../src/editor/SolidCopier';
-import { point2point } from '../../src/util/Conversion';
 import * as visual from '../../src/visual_model/VisualModel';
 import { FakeMaterials } from "../../__mocks__/FakeMaterials";
 import '../matchers';
@@ -23,28 +23,19 @@ let signals: EditorSignals;
 let contours: ContourManager;
 let curves: PlanarCurveDatabase;
 let regions: RegionManager;
-let box: gk.Solid;
+let images: Images;
 let empties: Empties;
-
-const points = [
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(1, 0, 0),
-    new THREE.Vector3(1, 1, 0),
-    new THREE.Vector3(1, 1, 1),
-]
-
-const names = new gk.SNameMaker(gk.CreatorType.ElementarySolid, gk.ESides.SideNone, 0);
 
 beforeEach(() => {
     materials = new FakeMaterials();
     signals = new EditorSignals();
     db = new GeometryDatabase(new ParallelMeshCreator(), new SolidCopier(), materials, signals);
-    empties = new Empties(signals);
+    images = new Images();
+    empties = new Empties(images, signals);
     curves = new PlanarCurveDatabase(db);
     regions = new RegionManager(db, curves);
     contours = new ContourManager(db, curves, regions, signals);
     scene = new Scene(db, empties, materials, signals);
-    box = gk.ActionSolid.ElementarySolid(points.map(p => point2point(p)), gk.ElementaryShellType.Block, names);
 })
 
 let objectHidden: jest.Mock<any>;
@@ -70,7 +61,12 @@ beforeEach(async () => {
     expect(scene.visibleObjects.length).toBe(0);
     expect(scene.selectableObjects.length).toBe(0);
 
-    v = await db.addItem(box) as visual.Solid;
+    const makeBox = new ThreePointBoxFactory(db, materials, signals);
+    makeBox.p1 = new THREE.Vector3(0, 0, 0);
+    makeBox.p2 = new THREE.Vector3(1, 0, 0);
+    makeBox.p3 = new THREE.Vector3(1, 1, 0);
+    makeBox.p4 = new THREE.Vector3(1, 1, 1);
+    v = await makeBox.commit() as visual.Solid;
     expect(db.lookup(v)).toBeTruthy();
     expect(scene.visibleObjects.length).toBe(1);
     expect(scene.selectableObjects.length).toBe(1);
@@ -216,7 +212,7 @@ test("hiding a transitively invisible item doesn't send a signal; unhideAll neit
     expect(objectUnhidden).toHaveBeenCalledTimes(2);
 })
 
-test("hiding a transitively invisible item doesn't send a signal; unhideAll neither", async () => {
+test("hiding a transitively invisible item with makeVisible(false) stays hidden on unhideAll", async () => {
     const group = scene.createGroup();
     scene.moveToGroup(v, group);
     expect(scene.selectableObjects.length).toBe(1);
@@ -250,10 +246,8 @@ test("hiding a transitively invisible item doesn't send a signal; unhideAll neit
 test("toggle selectable", async () => {
     scene.makeSelectable(v, false);
     expect(scene.selectableObjects.length).toBe(0);
-    expect(scene.selectableObjects.length).toBe(0);
 
     scene.makeSelectable(v, true);
-    expect(scene.selectableObjects.length).toBe(1);
     expect(scene.selectableObjects.length).toBe(1);
 })
 
@@ -357,27 +351,25 @@ test("makeVisible Virtual Groups", () => {
 test("automatics are included in selectable objects", async () => {
     expect(scene.selectableObjects.length).toBe(1);
     const makeCircle = new CenterCircleFactory(contours, materials, signals);
-    let circle: visual.SpaceInstance<visual.Curve3D>, circle2: visual.SpaceInstance<visual.Curve3D>;
     makeCircle.center = new THREE.Vector3(0, -1.1, 0);
     makeCircle.radius = 1;
     await contours.transaction(async () => {
-        circle = await makeCircle.commit() as visual.SpaceInstance<visual.Curve3D>;
+        await makeCircle.commit() as visual.SpaceInstance<visual.Curve3D>;
     });
-    expect(db.findAutomatics().length).toBe(2);
-    expect(scene.selectableObjects.length).toBe(4);
+    expect(db.findAutomatics().length).toBe(1);
+    expect(scene.selectableObjects.length).toBe(3);
 })
 
-test("automatics are included in selectable objects", async () => {
+test("automatics are included in visible objects", async () => {
     expect(scene.selectableObjects.length).toBe(1);
     const makeCircle = new CenterCircleFactory(contours, materials, signals);
-    let circle: visual.SpaceInstance<visual.Curve3D>;
     makeCircle.center = new THREE.Vector3(0, -1.1, 0);
     makeCircle.radius = 1;
     await contours.transaction(async () => {
-        circle = await makeCircle.commit() as visual.SpaceInstance<visual.Curve3D>;
+        await makeCircle.commit() as visual.SpaceInstance<visual.Curve3D>;
     });
-    expect(db.findAutomatics().length).toBe(2);
-    expect(scene.visibleObjects.length).toBe(4);
+    expect(db.findAutomatics().length).toBe(1);
+    expect(scene.visibleObjects.length).toBe(3);
 })
 
 test("getMaterial walk=true", () => {

@@ -207,18 +207,20 @@ export class ViewportNavigatorExecutor {
         canvas.width = 64;
         canvas.height = 64;
 
-        const context = canvas.getContext('2d')!;
-        context.beginPath();
-        context.arc(32, 32, 16, 0, 2 * Math.PI);
-        context.closePath();
-        context.fillStyle = color.getStyle(THREE.SRGBColorSpace);
-        context.fill();
+        const context = canvas.getContext('2d');
+        if (context) {
+            context.beginPath();
+            context.arc(32, 32, 16, 0, 2 * Math.PI);
+            context.closePath();
+            context.fillStyle = color.getStyle(THREE.SRGBColorSpace);
+            context.fill();
 
-        if (text !== null) {
-            context.font = '24px Arial';
-            context.textAlign = 'center';
-            context.fillStyle = '#000000';
-            context.fillText(text, 32, 41);
+            if (text !== null) {
+                context.font = '24px Arial';
+                context.textAlign = 'center';
+                context.fillStyle = '#000000';
+                context.fillText(text, 32, 41);
+            }
         }
 
         const texture = new THREE.CanvasTexture(canvas);

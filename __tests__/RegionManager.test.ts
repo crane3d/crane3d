@@ -38,7 +38,7 @@ test("two overlapping coplanar circles", async () => {
     makeCircle1.radius = 1;
     const circle1 = await makeCircle1.commit() as visual.SpaceInstance<visual.Curve3D>;
     await curves.add(circle1);
-    const placement1 = curves.lookup(circle1).placement;
+    const placement1 = curves.lookup(circle1)?.placement;
 
     await regions.updatePlacement(placement1);
 
@@ -46,7 +46,7 @@ test("two overlapping coplanar circles", async () => {
     makeCircle2.radius = 1;
     const circle2 = await makeCircle2.commit() as visual.SpaceInstance<visual.Curve3D>;
     await curves.add(circle2);
-    const placement2 = curves.lookup(circle1).placement;
+    const placement2 = curves.lookup(circle1)?.placement;
     await regions.updatePlacement(placement2);
 
     expect(db.find(visual.PlaneInstance, true).length).toBe(1);
@@ -67,14 +67,14 @@ test("two parallel circles, not coplanar (i.e., off on Z)", async () => {
     makeCircle1.radius = 1;
     const circle1 = await makeCircle1.commit() as visual.SpaceInstance<visual.Curve3D>;
     await curves.add(circle1);
-    const placement1 = curves.lookup(circle1).placement;
+    const placement1 = curves.lookup(circle1)?.placement;
     await regions.updatePlacement(placement1);
 
     makeCircle2.center = new THREE.Vector3(0, 0, 1);
     makeCircle2.radius = 1;
     const circle2 = await makeCircle2.commit() as visual.SpaceInstance<visual.Curve3D>;
     await curves.add(circle2);
-    const placement2 = curves.lookup(circle2).placement;
+    const placement2 = curves.lookup(circle2)?.placement;
     await regions.updatePlacement(placement2);
 
     expect(db.find(visual.PlaneInstance, true).length).toBe(2);

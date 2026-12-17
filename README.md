@@ -6,7 +6,7 @@
 
 ![Crane3D 界面预览](./img/crane3d-2026-12-15.png)
 
-**Crane3D** 是一款基于 [Plasticity](https://github.com/nkallen/plasticity) 持续演进的开源 3D NURBS/B-Rep CAD 建模软件，采用 **Electron 45 + TypeScript 6.0 + Preact 10 + Three.js r140 + 开源 SMLib C++ 几何内核 (`external/usd-brep`)**。
+**Crane3D** 是一款基于 [Plasticity](https://github.com/nkallen/plasticity) 持续演进的开源 3D NURBS/B-Rep CAD 建模软件，采用 **Electron 45 + TypeScript 6.0 + Preact 10 + Three.js 0.187.0 + 开源 SMLib C++ 几何内核 (`external/usd-brep`)**。
 
 - 官网：[crane3d.com](https://crane3d.com/)
 - 文档中心（Wiki）：[GitHub Wiki](https://github.com/crane3d/crane3d/wiki)（由 `docs/` 自动同步，含架构设计、功能指南、命令参考与技术方案）
@@ -72,7 +72,7 @@ Crane3D 已完全移除旧版 `binding.gyp` 与 `@electron/rebuild` 流程，改
 | `yarn start` | `ensure:smlib` + 启动 Electron Forge 开发模式（Webpack Main/Renderer 热构建） |
 | `yarn typecheck` | 执行 TypeScript `6.0.3` 严格类型检查（`tsc --noEmit`） |
 | `yarn lint` | 运行 ESLint v10 flat config 代码规范检查 |
-| `yarn ci` | `ensure:smlib` + 运行全量 CI Jest 套件（74 个套件，含内核分析、诊断、内存压测与 UI 回归测试） |
+| `yarn ci` | `ensure:smlib` + 运行全量 CI Jest 套件（119 个全量自动发现套件，含内核分析、命令、视口、诊断、内存压测与 UI 回归测试） |
 | `yarn check:asan` | 本地跨平台 AddressSanitizer 检查：用 ASan 编译并运行全部 414 项 C++ 单元测试，抓取悬空指针与越界（支持 `--full` / `--leaks`） |
 | `yarn check:leaks` | 运行 200 轮原生建模、网格化与 SMB 序列化压测，断言零句柄泄漏且 RSS / ArrayBuffers 内存平稳 |
 | `yarn check:local` | 本地提交前一键快速体检（依次执行 `typecheck`、`ensure:smlib`、`check:leaks`、`check:asan` 与核心 Jest 套件） |

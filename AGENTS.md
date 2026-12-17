@@ -1,7 +1,7 @@
 # AGENTS.md — Crane3D (`crane3d/plasticity`)
 
 > **Project**: Crane3D (forked from Plasticity, LGPL-3.0)  
-> **Stack**: Electron 45 + TypeScript 6.0 + Preact 10 + Three.js 0.140 + SMLib Native Addon (`smlib.node`)  
+> **Stack**: Electron 45 + TypeScript 6.0 + Preact 10 + Three.js 0.187.0 + SMLib Native Addon (`smlib.node`)  
 > **Runtime / Pkg**: Node.js `26.15` · Yarn `4.19.0` (`nodeLinker: node-modules`)
 
 ---
@@ -78,7 +78,7 @@ Always use **Yarn 4** (`.yarn/releases/yarn-4.19.0.cjs`) rather than `npm` or `p
 | **Make installers** | `yarn make` | Runs `ensure:smlib` then builds platform distributables (Squirrel, DEB, RPM, ZIP, etc.) |
 | **Typecheck** | `yarn typecheck` | Runs TypeScript `6.0.3` strict check (`tsc --noEmit`, `isolatedModules: true`) |
 | **Lint** | `yarn lint` | Runs `eslint .` via `eslint.config.mjs` (flat config) |
-| **Full CI test suite** | `yarn ci` | Runs `ensure:smlib` then all 75 Jest suites (`jest.ci.config.ts`) incl. diagnostics, memory stress, perf & UI tests |
+| **Full CI test suite** | `yarn ci` | Runs `ensure:smlib` then all 119 auto-discovered Jest suites (`jest.ci.config.ts`) incl. diagnostics, memory stress, perf & UI tests |
 | **Local ASan check** | `yarn check:asan` | Builds & runs all 414 C++ checks under AddressSanitizer (`ENABLE_ASAN=ON`) |
 | **Local leak stress** | `yarn check:leaks` | Runs 200-round native modeling, tessellation & SMB stress test (zero handle leaks) |
 | **Local pre-commit check** | `yarn check:local` | Runs `typecheck`, `ensure:smlib`, `check:leaks`, `check:asan` & core Jest suites |
@@ -110,8 +110,8 @@ Always use **Yarn 4** (`.yarn/releases/yarn-4.19.0.cjs`) rather than `npm` or `p
 
 1. **Zero Proprietary Kernel Dependencies**:
    - All legacy proprietary kernel assets (`generate/`, `lib/c3d/`, `legacy-c3d-stub.ts`, `c3d.node`) have been completely removed. Do not reintroduce any proprietary SDK bindings or license-key checks.
-2. **DO NOT upgrade `three` (`^0.140.0`) or `@types/three` (`0.139.0`) casually**:
-   - Viewport shaders and geometry pipelines (`OutlinePass.js`, `Viewport.tsx`, `VisualModel.ts`, `ExportFactory.ts`) depend directly on Three.js r140 internals.
+2. **Keep `three` pinned at `0.187.0` (`@types/three` `0.187.x`)**:
+   - Viewport shaders and post-processing pipelines (`OutlinePass.ts`, `Viewport.tsx`, `ViewportNavigator.ts`, `VisualModel.ts`) use Three.js r187 `three/addons/*.js` imports and `ColorManagement` / `OutputPass`; ESLint `no-restricted-imports` forbids legacy `three/examples/jsm/*` paths.
 3. **License & Attribution**:
    - Keep `LICENSE` (LGPL-3.0) and `plasticity.LICENSE` intact; never strip upstream copyright notices.
 4. **Git Submodules**:

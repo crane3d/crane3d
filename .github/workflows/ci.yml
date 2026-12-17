@@ -36,7 +36,7 @@ jobs:
       - name: Setup Corepack & Yarn 4
         shell: bash
         run: |
-          npm install -g corepack@latest
+          npm install -g --force corepack@latest
           NODE_BIN_DIR="$(node -p "require('path').dirname(process.execPath)")"
           corepack enable --install-directory "$NODE_BIN_DIR"
           corepack prepare yarn@4.19.0 --activate

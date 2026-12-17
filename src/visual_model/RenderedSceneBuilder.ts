@@ -2,7 +2,7 @@ import { CompositeDisposable, Disposable } from "event-kit";
 import signals from "signals";
 import * as THREE from "three";
 import { ColorRepresentation } from "three";
-import { LineMaterial } from "three/examples/jsm/lines/LineMaterial";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { DatabaseLike } from "../editor/DatabaseLike";
 import { EditorSignals } from "../editor/EditorSignals";
 import { Empty, ImageEmpty } from "../editor/Empties";
@@ -355,13 +355,13 @@ export class RenderedSceneBuilder {
     }
 
     private setTheme(theme: Theme) {
-        face_unhighlighted_matcap.color.setStyle(theme.colors.matcap).convertSRGBToLinear();
-        face_highlighted.color.setStyle(theme.colors.yellow[200]).convertSRGBToLinear();
-        face_hovered.color.setStyle(theme.colors.yellow[500]).convertSRGBToLinear();
-        line_unselected.color.setStyle(theme.colors.blue[400]).convertSRGBToLinear();
-        region_hovered.color.setStyle(theme.colors.blue[200]).convertSRGBToLinear();
-        region_highlighted.color.setStyle(theme.colors.blue[300]).convertSRGBToLinear();
-        region_unhighlighted.color.setStyle(theme.colors.blue[400]).convertSRGBToLinear();
+        face_unhighlighted_matcap.color.setStyle(theme.colors.matcap);
+        face_highlighted.color.setStyle(theme.colors.yellow[200]);
+        face_hovered.color.setStyle(theme.colors.yellow[500]);
+        line_unselected.color.setStyle(theme.colors.blue[400]);
+        region_hovered.color.setStyle(theme.colors.blue[200]);
+        region_highlighted.color.setStyle(theme.colors.blue[300]);
+        region_unhighlighted.color.setStyle(theme.colors.blue[400]);
     }
 
     async setMatcap(name: string): Promise<THREE.Texture> {
@@ -427,10 +427,10 @@ face_unhighlighted_colored_silhouette.polygonOffsetFactor = 1;
 face_unhighlighted_colored_silhouette.polygonOffsetUnits = 2;
 
 export const face_unhighlighted_colored_matcap = new THREE.MeshMatcapMaterial();
-face_unhighlighted_matcap.fog = false;
-face_unhighlighted_matcap.polygonOffset = true;
-face_unhighlighted_matcap.polygonOffsetFactor = 1;
-face_unhighlighted_matcap.polygonOffsetUnits = 2;
+face_unhighlighted_colored_matcap.fog = false;
+face_unhighlighted_colored_matcap.polygonOffset = true;
+face_unhighlighted_colored_matcap.polygonOffsetFactor = 1;
+face_unhighlighted_colored_matcap.polygonOffsetUnits = 2;
 
 const face_highlighted = new THREE.MeshBasicMaterial();
 face_highlighted.fog = false;
@@ -500,7 +500,7 @@ const invisible = new THREE.MeshBasicMaterial({
 });
 
 const invisible_highlighted = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(0xffff00).convertSRGBToLinear(),
+    color: new THREE.Color(0xffff00),
     transparent: true,
     opacity: 0.20,
     depthWrite: false,
@@ -508,7 +508,7 @@ const invisible_highlighted = new THREE.MeshBasicMaterial({
 });
 
 const invisible_hovered = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(0xffffcc).convertSRGBToLinear(),
+    color: new THREE.Color(0xffffcc),
     transparent: true,
     opacity: 0.20,
     depthWrite: false,

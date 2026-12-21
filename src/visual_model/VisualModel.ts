@@ -123,6 +123,14 @@ export class Solid extends Item implements Outlineable {
             edges.dispose();
             faces.dispose();
         }
+        if (this._outline !== undefined) {
+            this._outline.traverse(o => {
+                if (o instanceof THREE.Mesh) {
+                    o.geometry.dispose();
+                }
+            });
+            this._outline = undefined;
+        }
     }
 
     clone(recursive?: boolean): this {
@@ -371,11 +379,21 @@ export class Face extends TopologyItem {
 }
 
 const lineMaterial = new THREE.LineBasicMaterial();
+const INITIAL_HIGHLIGHT_CAPACITY_SEGMENTS = 64;
+
+interface HighlightEdgeBuffer {
+    line: LineSegments2;
+    geometry: LineSegmentsGeometry;
+    buffer: Float32Array;
+    capacitySegments: number;
+    lastEdgeKey: string;
+}
 
 export class CurveGroup<T extends CurveEdge | CurveSegment> extends THREE.Group {
     private _useNominal: undefined;
 
     readonly temp = new THREE.Group();
+    private readonly highlightSlots = new Map<'selected' | 'hovered', HighlightEdgeBuffer>();
     constructor(readonly mesh: THREE.Group, readonly edges: ReadonlyArray<T>) {
         super();
         const that = this as CurveGroup<CurveEdge> | CurveGroup<CurveSegment>
@@ -445,12 +463,90 @@ export class CurveGroup<T extends CurveEdge | CurveSegment> extends THREE.Group 
     get simpleName(): string { return this.userData.simpleName }
     get index(): number { return this.userData.index }
 
+    updateHighlight(slotName: 'selected' | 'hovered', edges: ReadonlyArray<T>, material: LineMaterial) {
+        let totalFloats = 0;
+        for (const edge of edges) totalFloats += edge.group.count;
+        const segCount = Math.floor(totalFloats / 6);
+
+        let slot = this.highlightSlots.get(slotName);
+        if (segCount === 0) {
+            if (slot !== undefined) {
+                slot.line.visible = false;
+                slot.lastEdgeKey = '';
+            }
+            return;
+        }
+
+        let key = material.uuid;
+        for (const edge of edges) key += '|' + edge.simpleName;
+        if (slot !== undefined && slot.lastEdgeKey === key && slot.line.visible && slot.line.material === material) {
+            return;
+        }
+
+        if (slot === undefined || segCount > slot.capacitySegments) {
+            const newCapacity = slot === undefined
+                ? Math.max(segCount, INITIAL_HIGHLIGHT_CAPACITY_SEGMENTS)
+                : Math.max(segCount, slot.capacitySegments * 2);
+            const buffer = new Float32Array(newCapacity * 6);
+            const geometry = new LineSegmentsGeometry();
+            geometry.setPositions(buffer);
+            const dstStartAttr = geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute;
+            dstStartAttr.data.setUsage(THREE.DynamicDrawUsage);
+
+            if (slot === undefined) {
+                const line = new LineSegments2(geometry, material);
+                line.scale.copy(this.line.scale);
+                line.renderOrder = this.line.renderOrder;
+                line.frustumCulled = false;
+                this.temp.add(line);
+                slot = { line, geometry, buffer, capacitySegments: newCapacity, lastEdgeKey: '' };
+                this.highlightSlots.set(slotName, slot);
+            } else {
+                const oldGeometry = slot.geometry;
+                slot.line.geometry = geometry;
+                oldGeometry.dispose();
+                slot.geometry = geometry;
+                slot.buffer = buffer;
+                slot.capacitySegments = newCapacity;
+            }
+        }
+
+        const srcStart = this.line.geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute;
+        const inArray = srcStart.data.array as Float32Array;
+        let floatOffset = 0;
+        for (const edge of edges) {
+            const { start, count } = edge.group;
+            slot.buffer.set(inArray.subarray(start, start + count), floatOffset);
+            floatOffset += count;
+        }
+
+        const dstStart = slot.geometry.attributes.instanceStart as THREE.InterleavedBufferAttribute;
+        dstStart.data.needsUpdate = true;
+        slot.geometry.instanceCount = segCount;
+        slot.line.material = material;
+        slot.line.scale.copy(this.line.scale);
+        slot.line.renderOrder = this.line.renderOrder;
+        slot.line.visible = true;
+        slot.lastEdgeKey = key;
+    }
+
     dispose() {
         for (const edge of this.edges) edge.dispose();
         for (const child of this.mesh.children) {
             if (!(child instanceof LineSegments2)) throw new Error("invalid precondition");
             child.geometry.dispose();
         }
+        for (const slot of this.highlightSlots.values()) {
+            this.temp.remove(slot.line);
+            slot.geometry.dispose();
+        }
+        this.highlightSlots.clear();
+        for (const child of this.temp.children) {
+            if (child instanceof LineSegments2 || child instanceof THREE.Line || child instanceof THREE.Mesh) {
+                child.geometry?.dispose();
+            }
+        }
+        this.temp.clear();
     }
 
     clone(recursive?: boolean): this {

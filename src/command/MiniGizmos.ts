@@ -60,6 +60,7 @@ export class VectorStateMachine extends AbstractValueStateMachine<THREE.Vector3>
 export class QuaternionStateMachine extends AbstractValueStateMachine<THREE.Quaternion> { }
 
 const circleGeometry = new LineGeometry();
+const torusPickerGeometry = new THREE.TorusGeometry(radius, 0.15, 4, 24);
 circleGeometry.setPositions(CircleGeometry(radius, 64));
 
 export abstract class CircularGizmo<T> extends AbstractGizmo<T> {
@@ -68,7 +69,7 @@ export abstract class CircularGizmo<T> extends AbstractGizmo<T> {
     set value(m: T) { this.state.original = m }
 
     protected readonly circle = new Line2(circleGeometry, this.material.line2);
-    protected readonly torus = new THREE.Mesh(new THREE.TorusGeometry(radius, 0.15, 4, 24), this.editor.gizmos.invisible);
+    protected readonly torus = new THREE.Mesh(torusPickerGeometry, this.editor.gizmos.invisible);
     readonly helper?: GizmoHelper<T> = new DashedLineMagnitudeHelper();
 
     constructor(private readonly longName: string, editor: EditorLike, protected readonly material: GizmoMaterial, readonly state: AbstractValueStateMachine<T>) {
@@ -359,7 +360,7 @@ export class LengthGizmo extends AbstractAxisGizmo { // DO NOT SUBCLASS or the a
     readonly state = new MagnitudeStateMachine(0);
     readonly tip: THREE.Mesh<any, any> = new THREE.Mesh(boxGeometry, this.editor.gizmos.default.mesh);
     protected readonly shaft = new Line2(lineGeometry, this.editor.gizmos.default.line2);
-    protected readonly knob = new THREE.Mesh(new THREE.SphereGeometry(0.2), this.editor.gizmos.invisible);
+    protected readonly knob = new THREE.Mesh(knobGeometry, this.editor.gizmos.invisible);
     protected material = this.editor.gizmos.default;
 
     constructor(name: string, editor: EditorLike) {
@@ -379,8 +380,8 @@ export abstract class PlanarGizmo<T> extends AbstractGizmo<T> {
     abstract readonly state: AbstractValueStateMachine<T>;
     get value() { return this.state.current }
 
-    protected readonly square = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), this.material.mesh);
-    protected readonly knob = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), this.editor.gizmos.invisible);
+    protected readonly square = new THREE.Mesh(squareHandleGeometry, this.material.mesh);
+    protected readonly knob = new THREE.Mesh(squareKnobGeometry, this.editor.gizmos.invisible);
     protected readonly plane = new THREE.Mesh(planeGeometry, this.editor.gizmos.invisible);
     protected readonly startMousePosition = new THREE.Vector3();
 
@@ -439,6 +440,9 @@ export abstract class PlanarGizmo<T> extends AbstractGizmo<T> {
 
 export const sphereGeometry = new THREE.SphereGeometry(0.1, 16, 16);
 export const boxGeometry = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+export const knobGeometry = new THREE.SphereGeometry(0.2);
+const squareHandleGeometry = new THREE.PlaneGeometry(0.2, 0.2);
+const squareKnobGeometry = new THREE.PlaneGeometry(0.4, 0.4);
 
 // The distance gizmo is a pin with a ball on top for moving objects. It's initial length is always 1,
 // unlike the length gizmo, whose length is equal to the value it emits.
@@ -446,7 +450,7 @@ export class DistanceGizmo extends AbstractAxisGizmo {
     readonly state = new MagnitudeStateMachine(0);
     readonly tip: THREE.Mesh<any, any> = new THREE.Mesh(sphereGeometry, this.editor.gizmos.default.mesh);
     protected readonly shaft = new Line2(lineGeometry, this.editor.gizmos.default.line2);
-    protected readonly knob = new THREE.Mesh(new THREE.SphereGeometry(0.2), this.editor.gizmos.invisible);
+    protected readonly knob = new THREE.Mesh(knobGeometry, this.editor.gizmos.invisible);
     protected material = this.editor.gizmos.default;
     readonly helper = new CompositeHelper([new AxisHelper(this.material.line), new NumberHelper()]);
     protected minShaft = 0.1;

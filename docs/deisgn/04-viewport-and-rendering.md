@@ -1,6 +1,6 @@
 # 04. 视口系统、可视化模型与 Three.js 渲染管线
 
-> 核心源码：`src/components/viewport/Viewport.tsx`, `src/components/viewport/ViewportNavigator.ts`, `src/editor/MeshCreator.ts`, `src/visual_model/*`, `backends/smlib/src/tessellator.cc`
+> 核心源码：`src/components/viewport/Viewport.tsx`, `src/components/viewport/ViewportNavigator.ts`, `src/editor/MeshCreator.ts`, `src/visual_model/*`, `src/commands/export/ExportFactory.ts`, `src/command/AbstractGizmo.ts`, `src/command/MiniGizmos.ts`, `backends/smlib/src/tessellator.cc`
 
 ## 1. 视口架构 (`src/components/viewport/Viewport.tsx`)
 
@@ -82,7 +82,19 @@ visual.Solid (Three.js Object3D)
 
 `MaterialDatabase` 同时维护选中面、悬停面、未选中/选中边线及控制点的专用高亮材质。
 
-## 5. 纯 Three.js 屏幕容差射线检测 (`VisualModelRaycasting.ts` & `GeometryPicker.ts`)
+## 5. Three.js GPU 资源生命周期与动态缓冲复用
+
+* **边线高亮动态缓冲复用 (`CurveGroup.updateHighlight` & `HighlightEdgeBuffer`)**：
+  * `CurveGroup` 为 `selected` 与 `hovered` 两个槽位懒分配持久化 `HighlightEdgeBuffer`（底层 `LineSegmentsGeometry` + `THREE.DynamicDrawUsage`），默认初始容量为 `64` 线段。
+  * 高频鼠标悬停/选中切换时，通过 `dirtyKey` 跳过无变化帧，复用现有 `Float32Array` 缓冲与 `instanceCount` 原地更新（仅在超出容量时按 2× 扩容并 `dispose()` 旧几何体），配合 `frustumCulled = false` 避免每帧重算包围球；清空高亮时仅设置 `mesh.visible = false` 与 `instanceCount = 0`。
+  * `CurveGroup.dispose()` 统一释放两个持久化槽位以及遗留的 `temp` 临时高亮对象（绝不销毁全局共享 `LineMaterial`）。
+* **`Solid._outline` 轮廓几何体释放 (`Solid.dispose`)**：`Solid.dispose()` 遍历并释放懒生成的 `this._outline` 轮廓网格几何体，并置空 `this._outline = undefined`（不触碰全局共享材质）。
+* **导出临时几何体清理 (`ExportFactory.doCommit`)**：`ExportFactory.doCommit()` 使用 `try ... finally` 块确保导出期间构造的临时 `line.geometry`、`line.userData.geometry` 与合并后的 `merged` 几何体在正常返回或异常退出时全部释放。
+* **Gizmo 几何体共享与统一销毁 (`AbstractGizmo.ts` & `MiniGizmos.ts`)**：
+  * `AbstractGizmo` 提供 `registerDisposableGeometry()` 与 `disposeGeometries()`，在命令执行结束/取消的清理阶段统一释放实例级几何体；
+  * `GizmoStateMachine` 的 `cameraPlane` 几何体/材质以及 `MiniGizmos` 中固定尺寸的手柄/旋钮几何体提升为模块级常量复用，避免每次命令触发重复创建 GPU 缓冲。
+
+## 6. 纯 Three.js 屏幕容差射线检测 (`VisualModelRaycasting.ts` & `GeometryPicker.ts`)
 
 `VisualModelRaycasting.ts` 完全移除旧内核求交依赖，基于纯 Three.js 实现了带屏幕像素容差与拓扑优先级的 CAD 专用 `raycast()`：
 1. **`ControlPoint.raycast`**（优先级 `1`）：按相机距离动态缩放屏幕拾取半径。

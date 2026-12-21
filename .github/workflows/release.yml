@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -35,9 +35,16 @@ jobs:
         with:
           node-version: '26.15.0'
 
-      - name: Enable Corepack
+      - name: Setup Corepack & Yarn 4
         shell: bash
-        run: corepack enable
+        run: |
+          npm install -g --force corepack@latest
+          NODE_BIN_DIR="$(node -p "require('path').dirname(process.execPath)")"
+          corepack enable --install-directory "$NODE_BIN_DIR"
+          corepack prepare yarn@4.19.0 --activate
+          echo "$NODE_BIN_DIR" >> "$GITHUB_PATH"
+          hash -r
+          yarn --version
 
       - name: Install Linux packaging tools (rpm, fakeroot)
         if: runner.os == 'Linux'

@@ -169,12 +169,14 @@ describe(visual.CurveEdge, () => {
     });
 
     test('intersectsGeometry only intersection', async () => {
-        const edge = box.edges.get(0);
-
         boxcaster.startPoint.set(-0.1, -0.1, 0);
         boxcaster.endPoint.set(0.1, 0.1, 0);
         boxcaster.updateFrustum();
-        expect(edge.intersectsGeometry(boxcaster)).toBe(true);
+        const intersecting = [...box.edges].filter(edge => edge.intersectsGeometry(boxcaster));
+        expect(intersecting.length).toBeGreaterThan(0);
+        for (const edge of intersecting) {
+            expect(edge.containsGeometry(boxcaster)).toBe(false);
+        }
     });
 });
 

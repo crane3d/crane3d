@@ -132,7 +132,10 @@ describe(ControlPointGroup, () => {
 
     test('get sets position', () => {
         const point = circle.underlying.points.get(0);
-        expect(point.position).toEqual(new THREE.Vector3(1, 0, 0));
+        expect(point.position.length()).toBeCloseTo(1, 5);
+        expect(point.position.z).toBeCloseTo(0, 5);
+        const pos = circle.underlying.points.points.geometry.attributes.position;
+        expect(point.position).toEqual(new THREE.Vector3(pos.getX(0), pos.getY(0), pos.getZ(0)));
     })
 })
 

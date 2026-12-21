@@ -6,7 +6,7 @@
 
 ![Crane3D preview](./img/crane3d-2026-12-15.png)
 
-**Crane3D** is an actively maintained open-source 3D NURBS/B-Rep CAD modeling application forked from [Plasticity](https://github.com/nkallen/plasticity), powered by **Electron 45 + TypeScript 6.0 + Preact 10 + Three.js r140 + the open-source SMLib C++ geometric kernel (`external/usd-brep`)**.
+**Crane3D** is an actively maintained open-source 3D NURBS/B-Rep CAD modeling application forked from [Plasticity](https://github.com/nkallen/plasticity), powered by **Electron 45 + TypeScript 6.0 + Preact 10 + Three.js 0.187.0 + the open-source SMLib C++ geometric kernel (`external/usd-brep`)**.
 
 - Website: [crane3d.com](https://crane3d.com/)
 - Documentation (Wiki): [GitHub Wiki](https://github.com/crane3d/crane3d/wiki) (auto-synced from `docs/`: architecture, feature guides, command reference, and technical plans)
@@ -72,7 +72,7 @@ Crane3D replaced the legacy `binding.gyp` / `@electron/rebuild` flow with a CMak
 | `yarn start` | `ensure:smlib` + launch Electron Forge dev server (Webpack Main/Renderer) |
 | `yarn typecheck` | Run TypeScript `6.0.3` strict typecheck (`tsc --noEmit`) |
 | `yarn lint` | Run ESLint v10 flat config checks |
-| `yarn ci` | `ensure:smlib` + run the full CI Jest suite (74 suites: kernel, diagnostics, memory stress, commands & UI) |
+| `yarn ci` | `ensure:smlib` + run the full CI Jest suite (119 auto-discovered suites: kernel, commands, viewport, diagnostics, memory stress & UI) |
 | `yarn check:asan` | Run all 414 C++ unit tests locally under AddressSanitizer to catch UAF/OOB bugs (supports `--full` / `--leaks`) |
 | `yarn check:leaks` | Run 200-round native modeling, tessellation & SMB stress test asserting zero handle leaks and stable RSS / ArrayBuffers |
 | `yarn check:local` | Fast local pre-commit check (`typecheck` -> `ensure:smlib` -> `check:leaks` -> `check:asan` -> core Jest suites) |

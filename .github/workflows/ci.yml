@@ -33,11 +33,15 @@ jobs:
         with:
           node-version: '26.15.0'
 
-      - name: Enable Corepack
+      - name: Setup Corepack & Yarn 4
         shell: bash
         run: |
-          npm install -g --force corepack
-          corepack enable
+          npm install -g --force corepack@latest
+          NODE_BIN_DIR="$(node -p "require('path').dirname(process.execPath)")"
+          corepack enable --install-directory "$NODE_BIN_DIR"
+          corepack prepare yarn@4.19.0 --activate
+          echo "$NODE_BIN_DIR" >> "$GITHUB_PATH"
+          hash -r
           yarn --version
 
       - name: Install dependencies
@@ -46,8 +50,6 @@ jobs:
 
       - name: Build SMLib native addon
         shell: bash
-        env:
-            CMAKE_BUILD_PARALLEL_LEVEL: '2'
         run: yarn build:smlib
 
       - name: Run SMLib C++ smoke & unit tests

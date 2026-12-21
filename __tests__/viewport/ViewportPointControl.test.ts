@@ -97,7 +97,8 @@ describe(ViewportPointControl, () => {
         });
 
         test('dragging on a free construction plane', async () => {
-            expect(points.startClick([{ object: item.underlying.points.get(0), point: new THREE.Vector3() }], downEvent)).toBe(true);
+            const cp0 = item.underlying.points.get(0);
+            expect(points.startClick([{ object: cp0, point: new THREE.Vector3() }], downEvent)).toBe(true);
             const enqueue = jest.spyOn(editor, 'enqueue').mockImplementation((c, _) => {
                 return Promise.resolve();
             })
@@ -112,7 +113,9 @@ describe(ViewportPointControl, () => {
             points.continueDrag(new MouseEvent('move'), new THREE.Vector2(1, 1));
             expect(cb).toHaveBeenCalledTimes(1);
 
-            expect(result).toApproximatelyEqual(new THREE.Vector3(-4, 3, 0));
+            // Dragged target on plane z=0.1 is (-3, 3, 0.1); delta is target - cp0.position
+            const expectedDelta = new THREE.Vector3(-3, 3, 0.1).sub(cp0.position);
+            expect(result).toApproximatelyEqual(expectedDelta);
 
             points.endDrag(new THREE.Vector2());
 

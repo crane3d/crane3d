@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import * as gk from '../../src/kernel/kernel';
+import { getKernel, getKernelQueue, HandleRef } from '../../src/kernel/index';
 import { AbstractGeometryFactory, GeometryFactory, PhantomInfo, ValidationError } from "../../src/command/GeometryFactory";
 import SphereFactory from "../../src/commands/sphere/SphereFactory";
 import { TemporaryObject } from "../../src/editor/DatabaseLike";
@@ -235,6 +236,15 @@ describe(AbstractGeometryFactory, () => {
     });
 });
 
+async function createTestSphereRef(): Promise<HandleRef> {
+    const kernel = getKernel();
+    return getKernelQueue().enqueue(() => {
+        const res = kernel.primitives.createSphere({ center: [2, 0, 0], radius: 1 });
+        if (!res.ok) throw new Error(res.error.message);
+        return new HandleRef(res.value, (h) => { kernel.lifecycle.disposeHandle(h); });
+    });
+}
+
 class FakeFactory extends GeometryFactory {
     updateCount = 0;
     calcPromises: Promise<void>[] = [];
@@ -246,21 +256,13 @@ class FakeFactory extends GeometryFactory {
 
     async calculatePhantoms(): Promise<PhantomInfo[]> {
         await this.phantPromises[this.updateCount];
-
-        const makeSphere = new SphereFactory(db, materials, signals);
-        makeSphere.center = new THREE.Vector3(2);
-        makeSphere.radius = 1;
-        const phantom = await makeSphere.calculate();
+        const phantom = await createTestSphereRef();
         return [{ phantom, material: {} }]
     }
 
     async calculate() {
         await this.calcPromises[this.updateCount++];
-
-        const makeSphere = new SphereFactory(db, materials, signals);
-        makeSphere.center = new THREE.Vector3(2);
-        makeSphere.radius = 1;
-        return makeSphere.calculate();
+        return createTestSphereRef();
     }
 }
 
@@ -327,6 +329,8 @@ describe(GeometryFactory, () => {
         calcDelay2.reject("error"); phantDelay2.resolve();
         calcDelay3.resolve(); phantDelay3.resolve();
         await expect(second).rejects.toBe("error");
+        // Allow in-flight phantom replacement to flush cleanupPhantoms
+        await new Promise(resolve => setImmediate(resolve));
 
         expect(factory.revertOnError).toBe(2);
         expect(factory.updateCount).toBe(2);
@@ -416,12 +420,12 @@ describe(GeometryFactory, () => {
 
 
     test("in case of a long update and a fast phantom", async () => {
-        const show = jest.fn(), cancel = jest.fn();
+        const show = jest.fn(), cancel = jest.fn(), hide = jest.fn();
         jest.spyOn(db, 'addPhantom').mockImplementation(() => {
-            return Promise.resolve({ show, cancel, underlying: new THREE.Object3D } as unknown as TemporaryObject);
+            return Promise.resolve({ show, cancel, hide, underlying: new THREE.Object3D } as unknown as TemporaryObject);
         })
         jest.spyOn(db, 'addTemporaryItem').mockImplementation(() => {
-            return Promise.resolve({ show, cancel, underlying: new THREE.Object3D } as unknown as TemporaryObject);
+            return Promise.resolve({ show, cancel, hide, underlying: new THREE.Object3D } as unknown as TemporaryObject);
         })
 
         phantDelay1.resolve();
@@ -505,7 +509,8 @@ describe(GeometryFactory, () => {
         const cancel = jest.fn();
         delay4.resolve({
             show: show,
-            cancel: cancel
+            cancel: cancel,
+            hide: jest.fn(),
         } as unknown as TemporaryObject);
         await second;
 

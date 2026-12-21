@@ -28,6 +28,22 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
 
     private readonly geometryModel = new Map<gk.SimpleName, { view: visual.Item, model: gk.Item }>();
     private readonly handleModel = new Map<gk.SimpleName, HandleRef>();
+    private readonly viewRefCounts = new Map<visual.Item, number>();
+
+    private retainView(view: visual.Item) {
+        this.viewRefCounts.set(view, (this.viewRefCounts.get(view) ?? 0) + 1);
+    }
+
+    private readonly releaseView = (view: visual.Item) => {
+        const current = this.viewRefCounts.get(view);
+        if (current === undefined) return;
+        if (current <= 1) {
+            this.viewRefCounts.delete(view);
+            view.dispose();
+        } else {
+            this.viewRefCounts.set(view, current - 1);
+        }
+    };
     private readonly kernelMeshCreator = new CachedSerialMeshCreator();
     private readonly version2id = new Map<gk.SimpleName, gk.SimpleName>();
     private readonly id2version = new Map<gk.SimpleName, gk.SimpleName>();
@@ -80,6 +96,7 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
             this.version2id.delete(from.simpleName);
 
             this.signals.objectReplaced.dispatch({ from, to });
+            this.releaseView(from);
             return to;
         });
     }
@@ -92,6 +109,7 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
             const old = this.version2id.get(view.simpleName)!;
             this.version2id.delete(view.simpleName);
             this.id2version.delete(old);
+            this.releaseView(view);
 
             return result;
         });
@@ -138,6 +156,7 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
             }
             view.userData.simpleName = name;
             model.retain();
+            this.retainView(view);
             this.handleModel.set(name, model);
             this.geometryModel.set(name, { view, model: model as unknown as gk.Item });
             if (agent === 'automatic') this.automatics.add(name);
@@ -246,9 +265,24 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         }
     }
 
+    private disposeObjectContainer(container: THREE.Object3D) {
+        for (const child of [...container.children]) {
+            if (typeof (child as any).dispose === 'function') {
+                (child as any).dispose();
+            } else {
+                child.traverse(o => {
+                    if (o instanceof THREE.Mesh || o instanceof THREE.Line || o instanceof THREE.LineSegments || o instanceof THREE.Points) {
+                        o.geometry?.dispose();
+                    }
+                });
+            }
+        }
+        container.clear();
+    }
+
     clearTemporaryObjects() {
-        this.temporaryObjects.clear();
-        this.phantomObjects.clear();
+        this.disposeObjectContainer(this.temporaryObjects);
+        this.disposeObjectContainer(this.phantomObjects);
     }
 
     private _removeItem(view: visual.Item) {
@@ -412,6 +446,9 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         for (const handle of this.handleModel.values()) {
             handle.retain();
         }
+        for (const { view } of this.geometryModel.values()) {
+            this.retainView(view);
+        }
         return new GeometryMemento(
             new Map(this.geometryModel),
             new Map(this.version2id),
@@ -419,14 +456,19 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
             new Map(this.topologyModel),
             new Map(this.controlPointModel),
             new Set(this.automatics),
-            new Map(this.handleModel));
+            new Map(this.handleModel),
+            this.releaseView);
     }
 
     restoreFromMemento(m: GeometryMemento) {
-        // Retain target handles first so shared handles never drop to 0 during swap
+        // Retain target handles & views first so shared entries never drop to 0 during swap
         for (const handle of m.handleModel.values()) {
             handle.retain();
         }
+        for (const { view } of m.geometryModel.values()) {
+            this.retainView(view);
+        }
+        const previousViews = [...this.geometryModel.values()].map(entry => entry.view);
         for (const handle of this.handleModel.values()) {
             handle.release();
         }
@@ -437,10 +479,14 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         (this.topologyModel as GeometryDatabase['topologyModel']) = new Map(m.topologyModel);
         (this.controlPointModel as GeometryDatabase['controlPointModel']) = new Map(m.controlPointModel);
         (this.automatics as GeometryDatabase['automatics']) = new Set(m.automatics);
+        for (const view of previousViews) {
+            this.releaseView(view);
+        }
     }
 
     clear() {
         this.clearTemporaryObjects();
+        const previousViews = [...this.geometryModel.values()].map(entry => entry.view);
         for (const handle of this.handleModel.values()) {
             handle.release();
         }
@@ -454,10 +500,18 @@ export class GeometryDatabase implements DatabaseLike, MementoOriginator<Geometr
         this.controlPointModel.clear();
         this.positiveCounter = 1;
         this.negativeCounter = -1;
+        for (const view of previousViews) {
+            this.releaseView(view);
+        }
     }
 
     async serialize(): Promise<Buffer> {
-        return this.saveToMemento().serialize();
+        const memento = this.saveToMemento();
+        try {
+            return await memento.serialize();
+        } finally {
+            memento.dispose();
+        }
     }
 
     async deserialize(data: Buffer): Promise<visual.Item[]> {

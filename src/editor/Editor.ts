@@ -169,9 +169,11 @@ export class Editor {
 
     clear = async () => {
         this.executor.cancelActiveCommand();
+        this.selection.hovered.clearSilently();
+        this.selection.selected.removeAll();
+        this.signals.selectionChanged.dispatch({ selection: this.selection.selected });
         this.history.clear();
         this.originator.clear();
-        this.selection.hovered.clearSilently();
         this.setCurrentDocument(undefined, false);
         await this.backup.clear();
         this.signals.selectionChanged.dispatch({ selection: this.selection.selected });

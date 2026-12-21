@@ -30,6 +30,9 @@ export class Images {
     }
 
     clear() {
+        for (const texture of this.path2texture.values()) {
+            texture.dispose();
+        }
         this.path2texture.clear();
     }
 

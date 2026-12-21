@@ -1,6 +1,6 @@
 # docs/AGENTS.md — 代码与设计文档联动维护规范
 
-本文件定义 **Crane3D** 源码与 `docs/deisgn/`（架构与设计文档）、`docs/features/`、`docs/cmds/` 之间的**强制关联与同步刷新机制**。所有开发者与 AI Agent 在修改代码时均须遵循本规范，确保架构文档始终与最新代码实现保持一致。
+本文件定义 **Crane3D** 源码与 `docs/deisgn/`（架构与设计文档）、`docs/features/`、`docs/cmds/` 之间的**强制关联与同步刷新机制**，以及新增代码必须遵守的 **Three.js GPU 资源治理红线**。所有开发者与 AI Agent 在修改代码时均须遵循本规范，确保架构文档始终与最新代码实现保持一致。
 
 ---
 
@@ -21,8 +21,8 @@
 | :--- | :--- | :--- |
 | `src/index.ts`, `src/Menu.ts`, `src/renderer.ts`, `src/editor/Editor.ts` | [`docs/deisgn/01-architecture-overview.md`](./deisgn/01-architecture-overview.md) | Electron/TS 主版本升级、主/渲染进程启动装配时序变化、窗口创建/标题栏/菜单入口变动、子系统依赖图变更 |
 | `backends/smlib/**`, `external/usd-brep`, `src/kernel/**`, `tools/cad-converter/**` | [`docs/deisgn/02-smlib-kernel-architecture.md`](./deisgn/02-smlib-kernel-architecture.md) | 新增/重构 N-API 算子、HandleTable/拓扑 ID/CoW 机制变更、异常边界与内存安全策略变更、2D DCEL 或 STEP/IGES 转换器变更、C++ 单测套件/断言数显著变化 |
-| `src/editor/**`（不含 `snaps/` 与 `MeshCreator.ts`）, `src/editor/serialization/**` | [`docs/deisgn/03-editor-database-and-history.md`](./deisgn/03-editor-database-and-history.md) | `Editor`/`EditorSignals`/`GeometryDatabase`/`Scene`/`History` 职责变化、`New Document` 清理流程、`.crane`/`.smb` 格式变更、`Backup` 崩溃恢复与隔离机制变更 |
-| `src/components/viewport/**`, `src/editor/MeshCreator.ts`, `src/visual_model/**` | [`docs/deisgn/04-viewport-and-rendering.md`](./deisgn/04-viewport-and-rendering.md) | 视口三层场景/后处理通道变更、SMLib 网格细分策略与 `TessellationOptions` 变更、材质模式或纯 Three.js 射线检测策略变更 |
+| `src/editor/**`（不含 `snaps/` 与 `MeshCreator.ts`）, `src/editor/serialization/**` | [`docs/deisgn/03-editor-database-and-history.md`](./deisgn/03-editor-database-and-history.md) | `Editor`/`EditorSignals`/`GeometryDatabase`/`Scene`/`History`/`Images`/`Empties` 职责与引用计数变化、`New Document` 清理流程、`.crane`/`.smb` 格式变更、`Backup` 崩溃恢复与隔离机制变更 |
+| `src/components/viewport/**`, `src/editor/MeshCreator.ts`, `src/visual_model/**` | [`docs/deisgn/04-viewport-and-rendering.md`](./deisgn/04-viewport-and-rendering.md) | 视口三层场景/后处理通道变更、SMLib 网格细分策略与 `TessellationOptions` 变更、Three.js GPU 资源生命周期与动态缓冲复用策略变更、材质模式或纯 Three.js 射线检测策略变更 |
 | `src/selection/**`, `src/editor/snaps/**`, `src/editor/LayerManager.ts`, `src/command/point-picker/**` | [`docs/deisgn/05-selection-and-snapping.md`](./deisgn/05-selection-and-snapping.md) | 拓扑选择类别/模式/图层掩码变化、框选/钻取策略变化、SMLib 几何捕捉与衍生捕捉算法变更 |
 | `src/command/**`, `src/commands/**`, `tools/audit-three-geometry.cjs` | [`docs/deisgn/06-command-system-and-modeling.md`](./deisgn/06-command-system-and-modeling.md) | `Command`/`GeometryFactory` 状态机与错误韧性策略变更、新增/重构建模算子与 Gizmo、`src/commands/` 零 Three.js 几何约束变化（新增命令同步补齐 `docs/cmds/`） |
 | `src/index.html`, `src/css/index.css`, `src/components/**`, `src/startup/**`, `dot-crane3d/**` | [`docs/deisgn/07-gui-layout-and-keybindings.md`](./deisgn/07-gui-layout-and-keybindings.md) | 全画幅 HUD 布局结构、`pointer-events` / `z-index` 契约、响应式断点、`TitleBar`/菜单/`Outliner`/`Snaps`/`Planes`/`Dialog` 交互变化、快捷键或 `~/.crane3d/` 配置结构变化 |
@@ -33,7 +33,20 @@
 
 ---
 
-## 3. 什么情况可豁免刷新
+## 3. Three.js GPU 资源治理原则（新增代码必守）
+
+详细机制、反例分析与实现范式见 [`docs/deisgn/03-editor-database-and-history.md`](./deisgn/03-editor-database-and-history.md)（第 2–4 节）与 [`docs/deisgn/04-viewport-and-rendering.md`](./deisgn/04-viewport-and-rendering.md)（第 5 节）。新增可视化对象、命令、导出器、Gizmo 或渲染通道时必须遵守：
+
+1. **单点所有权**：共享材质/纹理（`MaterialDatabase`、`GizmoMaterialDatabase`、`Images`）归仓库统一释放，视图实例严禁跨所有权 `dispose()`。
+2. **进历史栈必走引用计数**：凡被 `Memento` 捕获的 GPU 视图对象须采用 `retain` / `release` 对称计数（恢复时先 `retain` 目标再 `release` 旧状态，移除时先发信号解绑再 `release`），禁止直接 `dispose()` 或永久不释放。
+3. **瞬态资源 `try ... finally` 兜底**：非入栈的临时 `saveToMemento()` 以及导出/计算中的临时 `BufferGeometry` 必须在 `finally` 块中即时释放。
+4. **热路径禁止重复分配几何体**：`pointermove` / `hover` / 渲染循环中复用持久化 `THREE.DynamicDrawUsage` 缓冲（原地更新 + `instanceCount` + 2× 扩容释旧），清空仅隐藏不重建。
+5. **懒缓存与容器清理闭环**：懒加载 GPU 缓存字段（如 `_outline`）须同步接入 `dispose()`；`Group.clear()` / `Scene.clear()` 前先递归释放子节点；固定尺寸 Gizmo 几何体提升为模块级常量，实例私有几何体通过 `AbstractGizmo.registerDisposableGeometry()` 托管。
+6. **回归验证门禁**：新增可视化/空物体/导出/Gizmo 代码须在 `__tests__/visual_model/ThreeResourceDisposal.test.ts` 补齐生命周期单测；涉及渲染管线或历史栈的重大变更须通过 `node tools/perf/viewport-benchmark.cjs` 确认 `steadyGeometriesDelta === 0` 与 `stress200.geometriesDelta === 0`。
+
+---
+
+## 4. 什么情况可豁免刷新
 
 以下改动如未改变模块契约、架构行为或对外接口，无需刷新 `docs/deisgn/`：
 - 纯代码注释、格式调整（`.clang-format` / ESLint 风格修复）或局部私有变量重命名。
@@ -42,7 +55,7 @@
 
 ---
 
-## 4. 文档刷新与校验流程
+## 5. 文档刷新与校验流程
 
 1. **定位受影响文档**：对照第 2 节映射矩阵列出本次改动涉及的 `docs/deisgn/*.md`（及 `docs/deisgn/README.md`）。
 2. **精准更新内容**：

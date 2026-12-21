@@ -1,0 +1,173 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 660" width="1200" height="660">
+  <defs>
+    <style>
+      .bg { fill: #f8fafc; }
+      .title { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; font-size: 22px; font-weight: 700; fill: #0f172a; }
+      .subtitle { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; font-size: 13px; fill: #475569; }
+      .sec-title { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; font-size: 14px; font-weight: 700; fill: #1e293b; }
+      .box-title { font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif; font-size: 12.5px; font-weight: 700; fill: #0f172a; }
+      .code { font-family: "Cascadia Code", "Consolas", monospace; font-size: 11px; fill: #334155; }
+      .badge { font-family: "Cascadia Code", "Consolas", monospace; font-size: 10.5px; font-weight: 700; fill: #ffffff; }
+      .panel { fill: #ffffff; stroke: #cbd5e1; stroke-width: 1.5; rx: 10; }
+      .trigger { fill: #eff6ff; stroke: #3b82f6; stroke-width: 1.5; rx: 8; }
+      .prep { fill: #ecfdf5; stroke: #10b981; stroke-width: 1.5; rx: 8; }
+      .pass-main { fill: #f5f3ff; stroke: #7c3aed; stroke-width: 1.5; rx: 7; }
+      .pass-out { fill: #fef3c7; stroke: #d97706; stroke-width: 1.5; rx: 7; }
+      .pass-ovl { fill: #fff1f2; stroke: #e11d48; stroke-width: 1.5; rx: 7; }
+      .cleanup { fill: #f1f5f9; stroke: #64748b; stroke-width: 1.5; rx: 8; }
+      .arrow { stroke: #334155; stroke-width: 1.6; fill: none; marker-end: url(#arr); }
+      .arrow-purple { stroke: #7c3aed; stroke-width: 1.6; fill: none; marker-end: url(#arr-p); }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arr-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" width="1200" height="660"/>
+  <text x="36" y="42" class="title">Viewport 按需渲染管线与 7-Pass EffectComposer 合成原理</text>
+  <text x="36" y="64" class="subtitle">src/components/viewport/Viewport.tsx · 事件驱动脏标记 + 每帧动态装配与解挂 + 多场景分层深度合成</text>
+
+  <!-- Row 1: Dirty Flag -> Frame Assembly -> Pre-render Sync -->
+  <rect x="30" y="84" width="320" height="176" class="trigger"/>
+  <rect x="44" y="96" width="136" height="20" rx="4" fill="#2563eb"/>
+  <text x="52" y="110" class="badge">1. 按需脏标记驱动</text>
+  <text x="44" y="136" class="box-title">EditorSignals (20个信号) + 控制器</text>
+  <text x="44" y="156" class="code">• objectAdded / Removed / Replaced</text>
+  <text x="44" y="173" class="code">• selectionChanged / hoverDelta</text>
+  <text x="44" y="190" class="code">• factoryUpdated / gizmoChanged</text>
+  <text x="44" y="207" class="code">• navigationControls 'change'</text>
+  <text x="44" y="226" class="code">→ setNeedsRender() (needsRender=true)</text>
+  <text x="44" y="244" class="code">→ renderer.setAnimationLoop(animate)</text>
+
+  <rect x="386" y="84" width="388" height="176" class="prep"/>
+  <rect x="400" y="96" width="160" height="20" rx="4" fill="#059669"/>
+  <text x="408" y="110" class="badge">2. 帧初动态装配 3 大场景</text>
+  <text x="400" y="136" class="box-title">Viewport.render(frameNumber)</text>
+  <text x="400" y="156" class="code">• scene (主场景): editorScene.visibleObjects</text>
+  <text x="414" y="172" class="code">+ db.temporaryObjects + gridOverlay + axes</text>
+  <text x="400" y="191" class="code">• phantomsScene: db.phantomObjects</text>
+  <text x="400" y="209" class="code">• helpersScene: editor.helpers.scene</text>
+  <text x="414" y="225" class="code">(+ additionalHelpers 若为 X-Ray 模式)</text>
+  <text x="400" y="244" class="code">• 按子对象数量动态开关 phantomsPass/helpersPass</text>
+
+  <rect x="810" y="84" width="360" height="176" class="prep"/>
+  <rect x="824" y="96" width="142" height="20" rx="4" fill="#0d9488"/>
+  <text x="832" y="110" class="badge">3. 渲染前状态同步</text>
+  <text x="824" y="136" class="box-title">分辨率 / 缩放 / 图层更新</text>
+  <text x="824" y="158" class="code">1) dispatch renderPrepared({camera, res})</text>
+  <text x="836" y="175" class="code">→ 同步所有 LineMaterial.resolution</text>
+  <text x="824" y="195" class="code">2) traverse Helper.update(camera)</text>
+  <text x="836" y="212" class="code">→ Gizmo 保持屏幕恒定像素尺寸</text>
+  <text x="824" y="232" class="code">3) camera.layers = editor.layers.visible</text>
+  <text x="836" y="248" class="code">→ 过滤 Solid/Face/Edge/XRay/Overlay</text>
+
+  <line x1="350" y1="172" x2="386" y2="172" class="arrow"/>
+  <line x1="774" y1="172" x2="810" y2="172" class="arrow"/>
+
+  <!-- Row 2: EffectComposer 7-Pass Chain -->
+  <rect x="30" y="286" width="1140" height="214" class="panel"/>
+  <text x="50" y="314" class="sec-title">4. EffectComposer 7-Pass 后处理合成管线（composer.render()）</text>
+
+  <!-- Pass 1 -->
+  <rect x="46" y="334" width="140" height="142" class="pass-main"/>
+  <rect x="56" y="344" width="54" height="18" rx="4" fill="#7c3aed"/>
+  <text x="64" y="357" class="badge">Pass 1</text>
+  <text x="56" y="378" class="box-title">RenderPass</text>
+  <text x="56" y="396" class="code">主场景 scene</text>
+  <text x="56" y="413" class="code">可见实体/曲线</text>
+  <text x="56" y="429" class="code">临时预览对象</text>
+  <text x="56" y="445" class="code">网格/坐标轴/Fog</text>
+  <text x="56" y="463" class="code">clear: true</text>
+
+  <!-- Pass 2 -->
+  <rect x="206" y="334" width="140" height="142" class="pass-out"/>
+  <rect x="216" y="344" width="54" height="18" rx="4" fill="#d97706"/>
+  <text x="224" y="357" class="badge">Pass 2</text>
+  <text x="216" y="378" class="box-title">OutlinePass</text>
+  <text x="216" y="396" class="code">(Hover 悬停)</text>
+  <text x="216" y="415" class="code">浅黄色轮廓线</text>
+  <text x="216" y="432" class="code">Solid.outline</text>
+  <text x="216" y="449" class="code">边缘检测叠加</text>
+
+  <!-- Pass 3 -->
+  <rect x="366" y="334" width="140" height="142" class="pass-out"/>
+  <rect x="376" y="344" width="54" height="18" rx="4" fill="#b45309"/>
+  <text x="384" y="357" class="badge">Pass 3</text>
+  <text x="376" y="378" class="box-title">OutlinePass</text>
+  <text x="376" y="396" class="code">(Selection 选中)</text>
+  <text x="376" y="415" class="code">明黄色轮廓线</text>
+  <text x="376" y="432" class="code">Mask + Depth</text>
+  <text x="376" y="449" class="code">EdgeDetection</text>
+
+  <!-- Pass 4 -->
+  <rect x="526" y="334" width="140" height="142" class="pass-ovl"/>
+  <rect x="536" y="344" width="54" height="18" rx="4" fill="#e11d48"/>
+  <text x="544" y="357" class="badge">Pass 4</text>
+  <text x="536" y="378" class="box-title">phantomsPass</text>
+  <text x="536" y="396" class="code">phantomsScene</text>
+  <text x="536" y="413" class="code">布尔差集等半透明</text>
+  <text x="536" y="429" class="code">幻影可视化</text>
+  <text x="536" y="447" class="code">clear: false</text>
+  <text x="536" y="463" class="code">clearDepth: true</text>
+
+  <!-- Pass 5 -->
+  <rect x="686" y="334" width="140" height="142" class="pass-ovl"/>
+  <rect x="696" y="344" width="54" height="18" rx="4" fill="#be123c"/>
+  <text x="704" y="357" class="badge">Pass 5</text>
+  <text x="696" y="378" class="box-title">helpersPass</text>
+  <text x="696" y="396" class="code">helpersScene</text>
+  <text x="696" y="413" class="code">Gizmo / 捕捉线</text>
+  <text x="696" y="429" class="code">始终置顶显示</text>
+  <text x="696" y="447" class="code">clear: false</text>
+  <text x="696" y="463" class="code">clearDepth: true</text>
+
+  <!-- Pass 6 -->
+  <rect x="846" y="334" width="140" height="142" class="pass-main"/>
+  <rect x="856" y="344" width="54" height="18" rx="4" fill="#6d28d9"/>
+  <text x="864" y="357" class="badge">Pass 6</text>
+  <text x="856" y="378" class="box-title">NavigatorPass</text>
+  <text x="856" y="396" class="code">右上角视图导航球</text>
+  <text x="856" y="413" class="code">独立子视口绘制</text>
+  <text x="856" y="429" class="code">同步主相机旋转</text>
+
+  <!-- Pass 7 -->
+  <rect x="1006" y="334" width="144" height="142" class="pass-main"/>
+  <rect x="1016" y="344" width="54" height="18" rx="4" fill="#4c1d95"/>
+  <text x="1024" y="357" class="badge">Pass 7</text>
+  <text x="1016" y="378" class="box-title">OutputPass</text>
+  <text x="1016" y="396" class="code">色彩空间转换</text>
+  <text x="1016" y="413" class="code">SRGBColorSpace</text>
+  <text x="1016" y="429" class="code">NoToneMapping</text>
+  <text x="1016" y="447" class="code">输出至 Canvas</text>
+
+  <!-- Pass arrows -->
+  <line x1="186" y1="405" x2="206" y2="405" class="arrow-purple"/>
+  <line x1="346" y1="405" x2="366" y2="405" class="arrow-purple"/>
+  <line x1="506" y1="405" x2="526" y2="405" class="arrow-purple"/>
+  <line x1="666" y1="405" x2="686" y2="405" class="arrow-purple"/>
+  <line x1="826" y1="405" x2="846" y2="405" class="arrow-purple"/>
+  <line x1="986" y1="405" x2="1006" y2="405" class="arrow-purple"/>
+
+  <!-- Down arrow from Step 3 to Pass 1 -->
+  <path d="M 990 260 L 990 274 L 116 274 L 116 334" class="arrow"/>
+
+  <!-- Row 3: Frame End Detach & Highlighting Mechanisms -->
+  <rect x="30" y="520" width="460" height="116" class="cleanup"/>
+  <rect x="44" y="532" width="136" height="20" rx="4" fill="#475569"/>
+  <text x="52" y="546" class="badge">5. 帧末场景解挂</text>
+  <text x="44" y="572" class="box-title">scene.clear() / helpersScene.clear() / phantomsScene.clear()</text>
+  <text x="44" y="592" class="code">• 仅解除父子挂载关系，避免多视口共享 Object3D 冲突</text>
+  <text x="44" y="610" class="code">• 不释放几何体与材质 GPU 缓冲（由业务生命周期负责）</text>
+
+  <rect x="514" y="520" width="656" height="116" class="panel"/>
+  <rect x="528" y="532" width="186" height="20" rx="4" fill="#0f766e"/>
+  <text x="536" y="546" class="badge">RenderedSceneBuilder 高亮机制</text>
+  <text x="528" y="572" class="code">• 面高亮: 修改 FaceGroup.mesh.geometry.groups 的 materialIndex (0:hover / 1:sel / 2:normal)</text>
+  <text x="528" y="591" class="code">• 边高亮: CurveGroup.slice(edges) 复制顶点生成临时 LineSegments2 挂入 edgegroup.temp</text>
+  <text x="528" y="610" class="code">• 控制点: 原地写 Points.geometry.attributes.color + needsUpdate = true · 轮廓: Solid.outline</text>
+
+  <path d="M 1078 476 L 1078 510 L 260 510 L 260 520" class="arrow"/>
+</svg>

@@ -19,11 +19,13 @@ describe('tools/sync-wiki-prepare.cjs', () => {
     test('maps nested docs paths to collision-free flat Wiki slugs', () => {
         expect(mapDocToWikiSlug('docs/deisgn/README.md')).toBe('Design-Index');
         expect(mapDocToWikiSlug('docs/features/README.md')).toBe('Features-Index');
+        expect(mapDocToWikiSlug('docs/topics/README.md')).toBe('Topics-Index');
         expect(mapDocToWikiSlug('docs/deisgn/09-diagnostics-logging-and-crash-reporting.md')).toBe(
             'Design-09-diagnostics-logging-and-crash-reporting'
         );
         expect(mapDocToWikiSlug('docs/cmds/ExtrudeCommand.md')).toBe('Cmd-ExtrudeCommand');
         expect(mapDocToWikiSlug('docs/plans/diagnostic.md')).toBe('Plan-diagnostic');
+        expect(mapDocToWikiSlug('docs/topics/visulizatoin.md')).toBe('Topic-visulizatoin');
     });
 
     test('flattens docs/, generates Home/_Sidebar/_Footer/indexes, and rewrites links & images', () => {
@@ -38,6 +40,7 @@ describe('tools/sync-wiki-prepare.cjs', () => {
         expect(summary.featureCount).toBeGreaterThanOrEqual(6);
         expect(summary.cmdCount).toBeGreaterThanOrEqual(70);
         expect(summary.planCount).toBeGreaterThanOrEqual(5);
+        expect(summary.topicCount).toBeGreaterThanOrEqual(1);
 
         // Required Wiki navigation and index pages exist
         for (const required of [
@@ -48,9 +51,11 @@ describe('tools/sync-wiki-prepare.cjs', () => {
             'Features-Index.md',
             'Commands-Index.md',
             'Plans-Index.md',
+            'Topics-Index.md',
             'Design-09-diagnostics-logging-and-crash-reporting.md',
             'Cmd-ExtrudeCommand.md',
             'Plan-gui.md',
+            'Topic-visulizatoin.md',
         ]) {
             expect(fs.existsSync(path.join(tmpDir, required))).toBe(true);
         }
@@ -73,7 +78,21 @@ describe('tools/sync-wiki-prepare.cjs', () => {
         const planGui = fs.readFileSync(path.join(tmpDir, 'Plan-gui.md'), 'utf8');
         expect(planGui).toContain('https://raw.githubusercontent.com/crane3d/crane3d/master/docs/plans/gui-layout.svg');
 
-        // Sidebar links to every major section
+        // Relative image links in Topic-visulizatoin are rewritten to raw.githubusercontent.com
+        const topicVis = fs.readFileSync(path.join(tmpDir, 'Topic-visulizatoin.md'), 'utf8');
+        expect(topicVis).toContain(
+            'https://raw.githubusercontent.com/crane3d/crane3d/master/docs/topics/images/threejs-architecture.svg'
+        );
+
+        // Topics-Index lists technical topic pages
+        const topicsIndex = fs.readFileSync(path.join(tmpDir, 'Topics-Index.md'), 'utf8');
+        expect(topicsIndex).toContain('[visulizatoin](Topic-visulizatoin)');
+
+        // Home page links to Topics-Index
+        const home = fs.readFileSync(path.join(tmpDir, 'Home.md'), 'utf8');
+        expect(home).toContain('[Topics-Index](Topics-Index)');
+
+        // Sidebar links to every major section including topics
         const sidebar = fs.readFileSync(path.join(tmpDir, '_Sidebar.md'), 'utf8');
         expect(sidebar).toContain('[首页 (Home)](Home)');
         expect(sidebar).toContain('[架构设计总览](Design-Index)');
@@ -81,5 +100,7 @@ describe('tools/sync-wiki-prepare.cjs', () => {
         expect(sidebar).toContain('[功能特性总览](Features-Index)');
         expect(sidebar).toContain('(Commands-Index)');
         expect(sidebar).toContain('[技术方案总览](Plans-Index)');
+        expect(sidebar).toContain('[技术专题总览](Topics-Index)');
+        expect(sidebar).toContain('(Topic-visulizatoin)');
     });
 });

@@ -13,6 +13,7 @@ const SECTION_PREFIX = {
     features: 'Features',
     cmds: 'Cmd',
     plans: 'Plan',
+    topics: 'Topic',
 };
 
 const DIR_INDEX_SLUG = {
@@ -21,6 +22,7 @@ const DIR_INDEX_SLUG = {
     'docs/features': 'Features-Index',
     'docs/cmds': 'Commands-Index',
     'docs/plans': 'Plans-Index',
+    'docs/topics': 'Topics-Index',
 };
 
 function toPosix(p) {
@@ -61,6 +63,7 @@ function mapDocToWikiSlug(relFromRoot) {
         if (topDir === 'features') return 'Features-Index';
         if (topDir === 'cmds') return 'Commands-Index';
         if (topDir === 'plans') return 'Plans-Index';
+        if (topDir === 'topics') return 'Topics-Index';
         return `${prefix}-Index`;
     }
 
@@ -151,6 +154,22 @@ function buildPlansIndex(planEntries) {
     return lines.join('\n');
 }
 
+function buildTopicsIndex(topicEntries) {
+    const lines = [
+        '# Crane3D 技术专题与技术分析',
+        '',
+        '本页面汇总了 Crane3D 的深度技术专题与源码级技术分析文档。',
+        '',
+        '| 专题 | 主题 |',
+        '| :--- | :--- |',
+    ];
+    for (const entry of topicEntries) {
+        lines.push(`| [${entry.stem}](${entry.slug}) | ${entry.title} |`);
+    }
+    lines.push('');
+    return lines.join('\n');
+}
+
 function buildHomePage(stats, repo, branch) {
     return [
         '# Crane3D 文档中心 (Wiki)',
@@ -165,6 +184,7 @@ function buildHomePage(stats, repo, branch) {
         `| **功能指南** | [Features-Index](Features-Index) | 界面视口、选择捕捉、草图曲线、实体建模、变换阵列与文件 I/O（${stats.features} 篇） |`,
         `| **命令参考** | [Commands-Index](Commands-Index) | 全部内置建模与编辑命令的参数与源码映射（${stats.cmds} 个命令） |`,
         `| **技术方案** | [Plans-Index](Plans-Index) | SMLib 迁移、HUD 改版、诊断系统、测试矩阵等工程计划（${stats.plans} 篇） |`,
+        `| **技术专题** | [Topics-Index](Topics-Index) | 核心子系统源码剖析、可视化架构与专项技术分析（${stats.topics} 篇） |`,
         '',
         '## 相关链接',
         '',
@@ -175,7 +195,7 @@ function buildHomePage(stats, repo, branch) {
     ].join('\n');
 }
 
-function buildSidebar(designEntries, featureEntries, cmdCount, planEntries) {
+function buildSidebar(designEntries, featureEntries, cmdCount, planEntries, topicEntries) {
     const lines = [
         '### 快速开始',
         '* [首页 (Home)](Home)',
@@ -199,6 +219,10 @@ function buildSidebar(designEntries, featureEntries, cmdCount, planEntries) {
         '* [技术方案总览](Plans-Index)'
     );
     for (const entry of planEntries) {
+        lines.push(`  * [${entry.title}](${entry.slug})`);
+    }
+    lines.push('', '### 技术专题', '* [技术专题总览](Topics-Index)');
+    for (const entry of topicEntries) {
         lines.push(`  * [${entry.title}](${entry.slug})`);
     }
     lines.push('');
@@ -231,6 +255,7 @@ function prepareWiki({ rootDir, outDir, repo = DEFAULT_REPO, branch = DEFAULT_BR
     const featureEntries = [];
     const cmdEntries = [];
     const planEntries = [];
+    const topicEntries = [];
 
     for (const rel of mdFiles) {
         const slug = slugByRelPath.get(rel);
@@ -248,11 +273,16 @@ function prepareWiki({ rootDir, outDir, repo = DEFAULT_REPO, branch = DEFAULT_BR
             cmdEntries.push({ rel, stem, slug, title });
         } else if (rel.startsWith('docs/plans/')) {
             planEntries.push({ rel, stem, slug, title });
+        } else if (rel.startsWith('docs/topics/') && slug !== 'Topics-Index') {
+            topicEntries.push({ rel, stem, slug, title });
         }
     }
 
     fs.writeFileSync(path.join(outDir, 'Commands-Index.md'), buildCommandsIndex(cmdEntries), 'utf8');
     fs.writeFileSync(path.join(outDir, 'Plans-Index.md'), buildPlansIndex(planEntries), 'utf8');
+    if (!fs.existsSync(path.join(outDir, 'Topics-Index.md'))) {
+        fs.writeFileSync(path.join(outDir, 'Topics-Index.md'), buildTopicsIndex(topicEntries), 'utf8');
+    }
     fs.writeFileSync(
         path.join(outDir, 'Home.md'),
         buildHomePage(
@@ -261,6 +291,7 @@ function prepareWiki({ rootDir, outDir, repo = DEFAULT_REPO, branch = DEFAULT_BR
                 features: featureEntries.length,
                 cmds: cmdEntries.length,
                 plans: planEntries.length,
+                topics: topicEntries.length,
             },
             repo,
             branch
@@ -269,7 +300,7 @@ function prepareWiki({ rootDir, outDir, repo = DEFAULT_REPO, branch = DEFAULT_BR
     );
     fs.writeFileSync(
         path.join(outDir, '_Sidebar.md'),
-        buildSidebar(designEntries, featureEntries, cmdEntries.length, planEntries),
+        buildSidebar(designEntries, featureEntries, cmdEntries.length, planEntries, topicEntries),
         'utf8'
     );
     fs.writeFileSync(path.join(outDir, '_Footer.md'), buildFooter(repo, branch), 'utf8');
@@ -280,6 +311,7 @@ function prepareWiki({ rootDir, outDir, repo = DEFAULT_REPO, branch = DEFAULT_BR
         featureCount: featureEntries.length,
         cmdCount: cmdEntries.length,
         planCount: planEntries.length,
+        topicCount: topicEntries.length,
         generatedFiles: fs.readdirSync(outDir).sort(),
     };
 }
@@ -309,7 +341,7 @@ if (require.main === module) {
     console.log(
         `[sync-wiki] Prepared ${summary.generatedFiles.length} wiki pages ` +
             `(design=${summary.designCount}, features=${summary.featureCount}, ` +
-            `cmds=${summary.cmdCount}, plans=${summary.planCount}) in ${outDir}`
+            `cmds=${summary.cmdCount}, plans=${summary.planCount}, topics=${summary.topicCount}) in ${outDir}`
     );
 }
 

@@ -153,6 +153,7 @@ export class Crane3DDocument {
 
     async serialize(filename: string) {
         const memento = this.originator.saveToMemento();
+        try {
         const { db, empties, scene: { nodes, groups } } = memento;
         const { images } = this.originator;
         const { buffer: smbBundle, versions } = db.serializeWithVersions();
@@ -292,6 +293,9 @@ export class Crane3DDocument {
             return fs.promises.writeFile(filename, string);
         }
         return { json, geometry: smbBundle, write };
+        } finally {
+            memento.dispose();
+        }
     }
 
     async save(filename: string) {

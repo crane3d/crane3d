@@ -33,6 +33,7 @@ export class Memento {
 
     dispose() {
         this.db.dispose();
+        this.empties.dispose();
     }
 }
 
@@ -45,6 +46,7 @@ export class GeometryMemento {
         readonly controlPointModel: ReadonlyMap<string, ControlPointData>,
         readonly automatics: ReadonlySet<gk.SimpleName>,
         readonly handleModel: ReadonlyMap<gk.SimpleName, HandleRef> = new Map(),
+        private readonly onReleaseView?: (view: visual.Item) => void,
     ) { }
 
     private _disposed = false;
@@ -53,6 +55,11 @@ export class GeometryMemento {
         this._disposed = true;
         for (const handle of this.handleModel.values()) {
             handle.release();
+        }
+        if (this.onReleaseView !== undefined) {
+            for (const { view } of this.geometryModel.values()) {
+                this.onReleaseView(view);
+            }
         }
     }
 
@@ -119,7 +126,19 @@ export class EmptyMemento {
         readonly counter: number,
         readonly id2info: ReadonlyMap<EmptyId, Readonly<EmptyInfo>>,
         readonly id2empty: ReadonlyMap<EmptyId, Empty>,
+        private readonly onReleaseEmpty?: (empty: Empty) => void,
     ) { }
+
+    private _disposed = false;
+    dispose() {
+        if (this._disposed) return;
+        this._disposed = true;
+        if (this.onReleaseEmpty !== undefined) {
+            for (const empty of this.id2empty.values()) {
+                this.onReleaseEmpty(empty);
+            }
+        }
+    }
 }
 
 export class MaterialMemento {
@@ -335,9 +354,14 @@ export class History {
         const after = this.originator.saveToMemento();
         const item = { name, before, after };
         this._undoStack.push(item);
+        const stillReferenced = new Set<Memento>();
+        for (const stackItem of this._undoStack) {
+            stillReferenced.add(stackItem.before);
+            stillReferenced.add(stackItem.after);
+        }
         for (const dropped of this._redoStack) {
-            dropped.before.dispose();
-            dropped.after.dispose();
+            if (!stillReferenced.has(dropped.before)) dropped.before.dispose();
+            if (!stillReferenced.has(dropped.after)) dropped.after.dispose();
         }
         this._redoStack.length = 0;
         this.signals.historyAdded.dispatch();

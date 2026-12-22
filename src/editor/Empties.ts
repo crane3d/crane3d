@@ -40,9 +40,13 @@ export class ImageEmpty extends Empty {
     }
 
     dispose() {
-        const material = this.plane.material as THREE.MeshLambertMaterial;
-        material.dispose();
-        material.map!.dispose();
+        this.plane.geometry.dispose();
+        const material = this.plane.material;
+        if (Array.isArray(material)) {
+            for (const m of material) m.dispose();
+        } else {
+            material.dispose();
+        }
     }
 }
 
@@ -50,6 +54,22 @@ export class Empties implements MementoOriginator<EmptyMemento>{
     private counter: EmptyId = startCounter;
     private readonly id2info = new Map<EmptyId, Readonly<EmptyInfo>>();
     private readonly id2empty = new Map<EmptyId, Empty>();
+    private readonly emptyRefCounts = new Map<Empty, number>();
+
+    private retainEmpty(empty: Empty) {
+        this.emptyRefCounts.set(empty, (this.emptyRefCounts.get(empty) ?? 0) + 1);
+    }
+
+    private readonly releaseEmpty = (empty: Empty) => {
+        const current = this.emptyRefCounts.get(empty);
+        if (current === undefined) return;
+        if (current <= 1) {
+            this.emptyRefCounts.delete(empty);
+            empty.dispose();
+        } else {
+            this.emptyRefCounts.set(empty, current - 1);
+        }
+    };
 
     constructor(
         private readonly images: Images,
@@ -78,6 +98,7 @@ export class Empties implements MementoOriginator<EmptyMemento>{
     }
 
     private add<T extends Empty>(id: EmptyId, empty: T, info: EmptyInfo): T {
+        this.retainEmpty(empty);
         this.id2empty.set(id, empty);
         this.id2info.set(id, info);
         this.signals.emptyAdded.dispatch(empty);
@@ -86,9 +107,10 @@ export class Empties implements MementoOriginator<EmptyMemento>{
 
     delete(empty: Empty) {
         const id = empty.simpleName;
-        this.id2empty.delete(id);
+        const existed = this.id2empty.delete(id);
         this.id2info.delete(id);
         this.signals.emptyRemoved.dispatch(empty);
+        if (existed) this.releaseEmpty(empty);
     }
 
     lookupById(id: EmptyId): Empty {
@@ -101,28 +123,43 @@ export class Empties implements MementoOriginator<EmptyMemento>{
 
     removeItem(empty: Empty) {
         this.id2info.delete(empty.simpleName);
-        this.id2empty.delete(empty.simpleName);
-        empty.dispose();
+        const existed = this.id2empty.delete(empty.simpleName);
+        if (existed) this.releaseEmpty(empty);
     }
 
     saveToMemento(): EmptyMemento {
+        for (const empty of this.id2empty.values()) {
+            this.retainEmpty(empty);
+        }
         return new EmptyMemento(
             this.counter,
             new Map(this.id2info),
             new Map(this.id2empty),
+            this.releaseEmpty,
         );
     }
 
     restoreFromMemento(m: EmptyMemento) {
+        for (const empty of m.id2empty.values()) {
+            this.retainEmpty(empty);
+        }
+        const previousEmpties = [...this.id2empty.values()];
         (this.counter as Empties['counter']) = m.counter;
         (this.id2info as Empties['id2info']) = new Map(m.id2info);
         (this.id2empty as Empties['id2empty']) = new Map(m.id2empty);
+        for (const empty of previousEmpties) {
+            this.releaseEmpty(empty);
+        }
     }
 
     clear() {
+        const previousEmpties = [...this.id2empty.values()];
         this.id2info.clear();
         this.id2empty.clear();
         this.counter = startCounter;
+        for (const empty of previousEmpties) {
+            this.releaseEmpty(empty);
+        }
     }
 
     async deserialize(jsons: EmptyJSON[]) {

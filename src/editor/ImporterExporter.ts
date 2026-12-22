@@ -331,14 +331,18 @@ export class ImporterExporter {
 
     private collectActiveSolidHandles(): RawHandle[] {
         const memento = this.db.saveToMemento();
-        const handles: RawHandle[] = [];
-        for (const entry of memento.geometryModel.values()) {
-            const model = entry.model as unknown;
-            if (model instanceof HandleRef && model.raw.kind !== 'curve') {
-                handles.push(model.raw);
+        try {
+            const handles: RawHandle[] = [];
+            for (const entry of memento.geometryModel.values()) {
+                const model = entry.model as unknown;
+                if (model instanceof HandleRef && model.raw.kind !== 'curve') {
+                    handles.push(model.raw);
+                }
             }
+            return handles;
+        } finally {
+            memento.dispose();
         }
-        return handles;
     }
 
     private tessellateHandles(handles: readonly RawHandle[]): KernelMeshData[] {

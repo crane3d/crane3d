@@ -63,6 +63,9 @@ export enum Mode {
     DisableSelection = 1 << 1,
 };
 
+const sharedCameraPlaneGeometry = new THREE.PlaneGeometry(100_000, 100_000, 2, 2);
+const sharedCameraPlaneMaterial = new THREE.MeshBasicMaterial();
+
 export abstract class AbstractGizmo<I> extends Helper implements Executable<I, void> {
     stateMachine?: GizmoStateMachine<I, void>;
     trigger: GizmoTriggerStrategy<I, void> = new BasicGizmoTriggerStrategy(this.editor);
@@ -70,6 +73,20 @@ export abstract class AbstractGizmo<I> extends Helper implements Executable<I, v
     protected handle = new THREE.Group();
     readonly picker = new THREE.Group();
     readonly helper?: GizmoHelper<I>;
+    private readonly disposableGeometries = new Set<THREE.BufferGeometry>();
+
+    protected registerDisposableGeometry(...geometries: THREE.BufferGeometry[]) {
+        for (const geometry of geometries) {
+            this.disposableGeometries.add(geometry);
+        }
+    }
+
+    protected disposeGeometries() {
+        for (const geometry of this.disposableGeometries) {
+            geometry.dispose();
+        }
+        this.disposableGeometries.clear();
+    }
 
     constructor(readonly title: string, protected readonly editor: EditorLike) {
         super();
@@ -178,6 +195,7 @@ export abstract class AbstractGizmo<I> extends Helper implements Executable<I, v
             const dispose = () => {
                 stateMachine.finish();
                 disposables.dispose();
+                this.disposeGeometries();
                 this.editor.signals.gizmoChanged.dispatch();
             }
             return { dispose, finish: resolve };
@@ -325,7 +343,7 @@ export class GizmoStateMachine<I, O> implements MovementInfo {
     state: State = { tag: 'none' };
     event!: MouseEvent;
 
-    private readonly cameraPlane = new THREE.Mesh(new THREE.PlaneGeometry(100_000, 100_000, 2, 2), new THREE.MeshBasicMaterial());
+    private readonly cameraPlane = new THREE.Mesh(sharedCameraPlaneGeometry, sharedCameraPlaneMaterial);
     readonly pointStart2d = new THREE.Vector2();
     readonly pointEnd2d = new THREE.Vector2();
     readonly pointStart3d = new THREE.Vector3();

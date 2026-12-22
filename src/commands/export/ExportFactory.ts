@@ -101,29 +101,44 @@ export class ExportFactory extends GeometryFactory {
     async doCommit() {
         const { filePath } = this;
         const objects = await this.calc();
+        const mergedGeometries: THREE.BufferGeometry[] = [];
 
-        const scene = new THREE.Scene();
-        for (const object of objects) {
-            const geometries: THREE.BufferGeometry[] = [];
-            for (const child of object.children) {
-                const line = child as THREE.LineSegments;
-                const geometry = line.userData.geometry as THREE.BufferGeometry;
-                if (geometry.attributes.position.array.length === 0) continue;
-                geometries.push(geometry);
+        try {
+            const scene = new THREE.Scene();
+            for (const object of objects) {
+                const geometries: THREE.BufferGeometry[] = [];
+                for (const child of object.children) {
+                    const line = child as THREE.LineSegments;
+                    const geometry = line.userData.geometry as THREE.BufferGeometry;
+                    if (geometry.attributes.position.array.length === 0) continue;
+                    geometries.push(geometry);
+                }
+                const merged = BufferGeometryUtils.mergeGeometries(geometries);
+                if (merged === null) continue;
+                mergedGeometries.push(merged);
+                merged.scale(deunit(1), deunit(1), deunit(1));
+                const mesh = new THREE.Mesh(merged);
+                mesh.scale.setScalar(deunit(1));
+                scene.add(mesh);
             }
-            const merged = BufferGeometryUtils.mergeGeometries(geometries);
-            if (merged === null) continue;
-            merged.scale(deunit(1), deunit(1), deunit(1));
-            const mesh = new THREE.Mesh(merged);
-            mesh.scale.setScalar(deunit(1));
-            scene.add(mesh);
+
+            const exporter = new OBJExporter();
+            const string = exporter.parse(scene);
+            await fs.promises.writeFile(filePath, string);
+        } finally {
+            for (const object of objects) {
+                for (const child of object.children) {
+                    const line = child as THREE.LineSegments;
+                    line.geometry?.dispose();
+                    const faceGeo = line.userData.geometry as THREE.BufferGeometry | undefined;
+                    faceGeo?.dispose();
+                }
+            }
+            for (const merged of mergedGeometries) {
+                merged.dispose();
+            }
+            for (const temp of this.temps) temp.cancel();
         }
-
-        const exporter = new OBJExporter();
-        const string = exporter.parse(scene);
-        await fs.promises.writeFile(filePath, string);
-
-        for (const temp of this.temps) temp.cancel();
 
         return [];
     }
